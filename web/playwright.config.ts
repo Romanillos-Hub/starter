@@ -21,7 +21,10 @@ const server = (port: number, db: string) => ({
   url: `http://127.0.0.1:${port}/healthz`,
   env: {
     HTTP_ADDR: `127.0.0.1:${port}`,
-    DATABASE_URL: `sqlite:web/.e2e/${db}`,
+    // A libSQL or Postgres project gets its databases from
+    // web/scripts/with-e2e-db.sh (just web-test); SQLite, a file per server.
+    DATABASE_URL:
+      process.env[`E2E_DATABASE_URL_${db.replace(".db", "").toUpperCase()}`] ?? `sqlite:web/.e2e/${db}`,
     AUTH_ISSUER: `http://127.0.0.1:${port}`,
     BOOTSTRAP_ADMIN_EMAIL: ADMIN.email,
     BOOTSTRAP_ADMIN_PASSWORD: ADMIN.password,
