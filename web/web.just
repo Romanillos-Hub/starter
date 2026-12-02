@@ -24,12 +24,12 @@ web-check: web-install
 web-test: web-install
     pnpm --dir web test
     pnpm --dir web build
-    pnpm --dir web e2e
+    web/scripts/with-e2e-db.sh {{name}} pnpm --dir web e2e
 
 # screenshots of the main screens in light and dark, desktop and phone, to look at (not compared)
 web-screens dir="web/test-results/screens": web-install
     pnpm --dir web build
-    SCREENS_DIR="$(realpath -m {{dir}})" pnpm --dir web e2e screens
+    SCREENS_DIR="$(realpath -m {{dir}})" web/scripts/with-e2e-db.sh {{name}} pnpm --dir web e2e screens
 
 # Vite on :5173, forwarding /api and /oauth to the server on :8080 (run `just dev` beside it)
 web-dev: web-install
