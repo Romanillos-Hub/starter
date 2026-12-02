@@ -1,7 +1,6 @@
 {
   "app": {
-    "name": "Starter",
-    "studio": "RomanillosHub"
+    "name": "Starter"
   },
   "common": {
     "retry": "Try again",
@@ -34,7 +33,8 @@
     "password": "Password",
     "submit": "Sign in",
     "expired": "Your session has expired. Sign in again and I'll pick up where you left off.",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "toSite": "Go to the {name} website"
   },
   "validation": {
     "email": "Enter a valid email.",
@@ -60,8 +60,38 @@
   },
   "home": {
     "title": "Welcome",
-    "body": "This is the start of your project. For now there are only notes: write one and you'll see how everything works.",
-    "notes": "See the notes"
+    "body": "This is the start of your project. This is what already works: try it, copy it for your own things and delete what you don't need."
+  },
+  "tour": {
+    "skills": "Explained in: {skills}",
+    "notes": {
+      "title": "Notes, end to end",
+      "body": "A complete example: list, write, edit and delete, with every state (loading, empty, failed, not found).",
+      "action": "See the notes"
+    },
+    "site": {
+      "title": "The public website",
+      "body": "The same server renders it on its own domain, for search engines and AI agents: Markdown pages, a contact form, a sitemap and llms.txt.",
+      "action": "Go to the website"
+    },
+    "account": {
+      "title": "Your account",
+      "body": "At the top right you change the language and the theme, or sign out. The session renews itself, and signing out also ends it on the server."
+    },
+    "health": {
+      "title": "Health and metrics",
+      "body": "/health says whether the database and email answer; /metrics gives the numbers for the monitoring dashboard, with a token.",
+      "action": "See /health"
+    },
+    "mail": {
+      "title": "Email in development",
+      "body": "While you develop, every email the server sends lands in Mailpit instead of going out to the internet.",
+      "action": "Open Mailpit"
+    },
+    "ship": {
+      "title": "Ship it",
+      "body": "One command, just ship, checks, tests, builds and publishes to bunny.net. Secrets travel encrypted in the repository."
+    }
   },
   "notes": {
     "title": "Notes",

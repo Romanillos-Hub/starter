@@ -1,26 +1,38 @@
-import { ADMIN, expect, login, openUserMenu, signIn, test } from "./fixtures";
+import { ADMIN, expect, login, openUserMenu, SIGNED_OUT, signIn, test } from "./fixtures";
 
-test("the front page leads to the login, and the login into the shell", async ({ page }) => {
+// kind:site:begin
+test("the app's front door goes straight in: the login first, then the shell", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Starter" })).toBeVisible();
-  await page.getByRole("link", { name: "Entrar" }).click();
-
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fapp$/);
   await login(page);
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByRole("heading", { level: 1, name: "Te doy la bienvenida" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Navegación" })).toBeVisible();
 
-  // Signed in, the front page offers the way back in instead of the login.
+  // Signed in, "/" goes straight to the app.
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Entrar" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Ir a la app" }).click();
   await expect(page).toHaveURL(/\/app$/);
 });
+// kind:site:end
+// kind:app:enable test("the front page leads to the login, and the login into the shell", async ({ page }) => {
+// kind:app:enable   await page.goto("/");
+// kind:app:enable   await expect(page.getByRole("heading", { level: 1, name: "Starter" })).toBeVisible();
+// kind:app:enable   await page.getByRole("link", { name: "Entrar" }).click();
+// kind:app:enable   await expect(page).toHaveURL(/\/login$/);
+// kind:app:enable   await login(page);
+// kind:app:enable   await expect(page).toHaveURL(/\/app$/);
+// kind:app:enable   await expect(page.getByRole("heading", { level: 1, name: "Te doy la bienvenida" })).toBeVisible();
+// kind:app:enable   await expect(page.getByRole("navigation", { name: "Navegación" })).toBeVisible();
+// kind:app:enable   // Signed in, the front page offers the way back in instead of the login.
+// kind:app:enable   await page.goto("/");
+// kind:app:enable   await expect(page.getByRole("link", { name: "Entrar" })).toHaveCount(0);
+// kind:app:enable   await page.getByRole("link", { name: "Ir a la app" }).click();
+// kind:app:enable   await expect(page).toHaveURL(/\/app$/);
+// kind:app:enable });
 
-test("the front page is not for search engines", async ({ page }) => {
-  await page.goto("/");
+test("the app is not for search engines", async ({ page }) => {
+  await page.goto("/login");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
@@ -71,7 +83,7 @@ test("`next` cannot send the person to another site", async ({ page }) => {
     await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/app$/);
     await openUserMenu(page);
     await page.getByRole("menuitem", { name: "Salir" }).click();
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    await expect(page).toHaveURL(SIGNED_OUT);
   }
 });
 
@@ -86,8 +98,8 @@ test("signing out revokes the session on the server: a copy of its tokens no lon
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "Salir" }).click();
 
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
+  await expect(page).toHaveURL(SIGNED_OUT);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect((await revoked).status()).toBe(200);
   expect(await page.evaluate(() => window.localStorage.getItem("hub.session"))).toBeNull();
 
@@ -116,7 +128,7 @@ test.describe("sign-out with the server unreachable", () => {
     await page.route("**/oauth/revoke", (route) => route.abort("connectionrefused"));
     await openUserMenu(page);
     await page.getByRole("menuitem", { name: "Salir" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(SIGNED_OUT);
     expect(await page.evaluate(() => window.localStorage.getItem("hub.session"))).toBeNull();
   });
 });
@@ -131,8 +143,8 @@ test("signing out in one tab signs out the other", async ({ context }) => {
   await openUserMenu(one);
   await one.getByRole("menuitem", { name: "Salir" }).click();
 
-  await expect(one).toHaveURL(/\/$/);
-  await expect(two).toHaveURL(/\/$/);
+  await expect(one).toHaveURL(SIGNED_OUT);
+  await expect(two).toHaveURL(SIGNED_OUT);
   // "Back" does not show the signed-in page again.
   await one.goBack();
   await expect(one).toHaveURL(/\/login|\/$/);
@@ -149,5 +161,5 @@ test("a path no route knows gets the app's own not-found page", async ({ page })
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "No encuentro esta página" })).toBeVisible();
   await page.getByRole("link", { name: "Ir al inicio" }).click();
-  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/(login\?next=%2Fapp)?$/);
 });

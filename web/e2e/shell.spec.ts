@@ -76,9 +76,9 @@ test.describe("on a phone", () => {
   });
 
   test("no page scrolls sideways and the controls are big enough to tap", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/login");
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(await overflow(), "front page").toBeLessThanOrEqual(0);
+    expect(await overflow(), "login").toBeLessThanOrEqual(0);
 
     await signIn(page);
     const id = await writeNote(
@@ -102,4 +102,24 @@ test.describe("on a phone", () => {
       expect(Math.max(box?.height ?? 0, hit), name).toBeGreaterThanOrEqual(44);
     }
   });
+});
+
+test("the home page tours what the template already does", async ({ page }) => {
+  await signIn(page);
+  const tour = page
+    .getByRole("list")
+    .filter({ has: page.getByRole("heading", { name: "Notas, de principio a fin" }) });
+  // kind:site:begin
+  await expect(tour.getByRole("link", { name: "Ir a la web" })).toHaveAttribute(
+    "href",
+    /^http:\/\/localhost:\d+/,
+  );
+  // kind:site:end
+  for (const title of ["Notas, de principio a fin", "Tu cuenta", "Salud y métricas", "Publicar"]) {
+    await expect(tour.getByRole("heading", { level: 2, name: title })).toBeVisible();
+  }
+  await expect(tour).toContainText("Lo explica: hub-backend · hub-frontend");
+  await expect(tour.getByRole("link", { name: "Ver /health" })).toHaveAttribute("href", "/health");
+  await tour.getByRole("link", { name: "Ver las notas" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Notas" })).toBeVisible();
 });

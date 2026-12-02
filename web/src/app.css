@@ -43,3 +43,18 @@
     outline-color: var(--color-focus);
   }
 }
+
+/* People who ask their system for less motion get none: dialogs, menus and
+   sheets appear and leave at once instead of fading and zooming. */
+/* biome-ignore-start lint/complexity/noImportantStyles: must beat every component's own animation */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: must beat every component's own animation */

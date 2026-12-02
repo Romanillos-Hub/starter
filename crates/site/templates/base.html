@@ -28,12 +28,17 @@
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <header class="border-b border-border">
       <div class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
-        <a href="/" class="font-display text-lg font-bold tracking-display text-text no-underline">{{ layout.site_name }}</a>
+        <a href="/" class="flex items-center gap-2 font-display text-lg font-bold tracking-display text-text no-underline">
+          {%- include "symbol.html" %}
+          {{ layout.site_name }}
+        </a>
         <nav aria-label="Principal">
-          <ul class="flex flex-wrap gap-x-6 gap-y-2">
+          <ul class="flex flex-wrap items-center gap-x-6 gap-y-2">
             {%- for link in layout.menu %}
             <li><a href="{{ link.href }}" class="nav-link"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
             {%- endfor %}
+            {#- The app, for the people who run the site. #}
+            <li><a href="{{ layout.enter_url }}" class="button button-outline" rel="nofollow">Entrar</a></li>
           </ul>
         </nav>
       </div>
@@ -48,7 +53,7 @@
           <li><a href="{{ link.href }}" class="nav-link"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
           {%- endfor %}
         </ul>
-        <a href="{{ layout.app_url }}" class="nav-link" rel="nofollow">Entrar</a>
+        <span>© {{ layout.site_name }}</span>
       </div>
     </footer>
   </body>

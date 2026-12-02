@@ -26,13 +26,17 @@ function AppLayout() {
   const router = useRouter();
   // The session can end while a page is open: sign-out here or in another
   // tab, or a refresh token the server no longer accepts. Signing out leads
-  // to the front page; an expired session to the login, and back here after.
+  // to the front page (with a public site: the login, whose brand leads to
+  // the site); an expired session to the login, and back here after.
   useEffect(() => {
     if (state.status === "anonymous") {
       if (session.endReason() === "expired") {
         void router.navigate({ to: "/login", search: { next: router.state.location.href } });
       } else {
-        void router.navigate({ to: "/" });
+        // kind:site:begin
+        void router.navigate({ to: "/login" });
+        // kind:site:end
+        // kind:app:enable void router.navigate({ to: "/" });
       }
     }
   }, [state.status, router]);

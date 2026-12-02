@@ -48,7 +48,7 @@ use site::{
     app::{ContactSender, SendContactMessage},
     ports::{
         hosts::by_host,
-        http::{SiteConfig, app_robots, routers as site_routers, stylesheet_from_vite},
+        http::{SiteConfig, app_robots, routers as site_routers, site_api, stylesheet_from_vite},
     },
 };
 // kind:site:end
@@ -136,7 +136,8 @@ async fn main() -> anyhow::Result<()> {
             .pages
             .merge(config.rate_limit.layer(site.forms))
             .merge(health::router(health));
-        by_host(hosts.clone(), site, router, operations)
+        let app = router.merge(config.rate_limit.layer(site_api(hosts)));
+        by_host(hosts.clone(), site, app, operations)
     } else {
         tracing::warn!("SITE_URL and APP_URL are not set; serving only the app, on every host");
         drop(mailer);

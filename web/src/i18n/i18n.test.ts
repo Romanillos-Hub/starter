@@ -40,3 +40,8 @@ test("language: the person's choice, then the browser's order, then the default"
   expect(pickLocale(null, ["es-MX"])).toBe("es");
   expect(pickLocale("xx", ["de", "fr"])).toBe("es");
 });
+
+test("language without following the browser: the person's choice, then the default", () => {
+  expect(pickLocale(null, ["en-GB"], false)).toBe("es");
+  expect(pickLocale("en", ["es"], false)).toBe("en");
+});

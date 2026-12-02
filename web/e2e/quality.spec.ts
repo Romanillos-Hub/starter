@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, login, openUserMenu, signIn, test, unique, writeNote } from "./fixtures";
+import { expect, login, openUserMenu, SIGNED_OUT, signIn, test, unique, writeNote } from "./fixtures";
 
 async function expectNoA11yViolations(page: Page, where: string) {
   // Something still fading in is measured half transparent, and its text
@@ -20,10 +20,9 @@ for (const scheme of ["light", "dark"] as const) {
     test.use({ colorScheme: scheme });
 
     test("every screen and state passes the accessibility check", async ({ page }) => {
-      await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1, name: "Starter" })).toBeVisible();
-      await expectNoA11yViolations(page, "front page");
-
+      // kind:app:enable await page.goto("/");
+      // kind:app:enable await expect(page.getByRole("heading", { level: 1, name: "Starter" })).toBeVisible();
+      // kind:app:enable await expectNoA11yViolations(page, "front page");
       await page.goto("/no/such/page");
       await expect(page.getByRole("heading", { level: 1, name: "No encuentro esta página" })).toBeVisible();
       await expectNoA11yViolations(page, "not found");
@@ -103,7 +102,7 @@ test("the brand fonts are loaded from this origin", async ({ page }) => {
 });
 
 test("the server sends the security policy and the cache rules with the app", async ({ page, request }) => {
-  const document = await page.goto("/");
+  const document = await page.goto("/login");
   const headers = document?.headers() ?? {};
   expect(headers["content-security-policy"]).toContain("script-src 'self'");
   expect(headers["content-security-policy"]).not.toContain("unsafe");
@@ -128,7 +127,7 @@ test.describe("injection", () => {
   test.use({ expectedErrors: [/Executing inline script violates/] });
 
   test("the policy stops a script that was injected into the page", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/login");
     const blocked = page.evaluate(
       () =>
         new Promise<string>((resolve) => {
@@ -150,6 +149,21 @@ test("the signed-in pages work with the session's own data, not a stale copy", a
   await signIn(page);
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "Salir" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(SIGNED_OUT);
   expect(await page.evaluate(() => window.localStorage.getItem("hub.session"))).toBeNull();
+});
+
+test("asking the system for less motion turns animations off", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/login");
+  // Any element that would fade or zoom: the rule in app.css overrides it.
+  const durations = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.transition = "opacity 1s";
+    probe.style.animation = "spin 1s infinite";
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    return [style.transitionDuration, style.animationDuration].map((d) => Number.parseFloat(d));
+  });
+  for (const seconds of durations) expect(seconds).toBeLessThan(0.01);
 });

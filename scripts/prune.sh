@@ -17,7 +17,8 @@
 #            and tests). Convention: a file that belongs to one backend is
 #            named after it.
 #      kind: the paths listed in KIND_PATHS below (kind=app deletes the
-#            public site: its crate, its stylesheet, the dev proxy...).
+#            public site: its crate, its stylesheet, the dev proxy...;
+#            kind=site deletes the app's own front page).
 #   2. Regions, in every text file of the project (skipping .git, target,
 #      node_modules, dist, brand, product): the lines from a marker line
 #        // db:V:begin     (Rust, TS)    # db:V:begin    (TOML, YAML, env, just, shell, Caddyfile)
@@ -36,7 +37,10 @@
 #      migrations/sqlite only when postgres is kept (libsql reuses it).
 #
 # Then it runs `cargo fmt --all` if cargo is installed (removed regions can
-# leave two blank lines in a row) and fails if any marker is left.
+# leave two blank lines in a row) and fails if any marker is left. Nothing
+# formats web/ here (node_modules may not exist yet), so in TS/CSS the blank
+# line that separates a region from its neighbours goes INSIDE the region,
+# after `begin`: then removing it leaves no stray blank line for Biome.
 set -euo pipefail
 
 usage() {
@@ -58,9 +62,15 @@ case "$kind" in app | site) ;; *) usage ;; esac
 # What only the public site needs (kind=site); deleted for kind=app.
 KIND_PATHS_site=(
   crates/site
+  crates/server/src/contact.rs
   web/src/site.css
   web/e2e/site.spec.ts
   dev/Caddyfile
+)
+# What only an app-only project needs (kind=app); deleted for kind=site,
+# where the public site is the front door.
+KIND_PATHS_app=(
+  web/src/features/landing
 )
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -95,14 +105,13 @@ for b in "${backends[@]}"; do
   find crates -type f \( -name "$b.rs" -o -name "${b}_*.rs" \) -print -delete \
     | sed 's/^/prune: deleted /'
 done
-if [ "$kind" = app ]; then
-  for path in "${KIND_PATHS_site[@]}"; do
-    if [ -e "$path" ]; then
-      rm -rf "$path"
-      echo "prune: deleted $path"
-    fi
-  done
-fi
+if [ "$kind" = app ]; then removed=("${KIND_PATHS_site[@]}"); else removed=("${KIND_PATHS_app[@]}"); fi
+for path in "${removed[@]}"; do
+  if [ -e "$path" ]; then
+    rm -rf "$path"
+    echo "prune: deleted $path"
+  fi
+done
 find crates -type d -empty -delete
 
 # 2 + 3. Regions and enable lines.
