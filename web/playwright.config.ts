@@ -25,6 +25,12 @@ const server = (port: number, db: string) => ({
     AUTH_ISSUER: `http://127.0.0.1:${port}`,
     BOOTSTRAP_ADMIN_EMAIL: ADMIN.email,
     BOOTSTRAP_ADMIN_PASSWORD: ADMIN.password,
+    // kind:site:begin
+    // Two hosts on one port: the app on 127.0.0.1, the public site on
+    // localhost (and its twin www.localhost; Chromium resolves *.localhost).
+    SITE_URL: `http://localhost:${port}`,
+    APP_URL: `http://127.0.0.1:${port}`,
+    // kind:site:end
     RATE_LIMIT_PER_MINUTE: "0",
     AUTH_RATE_LIMIT_PER_MINUTE: "0",
     LOG_LEVEL: "warn",
@@ -43,7 +49,7 @@ export default defineConfig({
   projects: [
     {
       name: "app",
-      testIgnore: /first-run\.spec\.ts/,
+      testIgnore: /(first-run|site)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${MAIN}` },
     },
     {
@@ -51,5 +57,12 @@ export default defineConfig({
       testMatch: /first-run\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${FRESH}` },
     },
+    // kind:site:begin
+    {
+      name: "site",
+      testMatch: /site\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${MAIN}` },
+    },
+    // kind:site:end
   ],
 });

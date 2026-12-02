@@ -18,6 +18,11 @@ export default defineConfig({
     alias: { "@": resolve(import.meta.dirname, "./src") },
   },
   server: {
+    // kind:site:begin
+    // Behind the dev Caddy (dev/Caddyfile) the app is reached as
+    // app.<slug>.localhost:8800; Vite refuses hosts it was not told about.
+    allowedHosts: [".localhost"],
+    // kind:site:end
     // In development the browser talks to Vite only, and Vite forwards the
     // server's paths. Same origin as in production, so there is no CORS and
     // no API URL to configure anywhere.
@@ -30,6 +35,18 @@ export default defineConfig({
   build: {
     // Hashed files go to assets/: the server caches that folder forever.
     assetsDir: "assets",
+    // kind:site:begin
+    // Two outputs: the app (index.html) and the public site's stylesheet,
+    // which the server renders pages with. The manifest tells the server the
+    // stylesheet's hashed name (dist/.vite/manifest.json).
+    manifest: true,
+    rolldownOptions: {
+      input: {
+        app: resolve(import.meta.dirname, "index.html"),
+        site: resolve(import.meta.dirname, "src/site.css"),
+      },
+    },
+    // kind:site:end
     // Everything in dist/ is embedded in the server binary and public.
     sourcemap: false,
   },

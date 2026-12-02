@@ -11,8 +11,17 @@ publish = false
 kit = { path = "crates/kit" }
 identity = { path = "crates/identity" }
 notes = { path = "crates/notes" }
+# kind:site:begin
+site = { path = "crates/site" }
+# kind:site:end
 
 anyhow = "1"
+# kind:site:begin
+# The public site: compiled templates, Markdown content, the form token.
+askama = "0.16"
+hmac = "0.13"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# kind:site:end
 async-trait = "0.1"
 axum = "0.8"
 base64 = "0.23"
@@ -51,8 +60,8 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
 # Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-# one backend (several, comma-separated): scripts/prune-db.sh deletes the
-# backends a project does not keep.
+# one backend (several, comma-separated), and `kind:site` lines to the public
+# site: scripts/prune.sh deletes what a project does not keep.
 # db:sqlite,postgres:begin
 [workspace.dependencies.sqlx]
 version = "0.9"

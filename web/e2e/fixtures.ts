@@ -40,7 +40,7 @@ export function watch(context: BrowserContext): string[] {
       if (message.type() !== "error") return;
       const text = message.text();
       // The browser logs every refused request; a 4xx is an answer, not a fault.
-      if (/Failed to load resource.*\b(400|401|403|404|409|429)\b/.test(text)) return;
+      if (/Failed to load resource.*\b(400|401|403|404|409|422|429)\b/.test(text)) return;
       problems.push(`console: ${text}`);
     });
   };

@@ -2,11 +2,15 @@
 //!
 //!   config -> telemetry -> database (runs migrations) -> identity (+ the
 //!   bootstrap admin) -> notes application -> outbox dispatchers -> router
-//!   -> serve -> graceful shutdown.
+//!   (the app; with `--kind site`, also the public site, each on its own
+//!   host) -> serve -> graceful shutdown.
 //!
 //! Constructor injection, nothing clever: every adapter is chosen here, once,
 //! and nothing below `main` knows which database is running.
 mod config;
+// kind:site:begin
+mod contact;
+// kind:site:end
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -38,6 +42,16 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{BootstrapAdminConfig, Config, SERVICE};
+// kind:site:begin
+use site::{
+    adapters::LogContactSender,
+    app::{ContactSender, SendContactMessage},
+    ports::{
+        hosts::by_host,
+        http::{SiteConfig, app_robots, routers as site_routers, stylesheet_from_vite},
+    },
+};
+// kind:site:end
 
 /// The built frontend (`web/dist`, hub-frontend skill). Release builds embed
 /// it; debug builds read it from disk on each request, so a `pnpm build`
@@ -95,11 +109,41 @@ async fn main() -> anyhow::Result<()> {
         vec![
             Arc::new(DbHealth(db.clone())), // critical
             Arc::new(StorageHealth(files)),
-            Arc::new(MailerHealth(mailer)),
+            Arc::new(MailerHealth(mailer.clone())),
         ],
     ));
 
-    let router = build_router(&config, &telemetry, health, notes, auth);
+    let operations = operations_router(&config, &telemetry, health.clone());
+    let router = app_router(&config, operations.clone(), notes, auth);
+    // kind:site:begin
+    let router = if let Some(hosts) = &config.hosts {
+        let sender: Arc<dyn ContactSender> = match &config.contact_to {
+            Some(to) => Arc::new(contact::MailContactSender::new(mailer, to)?),
+            None => Arc::new(LogContactSender::new()),
+        };
+        let site = site_routers::<WebAssets>(
+            SiteConfig::new(
+                hosts.clone(),
+                config
+                    .site_stylesheet
+                    .clone()
+                    .or_else(|| stylesheet_from_vite::<WebAssets>("src/site.css")),
+            ),
+            SendContactMessage::new(sender),
+        )?;
+        // The rate limit on the forms only: a page load is many requests.
+        let site = site
+            .pages
+            .merge(config.rate_limit.layer(site.forms))
+            .merge(health::router(health));
+        by_host(hosts.clone(), site, router, operations)
+    } else {
+        tracing::warn!("SITE_URL and APP_URL are not set; serving only the app, on every host");
+        drop(mailer);
+        router
+    };
+    // kind:site:end
+    let router = telemetry::http_layer(router); // LAST: wraps everything, 404s included
 
     // --- Serve -------------------------------------------------------------------
     let listener = tokio::net::TcpListener::bind(config.http_addr).await?;
@@ -188,13 +232,26 @@ async fn build_identity(
     })
 }
 
-fn build_router(
+/// `/health`, `/healthz` and (unless disabled) `/metrics`: answered on
+/// every host.
+fn operations_router(
     config: &Config,
     telemetry: &Arc<telemetry::Telemetry>,
     health: Arc<Health>,
-    notes: Arc<Application>,
-    auth: Auth,
 ) -> Router {
+    let mut router = health::router(health);
+    if config.metrics_enabled {
+        router = router.merge(telemetry::metrics_router(
+            telemetry.clone(),
+            config.metrics_token.clone(),
+        ));
+    }
+    router
+}
+
+/// The app: every context's JSON API, OAuth, operations and the embedded
+/// frontend as the fallback.
+fn app_router(config: &Config, operations: Router, notes: Arc<Application>, auth: Auth) -> Router {
     // Every context's JSON API under /api; the OAuth endpoints at /oauth/*
     // under the strict auth limit as well as the general one.
     let api = Router::new()
@@ -211,19 +268,16 @@ fn build_router(
         );
     // The general limit covers the API, not health probes, metrics or the
     // frontend's files (one page load is a couple of dozen requests).
-    let mut router = config.rate_limit.layer(api).merge(health::router(health));
-    if config.metrics_enabled {
-        router = router.merge(telemetry::metrics_router(
-            telemetry.clone(),
-            config.metrics_token.clone(),
-        ));
-    }
-    let router = web::attach::<WebAssets>(router, WebConfig::default());
-    telemetry::http_layer(router) // LAST: wraps everything, 404s included
+    let router = config.rate_limit.layer(api).merge(operations);
+    // kind:site:begin
+    // The app is never for search engines (its index.html says noindex too).
+    let router = router.merge(app_robots());
+    // kind:site:end
+    web::attach::<WebAssets>(router, WebConfig::default())
 }
 
 /// Every adapter, for the backend `DATABASE_URL` chose. One arm per backend,
-/// each between `db:<backend>` markers (`scripts/prune-db.sh`).
+/// each between `db:<backend>` markers (`scripts/prune.sh`).
 struct Adapters {
     users: Arc<dyn UserStore>,
     refresh: Arc<dyn RefreshStore>,

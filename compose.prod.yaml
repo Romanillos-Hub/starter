@@ -3,9 +3,16 @@
 #
 # Same image `just ship` builds (Dockerfile: distroless, non-root, frontend
 # embedded), with the same database setup as production, local stand-ins for
-# the managed services. No hot reload, no Vite: what you see on
-# http://localhost:8081 is what ships.
+# the managed services. No hot reload, no Vite: what you see is what ships.
 #
+# kind:site:begin
+#   http://starter.localhost:8801      the public site
+#   http://app.starter.localhost:8801  the app (Caddy plays the CDN's part:
+#                                      one port, routed by host)
+# kind:site:end
+# kind:app:begin
+#   http://localhost:8081   the app
+# kind:app:end
 #   /metrics needs:  curl -H 'Authorization: Bearer local-metrics-token' localhost:8081/metrics
 #   sign in as:      admin@starter.local / starter-local-password
 #
@@ -32,7 +39,12 @@ services:
     # db:sqlite:enable entrypoint: ["litestream", "replicate"]
     environment:
       LOG_LEVEL: info
-      AUTH_ISSUER: http://localhost:8081
+      # kind:app:enable AUTH_ISSUER: http://localhost:8081
+      # kind:site:begin
+      SITE_URL: http://starter.localhost:8801
+      APP_URL: http://app.starter.localhost:8801
+      CONTACT_TO: hola@starter.local
+      # kind:site:end
       METRICS_TOKEN: local-metrics-token
       BOOTSTRAP_ADMIN_EMAIL: admin@starter.local
       BOOTSTRAP_ADMIN_PASSWORD: starter-local-password
@@ -90,6 +102,20 @@ services:
   # db:sqlite:enable     ROOT_SECRET_KEY: localsecret
   # db:sqlite:enable   volumes:
   # db:sqlite:enable     - s3:/data
+
+  # kind:site:begin
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      PORT: "8801"
+      SITE_BACKEND: app:8080
+      APP_BACKEND: app:8080
+    volumes:
+      - ./dev/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8801:8801"
+    depends_on: [app]
+  # kind:site:end
 
   mailpit:
     image: axllent/mailpit:v1.27

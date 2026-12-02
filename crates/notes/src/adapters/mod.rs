@@ -2,7 +2,7 @@
 //! Each repository has one implementation per backend. They share a trait
 //! and a contract test suite (`tests/repository_contract.rs`), never SQL.
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune-db.sh` deletes the backends a project does
+//! one backend: `scripts/prune.sh` deletes the backends a project does
 //! not keep.
 // db:libsql:begin
 pub mod libsql;

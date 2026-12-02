@@ -9,7 +9,6 @@
  * .notice = the kit's notices. Change them together.
  */
 @import "tailwindcss" source(none);
-@source "../../crates/site/templates";
 
 @import "../../brand/tokens.css";
 @import "./ui/theme.css";
@@ -22,6 +21,9 @@
 @import "@fontsource/inter/latin-ext-700.css";
 @import "@fontsource/bricolage-grotesque/latin-700.css";
 @import "@fontsource/bricolage-grotesque/latin-ext-700.css";
+
+/* Tailwind scans only the site's templates: the classes the server renders. */
+@source "../../crates/site/templates";
 
 @layer base {
   html {
@@ -39,8 +41,11 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  /* Links in text are underlined: colour alone does not tell them apart
+     (WCAG 1.4.1). Menus and buttons opt out with their own classes. */
   a {
     color: var(--color-link);
+    text-decoration-line: underline;
     text-underline-offset: 4px;
   }
   a:hover {

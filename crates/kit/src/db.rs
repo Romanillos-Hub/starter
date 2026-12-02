@@ -6,7 +6,7 @@
 //!   unset                                -> create ./data/<service>.db and log where it is
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: the Starter's `scripts/prune-db.sh` deletes the backends a
+//! one backend: the template's `scripts/prune.sh` deletes the backends a
 //! project does not keep. Keep the markers when editing.
 // db:libsql:begin
 use std::sync::Arc;

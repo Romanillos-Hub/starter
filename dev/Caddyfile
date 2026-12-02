@@ -1,0 +1,33 @@
+# The dev entrance for a project with a public site (--kind site): one port,
+# two hosts, as in production. Browsers resolve every *.localhost name to
+# this machine, so nothing goes in /etc/hosts (Safari and some tools are the
+# exception: `just hosts` prints the lines).
+#
+#   http://starter.localhost:8800        the public site (Rust server)
+#   http://www.starter.localhost:8800    redirects to the site (the server does it)
+#   http://app.starter.localhost:8800    the app: Vite with hot reload, and the
+#                                        server for /api, /oauth, health
+#
+# Caddy passes the Host header through, so the server routes by host here
+# exactly as in production. Used by compose.yaml (dev, port 8800) and
+# compose.prod.yaml (port 8801, PORT and APP_BACKEND set there).
+{
+	auto_https off
+	admin off
+}
+
+http://starter.localhost:{$PORT:8800}, http://www.starter.localhost:{$PORT:8800} {
+	# Dev only: the site's stylesheet and its fonts come from Vite
+	# (SITE_STYLESHEET=/src/site.css). In prod-local nothing asks for these.
+	@vite path /src/* /node_modules/* /@fs/* /@vite/*
+	reverse_proxy @vite {$APP_BACKEND:web:5173}
+	reverse_proxy {$SITE_BACKEND:server:8080}
+}
+
+http://app.starter.localhost:{$PORT:8800} {
+	@server path /api/* /oauth/* /health /healthz /metrics /robots.txt
+	reverse_proxy @server {$SITE_BACKEND:server:8080}
+	# In dev the app's pages and hot reload come from Vite; in prod-local
+	# APP_BACKEND is the server too (the frontend is in the binary).
+	reverse_proxy {$APP_BACKEND:web:5173}
+}

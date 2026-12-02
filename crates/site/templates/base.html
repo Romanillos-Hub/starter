@@ -1,0 +1,55 @@
+{#- The frame of every page. Classes are Tailwind utilities on brand roles
+    only (hub-frontend rule 1); web/src/site.css compiles them. -#}
+<!doctype html>
+<html lang="{{ layout.lang }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ layout.title }}</title>
+    <meta name="description" content="{{ layout.description }}">
+    <link rel="canonical" href="{{ layout.canonical }}">
+    {%- if let Some(md) = layout.markdown %}
+    <link rel="alternate" type="text/markdown" href="{{ md }}">
+    {%- endif %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ layout.site_name }}">
+    <meta property="og:title" content="{{ layout.title }}">
+    <meta property="og:description" content="{{ layout.description }}">
+    <meta property="og:url" content="{{ layout.canonical }}">
+    <meta property="og:locale" content="{{ layout.locale }}">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    {%- if let Some(css) = layout.stylesheet %}
+    <link rel="stylesheet" href="{{ css }}">
+    {%- endif %}
+    <script type="application/ld+json">{{ layout.json_ld|safe }}</script>
+  </head>
+  <body class="flex min-h-dvh flex-col">
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <header class="border-b border-border">
+      <div class="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
+        <a href="/" class="font-display text-lg font-bold tracking-display text-text no-underline">{{ layout.site_name }}</a>
+        <nav aria-label="Principal">
+          <ul class="flex flex-wrap gap-x-6 gap-y-2">
+            {%- for link in layout.menu %}
+            <li><a href="{{ link.href }}" class="nav-link"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
+            {%- endfor %}
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="contenido" class="flex-1">
+      {%- block main %}{% endblock %}
+    </main>
+    <footer class="border-t border-border text-sm text-text-muted">
+      <div class="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-4 px-4 py-6 sm:px-8">
+        <ul class="flex flex-wrap gap-x-6 gap-y-2">
+          {%- for link in layout.footer %}
+          <li><a href="{{ link.href }}" class="nav-link"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
+          {%- endfor %}
+        </ul>
+        <a href="{{ layout.app_url }}" class="nav-link" rel="nofollow">Entrar</a>
+      </div>
+    </footer>
+  </body>
+</html>
