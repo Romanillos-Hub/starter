@@ -8,6 +8,10 @@ name = "identity"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+# db:libsql:begin
+# Embeds migrations/sqlite for the libSQL migration runner.
+build = "libsql_build.rs"
+# db:libsql:end
 
 [dependencies]
 async-trait.workspace = true
@@ -16,11 +20,16 @@ base64.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true
 jsonwebtoken.workspace = true
+# db:libsql:begin
+libsql.workspace = true
+# db:libsql:end
 password-auth.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# db:sqlite,postgres:begin
 sqlx.workspace = true
+# db:sqlite,postgres:end
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -61,8 +61,10 @@ case $backup in
       [ -n "$(get $v)" ] || die "DEPLOY_BACKUP=litestream needs $v"
     done ;;
   none)
-    get DATABASE_URL | grep -Eq '^postgres(ql)?://' \
-      || die "DEPLOY_BACKUP=none is only for Postgres deployments: a SQLite volume without backup is one disk failure from gone" ;;
+    # The data lives in a managed database (Postgres, or libSQL such as Bunny
+    # Database) that keeps its own backups; the container keeps nothing.
+    get DATABASE_URL | grep -Eq '^(postgres(ql)?|libsql|https?)://' \
+      || die "DEPLOY_BACKUP=none is only for a database outside the container (DATABASE_URL postgres://, libsql:// or https://): a SQLite volume without backup is one disk failure from gone" ;;
   *) die "DEPLOY_BACKUP must be litestream or none" ;;
 esac
 

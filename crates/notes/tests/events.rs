@@ -1,34 +1,65 @@
-//! The outbox path end to end on a real SQLite file: a note's events are
+//! The outbox path end to end on each real database: a note's events are
 //! stored with the change, the dispatcher delivers them to the event port,
 //! and a delivered event is not delivered again.
-use std::{path::Path, sync::Arc};
+//!
+//! Postgres and libSQL share one database across tests (see
+//! `repository_contract.rs`), so the handler counts only its own note's
+//! events and has a fresh name (a fresh delivery history) per run.
+//!
+//! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
+//! one backend: `scripts/prune-db.sh` deletes the backends a project does
+//! not keep.
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use kit::{
-    db::{self, Db},
-    messaging::RetryPolicy,
-    outbox::{SqliteOutbox, dispatch_pending},
+    messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
+    outbox::{OutboxStore, dispatch_pending},
 };
 use notes::{
-    adapters::{SystemClock, memory::MemoryNotes, sqlite::SqliteNotes},
+    adapters::{SystemClock, memory::MemoryNotes},
     app::{
         Application,
         command::{DeleteNote, EditNote, WriteNote},
+        query::NotesReadModel,
     },
-    domain::{Actor, Body, NoteId, Role, Title, UserId},
+    domain::{Actor, Body, NoteId, NoteRepository, Role, Title, UserId},
     ports::events::LogNoteActivity,
 };
-use tokio::sync::Notify;
 use uuid::Uuid;
 
-#[tokio::test]
-async fn note_events_reach_the_handler_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite:{}", dir.path().join("events.db").display());
-    let db = db::connect(Some(&url), Path::new("unused")).await.unwrap();
-    let Db::Sqlite(pool) = db else { unreachable!() };
-    let repo = Arc::new(SqliteNotes::new(pool.clone(), Arc::new(Notify::new())));
-    let app = Application::new(repo.clone(), repo, Arc::new(SystemClock));
+/// The real event port, counting the deliveries that belong to one note.
+struct OwnNote {
+    name: &'static str,
+    note: String,
+    delivered: AtomicUsize,
+}
 
+#[async_trait::async_trait]
+impl EventHandler for OwnNote {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn events(&self) -> &'static [&'static str] {
+        LogNoteActivity.events()
+    }
+    async fn handle(&self, envelope: &Envelope) -> Result<(), HandlerError> {
+        LogNoteActivity.handle(envelope).await?;
+        if envelope.payload["note_id"] == self.note.as_str() {
+            self.delivered.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+async fn note_events_reach_the_handler_once(
+    repo: Arc<dyn NoteRepository>,
+    read: Arc<dyn NotesReadModel>,
+    outbox: &dyn OutboxStore,
+) {
+    let app = Application::new(repo, read, Arc::new(SystemClock));
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),
         role: Role::Member,
@@ -63,21 +94,72 @@ async fn note_events_reach_the_handler_once() {
         .await
         .unwrap();
 
-    let outbox = SqliteOutbox(pool);
+    let handler = OwnNote {
+        name: Box::leak(format!("test.own_note_{}", Uuid::now_v7().simple()).into_boxed_str()),
+        note: note_id.as_uuid().to_string(),
+        delivered: AtomicUsize::new(0),
+    };
     let policy = RetryPolicy::default();
+    dispatch_pending(outbox, &handler, &policy).await.unwrap();
+    assert_eq!(handler.delivered.load(Ordering::SeqCst), 3);
     assert_eq!(
-        dispatch_pending(&outbox, &LogNoteActivity, &policy)
-            .await
-            .unwrap(),
-        3
-    );
-    assert_eq!(
-        dispatch_pending(&outbox, &LogNoteActivity, &policy)
-            .await
-            .unwrap(),
+        dispatch_pending(outbox, &handler, &policy).await.unwrap(),
         0
     );
 }
+
+// db:sqlite:begin
+#[tokio::test]
+async fn sqlite_note_events_reach_the_handler_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = kit::db::connect_sqlite_file(&dir.path().join("events.db"))
+        .await
+        .unwrap();
+    let repo = Arc::new(notes::adapters::sqlite::SqliteNotes::new(
+        pool.clone(),
+        Arc::default(),
+    ));
+    let outbox = kit::outbox::SqliteOutbox(pool);
+    note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
+}
+// db:sqlite:end
+
+// db:postgres:begin
+#[tokio::test]
+async fn postgres_note_events_reach_the_handler_once() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        eprintln!("TEST_POSTGRES_URL not set: skipping Postgres outbox test");
+        return;
+    };
+    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let repo = Arc::new(notes::adapters::postgres::PgNotes::new(
+        pool.clone(),
+        Arc::default(),
+    ));
+    let outbox = kit::outbox::PgOutbox(pool);
+    note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
+}
+// db:postgres:end
+
+// db:libsql:begin
+#[tokio::test]
+async fn libsql_note_events_reach_the_handler_once() {
+    let Ok(url) = std::env::var("LIBSQL_TEST_URL") else {
+        eprintln!("LIBSQL_TEST_URL not set: skipping libSQL outbox test");
+        return;
+    };
+    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
+    let db = kit::db::connect_libsql(&url, token.as_deref())
+        .await
+        .unwrap();
+    let repo = Arc::new(notes::adapters::libsql::LibsqlNotes::new(
+        db.clone(),
+        Arc::default(),
+    ));
+    let outbox = kit::outbox::LibsqlOutbox(db);
+    note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
+}
+// db:libsql:end
 
 #[tokio::test]
 async fn the_handler_accepts_every_note_event_twice() {

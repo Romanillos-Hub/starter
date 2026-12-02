@@ -4,12 +4,26 @@
 //! and one failing handler never blocks or replays the others.
 use std::{sync::Arc, time::Duration};
 
-use sqlx::{PgPool, SqlitePool};
 use tokio::sync::Notify;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
 
-use crate::messaging::{Envelope, EventHandler, RetryPolicy, deliver};
+use crate::messaging::{BoxError, Envelope, EventHandler, RetryPolicy, deliver};
+
+// One file per backend (`outbox/<backend>.rs`); prune-db.sh deletes the
+// ones a project does not keep.
+// db:sqlite:begin
+mod sqlite;
+pub use sqlite::SqliteOutbox;
+// db:sqlite:end
+// db:postgres:begin
+mod postgres;
+pub use postgres::PgOutbox;
+// db:postgres:end
+// db:libsql:begin
+mod libsql;
+pub use libsql::LibsqlOutbox;
+// db:libsql:end
 
 #[async_trait::async_trait]
 pub trait OutboxStore: Send + Sync {
@@ -19,7 +33,7 @@ pub trait OutboxStore: Send + Sync {
         handler: &str,
         events: &[&str],
         limit: i64,
-    ) -> Result<Vec<Envelope>, sqlx::Error>;
+    ) -> Result<Vec<Envelope>, BoxError>;
 
     /// Record the outcome (`done` or `dead`). Idempotent.
     async fn mark(
@@ -28,7 +42,7 @@ pub trait OutboxStore: Send + Sync {
         handler: &str,
         status: &str,
         error: Option<&str>,
-    ) -> Result<(), sqlx::Error>;
+    ) -> Result<(), BoxError>;
 }
 
 /// Deliver everything currently pending for one handler, oldest first.
@@ -37,7 +51,7 @@ pub async fn dispatch_pending(
     store: &dyn OutboxStore,
     handler: &dyn EventHandler,
     policy: &RetryPolicy,
-) -> Result<usize, sqlx::Error> {
+) -> Result<usize, BoxError> {
     let mut processed = 0;
     loop {
         let batch = store.pending(handler.name(), handler.events(), 50).await?;
@@ -98,131 +112,4 @@ pub fn spawn_dispatchers(
     }
     tracker.close();
     tracker
-}
-
-pub struct SqliteOutbox(pub SqlitePool);
-
-#[async_trait::async_trait]
-impl OutboxStore for SqliteOutbox {
-    async fn pending(
-        &self,
-        handler: &str,
-        events: &[&str],
-        limit: i64,
-    ) -> Result<Vec<Envelope>, sqlx::Error> {
-        let names = serde_json::to_string(events).expect("event names serialize");
-        let rows: Vec<(Uuid, String, String, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT o.id, o.name, o.payload, o.correlation_id, o.traceparent
-               FROM outbox o
-              WHERE o.name IN (SELECT value FROM json_each(?1))
-                AND NOT EXISTS (SELECT 1 FROM outbox_handled h
-                                 WHERE h.event_id = o.id AND h.handler = ?2)
-              ORDER BY o.seq
-              LIMIT ?3",
-        )
-        .bind(names)
-        .bind(handler)
-        .bind(limit)
-        .fetch_all(&self.0)
-        .await?;
-        rows.into_iter()
-            .map(|(id, name, payload, correlation_id, traceparent)| {
-                let payload =
-                    serde_json::from_str(&payload).map_err(|e| sqlx::Error::Decode(e.into()))?;
-                Ok(Envelope {
-                    id,
-                    name,
-                    payload,
-                    correlation_id,
-                    traceparent,
-                })
-            })
-            .collect()
-    }
-
-    async fn mark(
-        &self,
-        event_id: Uuid,
-        handler: &str,
-        status: &str,
-        error: Option<&str>,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query(
-            "INSERT INTO outbox_handled (event_id, handler, status, error) VALUES (?, ?, ?, ?)
-             ON CONFLICT (event_id, handler) DO NOTHING",
-        )
-        .bind(event_id)
-        .bind(handler)
-        .bind(status)
-        .bind(error)
-        .execute(&self.0)
-        .await?;
-        Ok(())
-    }
-}
-
-pub struct PgOutbox(pub PgPool);
-
-#[async_trait::async_trait]
-impl OutboxStore for PgOutbox {
-    async fn pending(
-        &self,
-        handler: &str,
-        events: &[&str],
-        limit: i64,
-    ) -> Result<Vec<Envelope>, sqlx::Error> {
-        let names: Vec<String> = events.iter().map(|s| (*s).to_owned()).collect();
-        let rows: Vec<(
-            Uuid,
-            String,
-            serde_json::Value,
-            Option<String>,
-            Option<String>,
-        )> = sqlx::query_as(
-            "SELECT o.id, o.name, o.payload, o.correlation_id, o.traceparent
-               FROM outbox o
-              WHERE o.name = ANY($1)
-                AND NOT EXISTS (SELECT 1 FROM outbox_handled h
-                                 WHERE h.event_id = o.id AND h.handler = $2)
-              ORDER BY o.seq
-              LIMIT $3",
-        )
-        .bind(names)
-        .bind(handler)
-        .bind(limit)
-        .fetch_all(&self.0)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(
-                |(id, name, payload, correlation_id, traceparent)| Envelope {
-                    id,
-                    name,
-                    payload,
-                    correlation_id,
-                    traceparent,
-                },
-            )
-            .collect())
-    }
-
-    async fn mark(
-        &self,
-        event_id: Uuid,
-        handler: &str,
-        status: &str,
-        error: Option<&str>,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query(
-            "INSERT INTO outbox_handled (event_id, handler, status, error) VALUES ($1, $2, $3, $4)
-             ON CONFLICT (event_id, handler) DO NOTHING",
-        )
-        .bind(event_id)
-        .bind(handler)
-        .bind(status)
-        .bind(error)
-        .execute(&self.0)
-        .await?;
-        Ok(())
-    }
 }

@@ -1,6 +1,9 @@
 //! One contract suite for every store implementation (memory, SQLite,
-//! Postgres). Postgres cases run only when `TEST_POSTGRES_URL` is set.
-use std::{any::Any, str::FromStr, sync::Arc, time::Duration};
+//! Postgres, libSQL). Postgres cases run only when `TEST_POSTGRES_URL` is
+//! set, libSQL cases only when `LIBSQL_TEST_URL` is (plus
+//! `LIBSQL_TEST_AUTH_TOKEN` for a server that wants one). Both databases are
+//! shared by every test: each test uses its own ids and emails.
+use std::{any::Any, sync::Arc};
 
 use identity::{
     adapters::{
@@ -10,10 +13,6 @@ use identity::{
     },
     app::{BootstrapAdmin, CreateUser, Identity, TokenConfig},
     domain::*,
-};
-use sqlx::{
-    postgres::PgPoolOptions,
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 use uuid::Uuid;
 
@@ -26,15 +25,20 @@ async fn memory() -> Fixture {
     Some((Arc::new(MemoryIdentityStore::default()), Box::new(())))
 }
 
+// Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
+// one backend: the Starter's `scripts/prune-db.sh` deletes the backends a
+// project does not keep.
+
+// db:sqlite:begin
 async fn sqlite() -> Fixture {
+    use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let options = SqliteConnectOptions::from_str(&url)
-        .unwrap()
+    let options = SqliteConnectOptions::new()
+        .filename(dir.path().join("test.db"))
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .foreign_keys(true)
-        .busy_timeout(Duration::from_secs(5));
+        .busy_timeout(std::time::Duration::from_secs(5));
     let pool = SqlitePoolOptions::new()
         .connect_with(options)
         .await
@@ -45,19 +49,44 @@ async fn sqlite() -> Fixture {
         Box::new(dir),
     ))
 }
+// db:sqlite:end
 
+// db:postgres:begin
 async fn postgres() -> Fixture {
     let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres contract test");
         return None;
     };
-    let pool = PgPoolOptions::new().connect(&url).await.unwrap();
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect(&url)
+        .await
+        .unwrap();
     adapters::postgres::migrate(&pool).await.unwrap();
     Some((
         Arc::new(adapters::postgres::PgIdentityStore::new(pool)),
         Box::new(()),
     ))
 }
+// db:postgres:end
+
+// db:libsql:begin
+async fn libsql() -> Fixture {
+    let Ok(url) = std::env::var("LIBSQL_TEST_URL") else {
+        eprintln!("LIBSQL_TEST_URL not set: skipping libSQL contract test");
+        return None;
+    };
+    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").unwrap_or_default();
+    let db = ::libsql::Builder::new_remote(url, token)
+        .build()
+        .await
+        .unwrap();
+    adapters::libsql::migrate(&db).await.unwrap();
+    Some((
+        Arc::new(adapters::libsql::LibsqlIdentityStore::new(Arc::new(db))),
+        Box::new(()),
+    ))
+}
+// db:libsql:end
 
 fn user(roles: &[&str]) -> User {
     let id = UserId::generate();
@@ -409,4 +438,13 @@ macro_rules! all_backends {
     };
 }
 
-all_backends!(memory, sqlite, postgres);
+all_backends!(memory);
+// db:sqlite:begin
+all_backends!(sqlite);
+// db:sqlite:end
+// db:postgres:begin
+all_backends!(postgres);
+// db:postgres:end
+// db:libsql:begin
+all_backends!(libsql);
+// db:libsql:end

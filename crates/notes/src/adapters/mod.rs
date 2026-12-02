@@ -1,9 +1,19 @@
 //! Adapters: everything that talks to the outside world on the way OUT.
 //! Each repository has one implementation per backend. They share a trait
 //! and a contract test suite (`tests/repository_contract.rs`), never SQL.
+//! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
+//! one backend: `scripts/prune-db.sh` deletes the backends a project does
+//! not keep.
+// db:libsql:begin
+pub mod libsql;
+// db:libsql:end
 pub mod memory;
+// db:postgres:begin
 pub mod postgres;
+// db:postgres:end
+// db:sqlite:begin
 pub mod sqlite;
+// db:sqlite:end
 
 use kit::messaging::{Envelope, current_correlation_id};
 use time::OffsetDateTime;

@@ -1,14 +1,16 @@
 //! Configuration: environment variables only, read once at startup into a
 //! typed `Config`. Nothing else in the codebase reads the environment.
 //!
-//! Every variable is optional: with none set the service starts on SQLite at
-//! `./data/starter.db` with a generated signing key, and says so at `warn`.
+//! Every variable is optional where the build allows it: with none set the
+//! service starts on SQLite at `./data/starter.db` (when the SQLite backend
+//! is kept; Postgres and libSQL need `DATABASE_URL`) with a generated signing
+//! key, and says so at `warn`.
 //! A value that is present but invalid is a startup error naming the
 //! variable. Every variable is listed in `.env.example`.
 use std::{net::SocketAddr, path::PathBuf};
 
 use identity::domain::{Email, Locale, PlainPassword};
-use kit::{rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig};
+use kit::{db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig};
 
 pub const SERVICE: &str = "starter";
 
@@ -19,8 +21,8 @@ pub struct BootstrapAdminConfig {
 }
 
 pub struct Config {
-    pub database_url: Option<String>,
-    pub default_sqlite_file: PathBuf,
+    /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` for libSQL). Holds secrets.
+    pub database: db::DbConfig,
     pub http_addr: SocketAddr,
     pub telemetry: TelemetryConfig,
     pub metrics_enabled: bool,
@@ -93,21 +95,41 @@ impl Config {
             None => Locale::parse("es").expect("valid locale"),
         };
 
+        // Lines between `db:<backend>:begin` / `db:<backend>:end` markers
+        // belong to one backend (scripts/prune-db.sh).
         let database_url = get("DATABASE_URL");
         if let Some(url) = &database_url
-            && !["postgres://", "postgresql://", "sqlite:"]
-                .iter()
-                .any(|p| url.starts_with(p))
+            && !db::SCHEMES.iter().any(|p| url.starts_with(p))
         {
             // The URL may hold a password: never echo it.
+            return Err(format!(
+                "DATABASE_URL must start with {}",
+                db::SCHEMES.join(", ")
+            ));
+        }
+        let database = db::DbConfig::new(database_url.as_deref());
+        // db:libsql:begin
+        let auth_token = get("DATABASE_AUTH_TOKEN");
+        let is_libsql = |url: &str| {
+            ["libsql://", "https://", "http://"]
+                .iter()
+                .any(|p| url.starts_with(p))
+        };
+        if auth_token.is_some() && !database_url.as_deref().is_some_and(is_libsql) {
             return Err(
-                "DATABASE_URL must start with postgres://, postgresql:// or sqlite:".into(),
+                "DATABASE_AUTH_TOKEN is set, so DATABASE_URL must be a libSQL URL \
+                 (libsql://, https:// or http://)"
+                    .into(),
             );
         }
+        let database = database.with_auth_token(auth_token.as_deref());
+        // db:libsql:end
+        // db:sqlite:begin
+        let database = database.with_default_sqlite_file(format!("./data/{SERVICE}.db"));
+        // db:sqlite:end
 
         Ok(Self {
-            database_url,
-            default_sqlite_file: PathBuf::from(format!("./data/{SERVICE}.db")),
+            database,
             http_addr,
             telemetry: TelemetryConfig::from_lookup(SERVICE, &lookup),
             metrics_enabled,
@@ -184,8 +206,13 @@ mod tests {
     #[test]
     fn starts_with_nothing_set() {
         let c = config(&[]).unwrap();
-        assert_eq!(c.database_url, None);
-        assert_eq!(c.default_sqlite_file, PathBuf::from("./data/starter.db"));
+        assert_eq!(c.database.url, None);
+        // db:sqlite:begin
+        assert_eq!(
+            c.database.default_sqlite_file,
+            PathBuf::from("./data/starter.db")
+        );
+        // db:sqlite:end
         assert_eq!(c.http_addr.to_string(), "0.0.0.0:8080");
         assert_eq!(c.auth_issuer, "http://localhost:8080");
         assert!(!c.auth_issuer_set);
@@ -200,8 +227,51 @@ mod tests {
     #[test]
     fn blank_values_mean_unset() {
         let c = config(&[("DATABASE_URL", " "), ("BOOTSTRAP_ADMIN_EMAIL", "")]).unwrap();
-        assert!(c.database_url.is_none() && c.bootstrap_admin.is_none());
+        assert!(c.database.url.is_none() && c.bootstrap_admin.is_none());
     }
+
+    #[test]
+    fn each_database_url_scheme_of_this_build_is_accepted() {
+        for url in [
+            // db:postgres:begin
+            "postgres://user:secret@db:5432/starter",
+            "postgresql://user:secret@db/starter",
+            // db:postgres:end
+            // db:sqlite:begin
+            "sqlite:./data/other.db",
+            "sqlite://data/other.db?mode=rwc",
+            // db:sqlite:end
+            // db:libsql:begin
+            "libsql://starter-db.lite.bunnydb.net",
+            "https://starter-db.lite.bunnydb.net",
+            "http://127.0.0.1:8080",
+            // db:libsql:end
+        ] {
+            let c = config(&[("DATABASE_URL", url)]).unwrap();
+            assert_eq!(c.database.url.as_deref(), Some(url));
+        }
+    }
+
+    // db:libsql:begin
+    #[test]
+    fn the_libsql_token_goes_with_a_libsql_url_and_is_never_echoed() {
+        let c = config(&[
+            ("DATABASE_URL", "libsql://starter-db.lite.bunnydb.net"),
+            ("DATABASE_AUTH_TOKEN", " tok-secret "),
+        ])
+        .unwrap();
+        assert_eq!(c.database.auth_token.as_deref(), Some("tok-secret"));
+
+        // A local libsql-server needs no token.
+        let c = config(&[("DATABASE_URL", "http://127.0.0.1:8080")]).unwrap();
+        assert!(c.database.auth_token.is_none());
+
+        // A token with no libSQL URL is a mistake worth stopping for.
+        let e = error(&[("DATABASE_AUTH_TOKEN", "tok-secret")]);
+        assert!(e.contains("DATABASE_AUTH_TOKEN"), "{e}");
+        assert!(!e.contains("tok-secret"), "{e}");
+    }
+    // db:libsql:end
 
     #[test]
     fn bootstrap_admin_needs_both_variables() {

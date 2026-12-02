@@ -19,6 +19,10 @@ just prod-local   # the production image:  http://localhost:8081
 just check && just test
 ```
 
+The template keeps three databases behind `db:` markers and runs libSQL
+(a libsql-server container standing in for Bunny Database); a project made
+with `new-project.sh --db sqlite|libsql|postgres` keeps only the one it chose.
+
 `just dev` needs only Docker. The server restarts on every Rust change, and
 the app updates in place on every frontend change. Emails land in Mailpit at
 <http://localhost:8025>.

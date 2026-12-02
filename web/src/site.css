@@ -1,0 +1,147 @@
+/*
+ * The PUBLIC SITE's stylesheet (crates/site, rendered by the server; hub-backend
+ * references/public-site.md). A second Vite input: the server finds its hashed
+ * name in dist/.vite/manifest.json.
+ *
+ * Same brand, same theme as the app (app.css), but the site cannot use the
+ * React kit, so its few interactive pieces are classes here, drawn to look
+ * like their web/src/ui counterparts: .button = <Button>, .field = <Field>,
+ * .notice = the kit's notices. Change them together.
+ */
+@import "tailwindcss" source(none);
+@source "../../crates/site/templates";
+
+@import "../../brand/tokens.css";
+@import "./ui/theme.css";
+
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/inter/latin-ext-400.css";
+@import "@fontsource/inter/latin-ext-500.css";
+@import "@fontsource/inter/latin-ext-700.css";
+@import "@fontsource/bricolage-grotesque/latin-700.css";
+@import "@fontsource/bricolage-grotesque/latin-ext-700.css";
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-text);
+    line-height: var(--leading-body);
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  a {
+    color: var(--color-link);
+    text-underline-offset: 4px;
+  }
+  a:hover {
+    color: var(--color-primary-hover);
+  }
+}
+
+@layer components {
+  /* First thing a keyboard reaches: jump over the header. */
+  .skip-link {
+    @apply absolute -top-full left-4 z-10 rounded-md bg-primary px-4 py-2 text-on-primary;
+  }
+  .skip-link:focus {
+    @apply top-4;
+  }
+
+  .nav-link {
+    @apply text-text no-underline hover:text-primary-hover hover:underline;
+  }
+  .nav-link[aria-current="page"] {
+    @apply font-medium text-primary underline;
+  }
+
+  /* = <Button variant="primary"> */
+  .button {
+    @apply inline-flex h-control min-w-hit items-center justify-center gap-2 rounded-md border border-transparent bg-primary px-4 text-sm font-medium text-on-primary no-underline transition-colors duration-fast hover:bg-primary-hover hover:text-on-primary;
+  }
+
+  /* = <Field> with <Label>, <Input>, <Textarea> */
+  .field {
+    @apply flex flex-col gap-2;
+  }
+  .field label {
+    @apply text-sm font-medium;
+  }
+  .field input,
+  .field textarea {
+    @apply w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-text;
+  }
+  .field input {
+    @apply h-control;
+  }
+  .field [aria-invalid="true"] {
+    @apply border-danger;
+  }
+  .field-error {
+    @apply text-sm text-danger;
+  }
+
+  .notice {
+    @apply mt-6 rounded-md border px-4 py-3;
+  }
+  .notice-warning {
+    @apply border-warning bg-warning-subtle text-text;
+  }
+  .notice-danger {
+    @apply border-danger bg-danger-subtle text-text;
+  }
+
+  /* The contact form's honeypot: off screen for people and screen readers
+     (it is also aria-hidden and out of the tab order), visible to bots. */
+  .hp {
+    @apply absolute -left-[9999px] h-px w-px overflow-hidden;
+  }
+
+  /* Long text written in content/*.md. */
+  .prose {
+    @apply max-w-[70ch];
+  }
+  .prose > * + * {
+    @apply mt-4;
+  }
+  .prose h1 {
+    @apply font-display text-3xl leading-tight font-bold tracking-display;
+  }
+  .prose h2 {
+    @apply mt-10 font-display text-2xl leading-tight font-bold tracking-display;
+  }
+  .prose h3 {
+    @apply mt-8 text-xl font-bold;
+  }
+  .prose ul {
+    @apply list-disc pl-6;
+  }
+  .prose ol {
+    @apply list-decimal pl-6;
+  }
+  .prose li + li {
+    @apply mt-1;
+  }
+  .prose blockquote {
+    @apply border-l-4 border-border-strong pl-4 text-text-muted;
+  }
+  .prose code {
+    @apply rounded-sm bg-subtle px-1 font-mono text-sm;
+  }
+  .prose table {
+    @apply w-full border-collapse text-sm;
+  }
+  .prose th,
+  .prose td {
+    @apply border border-border px-3 py-2 text-left;
+  }
+}

@@ -12,9 +12,14 @@ kit.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 jsonwebtoken.workspace = true
+# db:libsql:begin
+libsql.workspace = true
+# db:libsql:end
 serde.workspace = true
 serde_json.workspace = true
+# db:sqlite,postgres:begin
 sqlx.workspace = true
+# db:sqlite,postgres:end
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
