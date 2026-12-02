@@ -2,14 +2,17 @@
 # Deploy target: bunny.net Magic Containers. Called by deploy/ship.sh.
 #
 # The app is named <service>-<env> and is created on the first deploy, then
-# updated in place. It always runs as ONE instance in ONE region with a
-# persistent volume at /data: each instance gets its own blank volume, so a
-# second instance would be a second, empty database.
+# updated in place. With SQLite (DEPLOY_BACKUP=litestream) it runs as ONE
+# instance in ONE region with a persistent volume at /data: each instance gets
+# its own blank volume, so a second instance would be a second, empty
+# database. With the database outside the container (DEPLOY_BACKUP=none:
+# Bunny Database, Postgres) there is no volume and the container is stateless.
 #
 #   DEPLOY_BUNNY_API_KEY      account API key (in the encrypted secrets file)
 #   DEPLOY_BUNNY_REGION       region id, e.g. DE (see `bunny.sh regions`)
 #   DEPLOY_BUNNY_REGISTRY_ID  image registry id (see `bunny.sh registries`)
-#   DEPLOY_BUNNY_VOLUME_GB    size of the /data volume, default 1 (can grow, never shrink)
+#   DEPLOY_BUNNY_VOLUME_GB    size of the /data volume, default 1 (can grow, never shrink);
+#                             only with DEPLOY_BACKUP=litestream
 #
 # API: https://api.bunny.net/mc (reference: bunny.net/docs/magic-containers/api-reference)
 set -euo pipefail
@@ -69,39 +72,46 @@ container_json() { # $1 = include the fields that only exist at creation (true|f
     }
     + (if $create then {
         name: "app",
-        volumeMounts: [ { name: "data", mountPath: "/data" } ],
+        volumeMounts: (if $backup == "litestream" then [ { name: "data", mountPath: "/data" } ] else [] end),
         endpoints: [ { displayName: "web", cdn: { isSslEnabled: false, portMappings: [ { containerPort: 8080 } ] } } ]
       } else {} end)'
 }
 
+# The body that creates the app on the first deploy (`render` prints it).
+create_json() {
+  local region size c
+  region=$(get DEPLOY_BUNNY_REGION); [ -n "$region" ] || die "DEPLOY_BUNNY_REGION is missing (list them with: deploy/targets/bunny.sh regions)"
+  size=$(get DEPLOY_BUNNY_VOLUME_GB); size=${size:-1}
+  c=$(mktemp)
+  container_json true >"$c"
+  jq -n --arg name "$(app_name)" --arg region "$region" --argjson size "$size" --arg backup "$SHIP_BACKUP" --slurpfile c "$c" '{
+    name: $name, runtimeType: "shared",
+    autoScaling: { min: 1, max: 1 },
+    regionSettings: { allowedRegionIds: [$region], requiredRegionIds: [$region], maxAllowedRegions: 1 },
+    # Room for in-flight requests plus the final backup sync.
+    terminationGracePeriodSeconds: 45,
+    rollingUpdateFailurePolicy: "rollback",
+    volumes: (if $backup == "litestream" then [ { name: "data", size: $size } ] else [] end),
+    containerTemplates: $c
+  }'
+  rm -f "$c"
+}
+
 case ${1:-} in
   deploy)
-    region=$(get DEPLOY_BUNNY_REGION); [ -n "$region" ] || die "DEPLOY_BUNNY_REGION is missing (list them with: deploy/targets/bunny.sh regions)"
-    size=$(get DEPLOY_BUNNY_VOLUME_GB); size=${size:-1}
     body=$(mktemp); trap 'rm -f "$body"' EXIT
     id=$(app_id)
     if [ -z "$id" ]; then
-      echo "Creating Magic Containers app $(app_name) in $region"
-      container_json true >"$body.c"
-      jq -n --arg name "$(app_name)" --arg region "$region" --argjson size "$size" --slurpfile c "$body.c" '{
-        name: $name, runtimeType: "shared",
-        autoScaling: { min: 1, max: 1 },
-        regionSettings: { allowedRegionIds: [$region], requiredRegionIds: [$region], maxAllowedRegions: 1 },
-        # Room for in-flight requests plus the final backup sync.
-        terminationGracePeriodSeconds: 45,
-        rollingUpdateFailurePolicy: "rollback",
-        volumes: [ { name: "data", size: $size } ],
-        containerTemplates: $c
-      }' >"$body"
-      rm -f "$body.c"
+      echo "Creating Magic Containers app $(app_name) in $(get DEPLOY_BUNNY_REGION)"
+      create_json >"$body"
       id=$(call POST /apps "$body" | jq -r .id)
       [ -n "$id" ] && [ "$id" != null ] || die "app creation returned no id"
     else
       app=$(call GET "/apps/$id")
-      # Refuse to deploy onto a shape that would split or lose the database.
-      [ "$(jq -r '.autoScaling.min // 1' <<<"$app")/$(jq -r '.autoScaling.max // 1' <<<"$app")" = 1/1 ] \
+      # Refuse to deploy onto a shape that would split or lose a SQLite database.
+      [ "$SHIP_BACKUP" != litestream ] || [ "$(jq -r '.autoScaling.min // 1' <<<"$app")/$(jq -r '.autoScaling.max // 1' <<<"$app")" = 1/1 ] \
         || die "app $(app_name) is scaled beyond one instance; each instance has its own empty volume"
-      [ "$(jq -r '.regionSettings.maxAllowedRegions // 1' <<<"$app")" = 1 ] \
+      [ "$SHIP_BACKUP" != litestream ] || [ "$(jq -r '.regionSettings.maxAllowedRegions // 1' <<<"$app")" = 1 ] \
         || die "app $(app_name) may run in more than one region; each region has its own empty volume"
       cid=$(jq -r '[.containerTemplates[] | select(.name == "app") | .id][0] // empty' <<<"$app")
       [ -n "$cid" ] || die "app $(app_name) has no container named 'app'"
@@ -129,9 +139,10 @@ case ${1:-} in
     [ -n "$host" ] && echo "https://${host#https://}"
     ;;
 
+  render)    create_json ;;   # what the first deploy would send; no API call
   status)    id=$(app_id); [ -n "$id" ] || die "no app named $(app_name)"
              call GET "/apps/$id/overview" | jq '{status, desiredInstances, regions: [.regions[]? | {region, status, pods: [.pods[]? | {name, status, message, containers: [.containers[]? | {name, status, image, numberOfRestarts, exitCode, reason}]}]}]}' ;;
   regions)   call GET /regions | jq -r '.items[]? | "\(.id)\t\(.name)\t\(.group)"' ;;
   registries) call GET /registries | jq -r '.items[]? | "\(.id)\t\(.displayName)\t\(.hostName // "")\t\(.userName // "")"' ;;
-  *) echo "usage: $0 deploy|running-tag|url|status|regions|registries" >&2; exit 2 ;;
+  *) echo "usage: $0 deploy|running-tag|url|status|render|regions|registries" >&2; exit 2 ;;
 esac

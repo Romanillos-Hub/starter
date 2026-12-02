@@ -22,6 +22,10 @@ if [ -f "$secrets" ]; then
   printf '\n' >>"$work/all.env"
   sops decrypt --input-type dotenv --output-type dotenv "$secrets" >>"$work/all.env" || die "cannot decrypt $secrets"
 fi
+if [ "$(sed -n 's/^DEPLOY_BACKUP=//p' "$work/all.env" | tail -n 1)" = none ]; then
+  echo "$env_name keeps its data in a managed database (DEPLOY_BACKUP=none): restore it with the provider's tools; there is no Litestream backup to drill."
+  exit 0
+fi
 grep -E '^BACKUP_S3_[A-Z_]+=' "$work/all.env" >"$work/backup.env" || die "no BACKUP_S3_* variables for $env_name"
 version=$(sed -n 's/^ARG LITESTREAM_VERSION=//p' Dockerfile)
 

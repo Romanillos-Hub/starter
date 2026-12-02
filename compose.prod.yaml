@@ -2,15 +2,24 @@
 #   docker compose -f compose.prod.yaml up --build     (or: just prod-local)
 #
 # Same image `just ship` builds (Dockerfile: distroless, non-root, frontend
-# embedded), same entrypoint as on bunny (`litestream replicate`, so the
-# SQLite file is continuously backed up), backing up to a throwaway local S3
-# server instead of Bunny Storage. No hot reload, no Vite: what you see on
+# embedded), with the same database setup as production, local stand-ins for
+# the managed services. No hot reload, no Vite: what you see on
 # http://localhost:8081 is what ships.
 #
 #   /metrics needs:  curl -H 'Authorization: Bearer local-metrics-token' localhost:8081/metrics
 #   sign in as:      admin@starter.local / starter-local-password
-#   restore drill:   docker compose -f compose.prod.yaml rm -sf app && docker volume rm starter-prod-local_data
-#                    then `up` again: Litestream restores the database from the bucket.
+#
+# The database is the one the project chose (hub-starter, new-project.sh):
+#   libSQL   a libsql-server container stands in for Bunny Database; the app
+#            container keeps nothing (stateless, as on bunny).
+#   SQLite   the entrypoint is `litestream replicate`, so the file on the
+#            `data` volume is continuously backed up to a local S3 server
+#            standing in for Bunny Storage. Restore drill:
+#            docker compose -f compose.prod.yaml rm -sf app && docker volume rm starter-prod-local_data
+#            then `up` again: Litestream restores the database from the bucket.
+#   Postgres a Postgres container stands in for the managed one.
+# The template itself runs libSQL; the `db:` markers are removed when a
+# project is created.
 name: starter-prod-local
 
 services:
@@ -20,7 +29,7 @@ services:
       args:
         SERVICE: starter
     image: starter:local
-    entrypoint: ["litestream", "replicate"]
+    # db:sqlite:enable entrypoint: ["litestream", "replicate"]
     environment:
       LOG_LEVEL: info
       AUTH_ISSUER: http://localhost:8081
@@ -29,29 +38,58 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: starter-local-password
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: Starter <no-reply@starter.local>
-      BACKUP_S3_ENDPOINT: http://s3:7070
-      BACKUP_S3_REGION: us-east-1
-      BACKUP_S3_BUCKET: backups
-      BACKUP_S3_PATH: starter/local
-      BACKUP_S3_ACCESS_KEY_ID: localkey
-      BACKUP_S3_SECRET_ACCESS_KEY: localsecret
-    volumes:
-      - data:/data
+      # db:libsql:begin
+      DATABASE_URL: http://libsql:8080
+      # db:libsql:end
+      # db:postgres:enable DATABASE_URL: postgres://starter:starter@postgres:5432/starter
+      # db:sqlite:enable BACKUP_S3_ENDPOINT: http://s3:7070
+      # db:sqlite:enable BACKUP_S3_REGION: us-east-1
+      # db:sqlite:enable BACKUP_S3_BUCKET: backups
+      # db:sqlite:enable BACKUP_S3_PATH: starter/local
+      # db:sqlite:enable BACKUP_S3_ACCESS_KEY_ID: localkey
+      # db:sqlite:enable BACKUP_S3_SECRET_ACCESS_KEY: localsecret
+    # db:sqlite:enable volumes:
+    # db:sqlite:enable   - data:/data
     ports:
       - "127.0.0.1:8081:8080"
-    depends_on: [s3, mailpit]
+    depends_on:
+      - mailpit
+      # db:libsql:begin
+      - libsql
+      # db:libsql:end
+      # db:postgres:enable - postgres
+      # db:sqlite:enable - s3
     stop_grace_period: 45s
 
-  # S3-compatible server standing in for Bunny Storage (the same one the
-  # hub-devops backup tests use).
-  s3:
-    image: versity/versitygw:latest
-    entrypoint: ["sh", "-c", "mkdir -p /data/backups && exec versitygw posix /data"]
+  # db:libsql:begin
+  # The libSQL server Bunny Database is built on.
+  libsql:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.33
     environment:
-      ROOT_ACCESS_KEY: localkey
-      ROOT_SECRET_KEY: localsecret
+      SQLD_NODE: primary
     volumes:
-      - s3:/data
+      - libsql-data:/var/lib/sqld
+  # db:libsql:end
+
+  # db:postgres:enable postgres:
+  # db:postgres:enable   image: postgres:17-alpine
+  # db:postgres:enable   environment:
+  # db:postgres:enable     POSTGRES_USER: starter
+  # db:postgres:enable     POSTGRES_PASSWORD: starter
+  # db:postgres:enable     POSTGRES_DB: starter
+  # db:postgres:enable   volumes:
+  # db:postgres:enable     - postgres-data:/var/lib/postgresql/data
+
+  # db:sqlite:enable # S3-compatible server standing in for Bunny Storage (the same one the
+  # db:sqlite:enable # hub-devops backup tests use).
+  # db:sqlite:enable s3:
+  # db:sqlite:enable   image: versity/versitygw:latest
+  # db:sqlite:enable   entrypoint: ["sh", "-c", "mkdir -p /data/backups && exec versitygw posix /data"]
+  # db:sqlite:enable   environment:
+  # db:sqlite:enable     ROOT_ACCESS_KEY: localkey
+  # db:sqlite:enable     ROOT_SECRET_KEY: localsecret
+  # db:sqlite:enable   volumes:
+  # db:sqlite:enable     - s3:/data
 
   mailpit:
     image: axllent/mailpit:v1.27
@@ -59,5 +97,9 @@ services:
       - "127.0.0.1:8026:8025"
 
 volumes:
-  data:
-  s3:
+  # db:libsql:begin
+  libsql-data:
+  # db:libsql:end
+  # db:postgres:enable postgres-data:
+  # db:sqlite:enable data:
+  # db:sqlite:enable s3:

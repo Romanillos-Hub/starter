@@ -1,14 +1,19 @@
 //! One contract suite for the note repository and read model, run against
-//! every implementation (memory, SQLite, Postgres). Postgres cases run only
-//! when `TEST_POSTGRES_URL` is set (`just test` sets it).
+//! every implementation (memory, SQLite, Postgres, libSQL). Postgres cases
+//! run only when `TEST_POSTGRES_URL` is set, libSQL cases only when
+//! `LIBSQL_TEST_URL` is (plus `LIBSQL_TEST_AUTH_TOKEN` for a server that
+//! wants one); `just test` sets both.
 //!
-//! The Postgres database is shared by every test: assertions only ever look
-//! at the test's own ids, never at counts of the whole table.
-use std::{any::Any, path::Path, sync::Arc};
+//! The Postgres and libSQL databases are shared by every test: assertions
+//! only ever look at the test's own ids, never at counts of the whole table.
+//!
+//! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
+//! one backend: `scripts/prune-db.sh` deletes the backends a project does
+//! not keep.
+use std::{any::Any, sync::Arc};
 
-use kit::db::{self, Db};
 use notes::{
-    adapters::{memory::MemoryNotes, postgres::PgNotes, sqlite::SqliteNotes, truncate_to_micros},
+    adapters::{memory::MemoryNotes, truncate_to_micros},
     app::query::NotesReadModel,
     domain::{
         Actor, Body, Note, NoteError, NoteEvent, NoteId, NoteRepository, Role, Title, UserId,
@@ -22,7 +27,15 @@ use uuid::Uuid;
 /// stored with the change that caused them.
 enum Outbox {
     Memory(Arc<MemoryNotes>),
-    Sql(Db),
+    // db:sqlite:begin
+    Sqlite(sqlx::SqlitePool),
+    // db:sqlite:end
+    // db:postgres:begin
+    Postgres(sqlx::PgPool),
+    // db:postgres:end
+    // db:libsql:begin
+    Libsql(Arc<::libsql::Database>),
+    // db:libsql:end
 }
 
 impl Outbox {
@@ -35,20 +48,41 @@ impl Outbox {
                 .filter(|e| e.payload["note_id"] == id.as_str())
                 .map(|e| e.name)
                 .collect(),
-            Self::Sql(Db::Sqlite(pool)) => sqlx::query_scalar(
+            // db:sqlite:begin
+            Self::Sqlite(pool) => sqlx::query_scalar(
                 "SELECT name FROM outbox WHERE json_extract(payload, '$.note_id') = ? ORDER BY seq",
             )
             .bind(id)
             .fetch_all(pool)
             .await
             .unwrap(),
-            Self::Sql(Db::Postgres(pool)) => sqlx::query_scalar(
+            // db:sqlite:end
+            // db:postgres:begin
+            Self::Postgres(pool) => sqlx::query_scalar(
                 "SELECT name FROM outbox WHERE payload->>'note_id' = $1 ORDER BY seq",
             )
             .bind(id)
             .fetch_all(pool)
             .await
             .unwrap(),
+            // db:postgres:end
+            // db:libsql:begin
+            Self::Libsql(db) => {
+                let conn = db.connect().unwrap();
+                let mut rows = conn
+                    .query(
+                        "SELECT name FROM outbox WHERE json_extract(payload, '$.note_id') = ?1 \
+                         ORDER BY seq",
+                        [id],
+                    )
+                    .await
+                    .unwrap();
+                let mut names = Vec::new();
+                while let Some(row) = rows.next().await.unwrap() {
+                    names.push(row.get(0).unwrap());
+                }
+                names
+            } // db:libsql:end
         }
     }
 }
@@ -70,39 +104,67 @@ async fn memory() -> Option<Backend> {
     })
 }
 
+// db:sqlite:begin
 async fn sqlite() -> Option<Backend> {
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite:{}", dir.path().join("test.db").display());
-    let db = db::connect(Some(&url), Path::new("unused")).await.unwrap();
-    let Db::Sqlite(pool) = db.clone() else {
-        unreachable!()
-    };
-    let notes = Arc::new(SqliteNotes::new(pool, Arc::new(Notify::new())));
+    let pool = kit::db::connect_sqlite_file(&dir.path().join("test.db"))
+        .await
+        .unwrap();
+    let notes = Arc::new(notes::adapters::sqlite::SqliteNotes::new(
+        pool.clone(),
+        Arc::new(Notify::new()),
+    ));
     Some(Backend {
         repo: notes.clone(),
         read: notes,
-        outbox: Outbox::Sql(db),
+        outbox: Outbox::Sqlite(pool),
         _guard: Box::new(dir),
     })
 }
+// db:sqlite:end
 
+// db:postgres:begin
 async fn postgres() -> Option<Backend> {
     let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres contract test");
         return None;
     };
-    let db = db::connect(Some(&url), Path::new("unused")).await.unwrap();
-    let Db::Postgres(pool) = db.clone() else {
-        unreachable!()
-    };
-    let notes = Arc::new(PgNotes::new(pool, Arc::new(Notify::new())));
+    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let notes = Arc::new(notes::adapters::postgres::PgNotes::new(
+        pool.clone(),
+        Arc::new(Notify::new()),
+    ));
     Some(Backend {
         repo: notes.clone(),
         read: notes,
-        outbox: Outbox::Sql(db),
+        outbox: Outbox::Postgres(pool),
         _guard: Box::new(()),
     })
 }
+// db:postgres:end
+
+// db:libsql:begin
+async fn libsql() -> Option<Backend> {
+    let Ok(url) = std::env::var("LIBSQL_TEST_URL") else {
+        eprintln!("LIBSQL_TEST_URL not set: skipping libSQL contract test");
+        return None;
+    };
+    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
+    let db = kit::db::connect_libsql(&url, token.as_deref())
+        .await
+        .unwrap();
+    let notes = Arc::new(notes::adapters::libsql::LibsqlNotes::new(
+        db.clone(),
+        Arc::new(Notify::new()),
+    ));
+    Some(Backend {
+        repo: notes.clone(),
+        read: notes,
+        outbox: Outbox::Libsql(db),
+        _guard: Box::new(()),
+    })
+}
+// db:libsql:end
 
 // --- Helpers -----------------------------------------------------------------
 
@@ -438,4 +500,13 @@ macro_rules! all_backends {
     };
 }
 
-all_backends!(memory, sqlite, postgres);
+all_backends!(memory);
+// db:sqlite:begin
+all_backends!(sqlite);
+// db:sqlite:end
+// db:postgres:begin
+all_backends!(postgres);
+// db:postgres:end
+// db:libsql:begin
+all_backends!(libsql);
+// db:libsql:end

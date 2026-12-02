@@ -8,8 +8,12 @@
 #   http://localhost:8025   Mailpit: every email the server sends lands here
 #
 # Sign in as admin@starter.local / starter-dev-password (created at start by
-# BOOTSTRAP_ADMIN_*; dev only). Data lives in the `state` volume:
-# `docker compose down -v` starts from zero.
+# BOOTSTRAP_ADMIN_*; dev only). `docker compose down -v` starts from zero.
+#
+# The database is the one the project chose (hub-starter, new-project.sh):
+# a SQLite file in the `state` volume, a libsql-server container standing in
+# for Bunny Database, or a Postgres container. The template itself runs
+# libSQL; the `db:` markers are removed when a project is created.
 #
 # Production does NOT use this file: see Dockerfile, deploy/ and compose.prod.yaml.
 name: starter-dev
@@ -40,6 +44,10 @@ services:
       MAIL_FROM: Starter <no-reply@starter.local>
       # Generous in dev: hot reload and tests log in often.
       AUTH_RATE_LIMIT_PER_MINUTE: "0"
+      # db:libsql:begin
+      DATABASE_URL: http://libsql:8080
+      # db:libsql:end
+      # db:postgres:enable DATABASE_URL: postgres://starter:starter@postgres:5432/starter
     volumes:
       - .:/src
       - cargo-registry:/cargo/registry
@@ -48,7 +56,12 @@ services:
       - state:/state/data
     ports:
       - "127.0.0.1:8080:8080"
-    depends_on: [mailpit]
+    depends_on:
+      - mailpit
+      # db:libsql:begin
+      - libsql
+      # db:libsql:end
+      # db:postgres:enable - postgres
     stop_grace_period: 20s
 
   web:
@@ -73,6 +86,25 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+  # db:libsql:begin
+  # The libSQL server Bunny Database is built on, over HTTP like in production.
+  libsql:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.33
+    environment:
+      SQLD_NODE: primary
+    volumes:
+      - libsql-data:/var/lib/sqld
+  # db:libsql:end
+
+  # db:postgres:enable postgres:
+  # db:postgres:enable   image: postgres:17-alpine
+  # db:postgres:enable   environment:
+  # db:postgres:enable     POSTGRES_USER: starter
+  # db:postgres:enable     POSTGRES_PASSWORD: starter
+  # db:postgres:enable     POSTGRES_DB: starter
+  # db:postgres:enable   volumes:
+  # db:postgres:enable     - postgres-data:/var/lib/postgresql/data
+
 volumes:
   cargo-registry:
   cargo-git:
@@ -80,3 +112,7 @@ volumes:
   state:
   node-modules:
   pnpm-store:
+  # db:libsql:begin
+  libsql-data:
+  # db:libsql:end
+  # db:postgres:enable postgres-data:

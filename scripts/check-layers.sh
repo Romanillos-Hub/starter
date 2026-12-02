@@ -45,13 +45,13 @@ check() {
 
 for root in "${roots[@]}"; do
   check "$root" domain \
-    '\bcrate::(app|ports|adapters)\b|\b(sqlx|axum|tower|tower_http|reqwest|tokio|hyper)::' \
+    '\bcrate::(app|ports|adapters)\b|\b(sqlx|libsql|axum|tower|tower_http|reqwest|tokio|hyper)::' \
     'domain is pure business logic: no outer layers, no I/O or framework crates'
   check "$root" app \
-    '\bcrate::(ports|adapters)\b|\b(sqlx|axum|tower_http|reqwest|hyper)::' \
+    '\bcrate::(ports|adapters)\b|\b(sqlx|libsql|axum|tower_http|reqwest|hyper)::' \
     'app orchestrates through traits: no ports, adapters, database or HTTP crates'
   check "$root" ports \
-    '\bcrate::adapters\b|\bsqlx::' \
+    '\bcrate::adapters\b|\b(sqlx|libsql)::' \
     'ports call the app layer; they never reach adapters or the database'
   check "$root" adapters \
     '\bcrate::ports\b|\baxum::' \

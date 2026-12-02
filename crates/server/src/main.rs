@@ -12,12 +12,8 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::Router;
 use identity::{
-    adapters::{
-        crypto::{
-            Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
-        },
-        postgres::PgIdentityStore,
-        sqlite::SqliteIdentityStore,
+    adapters::crypto::{
+        Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
     },
     app::{BootstrapAdmin, Identity, TokenConfig},
     domain::{RefreshStore, UserStore},
@@ -27,13 +23,13 @@ use kit::{
     email::{self, MailerHealth},
     health::{self, Health},
     messaging::{EventHandler, RetryPolicy},
-    outbox::{self, OutboxStore, PgOutbox, SqliteOutbox},
+    outbox::{self, OutboxStore},
     storage::{self, StorageHealth},
     telemetry,
     web::{self, WebConfig},
 };
 use notes::{
-    adapters::{SystemClock, postgres::PgNotes, sqlite::SqliteNotes},
+    adapters::SystemClock,
     app::{Application, query::NotesReadModel},
     domain::NoteRepository,
     ports::{events::LogNoteActivity, http::auth::JwtAuthenticator},
@@ -59,7 +55,7 @@ async fn main() -> anyhow::Result<()> {
     let telemetry = telemetry::init(&config.telemetry).map_err(anyhow::Error::from_boxed)?;
 
     // --- Database: one match on the backend builds every adapter ------------
-    let db = db::connect(config.database_url.as_deref(), &config.default_sqlite_file)
+    let db = db::connect(&config.database)
         .await
         .map_err(anyhow::Error::from_boxed)?;
     db.observe(&telemetry);
@@ -126,10 +122,7 @@ async fn main() -> anyhow::Result<()> {
         );
     }
     // Closing the pool lets SQLite checkpoint its WAL into the main file.
-    match db {
-        Db::Sqlite(pool) => pool.close().await,
-        Db::Postgres(pool) => pool.close().await,
-    }
+    db.close().await;
     tracing::info!("shut down cleanly");
     telemetry.shutdown();
     Ok(())
@@ -229,7 +222,8 @@ fn build_router(
     telemetry::http_layer(router) // LAST: wraps everything, 404s included
 }
 
-/// Every adapter, for the backend `DATABASE_URL` chose.
+/// Every adapter, for the backend `DATABASE_URL` chose. One arm per backend,
+/// each between `db:<backend>` markers (`scripts/prune-db.sh`).
 struct Adapters {
     users: Arc<dyn UserStore>,
     refresh: Arc<dyn RefreshStore>,
@@ -241,7 +235,10 @@ struct Adapters {
 impl Adapters {
     fn new(db: &Db, wake: &Arc<Notify>) -> Self {
         match db {
+            // db:sqlite:begin
             Db::Sqlite(pool) => {
+                use identity::adapters::sqlite::SqliteIdentityStore;
+                use notes::adapters::sqlite::SqliteNotes;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
                 Self {
@@ -249,10 +246,14 @@ impl Adapters {
                     refresh: identity,
                     notes: notes.clone(),
                     notes_read: notes,
-                    outbox: Arc::new(SqliteOutbox(pool.clone())),
+                    outbox: Arc::new(outbox::SqliteOutbox(pool.clone())),
                 }
             }
+            // db:sqlite:end
+            // db:postgres:begin
             Db::Postgres(pool) => {
+                use identity::adapters::postgres::PgIdentityStore;
+                use notes::adapters::postgres::PgNotes;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
                 Self {
@@ -260,9 +261,24 @@ impl Adapters {
                     refresh: identity,
                     notes: notes.clone(),
                     notes_read: notes,
-                    outbox: Arc::new(PgOutbox(pool.clone())),
+                    outbox: Arc::new(outbox::PgOutbox(pool.clone())),
                 }
             }
+            // db:postgres:end
+            // db:libsql:begin
+            Db::Libsql(database) => {
+                use identity::adapters::libsql::LibsqlIdentityStore;
+                use notes::adapters::libsql::LibsqlNotes;
+                let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
+                let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));
+                Self {
+                    users: identity.clone(),
+                    refresh: identity,
+                    notes: notes.clone(),
+                    notes_read: notes,
+                    outbox: Arc::new(outbox::LibsqlOutbox(database.clone())),
+                }
+            } // db:libsql:end
         }
     }
 }

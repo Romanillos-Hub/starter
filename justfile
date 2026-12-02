@@ -2,6 +2,9 @@
 # `just` is not installed everywhere: `pacman -S just` or `cargo install just`.
 name := "starter"
 pg_port := env("TEST_PG_PORT", "55432")
+# db:libsql:begin
+libsql_port := env("TEST_LIBSQL_PORT", "58080")
+# db:libsql:end
 
 # Frontend (hub-frontend), ship/secrets/restore (hub-devops) and the local
 # environments with hot reload (hub-starter): dev, dev-down, prod-local.
@@ -28,24 +31,40 @@ layers:
 features:
     python3 -I scripts/check-features.py
 
-# Everything, on memory, SQLite and a throwaway Postgres container.
+# Everything, on memory and every database backend this project keeps:
+# SQLite on temp files, Postgres and libSQL in throwaway containers.
 test: backend-test web-test
 
+# Each container is shared by all tests (they use their own ids) and removed
+# on exit. libsql-server is the open-source server behind Bunny Database.
 backend-test:
     #!/usr/bin/env bash
     set -euo pipefail
+    stop=()
+    trap 'if [ ${#stop[@]} -gt 0 ]; then docker stop "${stop[@]}" >/dev/null; fi' EXIT
+    # db:postgres:begin
     docker run --rm -d --name {{name}}-test-pg -p {{pg_port}}:5432 -e POSTGRES_PASSWORD=test postgres:17 >/dev/null
-    trap 'docker stop {{name}}-test-pg >/dev/null' EXIT
+    stop+=({{name}}-test-pg)
+    # db:postgres:end
+    # db:libsql:begin
+    docker run --rm -d --name {{name}}-test-libsql -p {{libsql_port}}:8080 ghcr.io/tursodatabase/libsql-server:v0.24.33 >/dev/null
+    stop+=({{name}}-test-libsql)
+    until curl -sf http://127.0.0.1:{{libsql_port}}/health >/dev/null; do sleep 0.2; done
+    export LIBSQL_TEST_URL=http://127.0.0.1:{{libsql_port}}
+    # db:libsql:end
+    # db:postgres:begin
     # -h 127.0.0.1: wait for the real server, not the temporary one
     # Postgres runs during init (the first tests would fail against it).
     until docker exec {{name}}-test-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 0.2; done
     export TEST_POSTGRES_URL=postgres://postgres:test@localhost:{{pg_port}}/postgres
+    # db:postgres:end
     if cargo nextest --version >/dev/null 2>&1; then
         cargo nextest run --workspace
     else
         cargo test --workspace
     fi
 
-# Fast loop: memory and SQLite only (Postgres cases print a skip notice).
+# Fast loop: memory and SQLite only (Postgres and libSQL cases print a skip
+# notice unless TEST_POSTGRES_URL / LIBSQL_TEST_URL are already set).
 test-quick:
     cargo test --workspace

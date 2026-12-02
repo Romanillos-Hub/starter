@@ -73,7 +73,10 @@ pub struct EdDsaSigner {
 }
 
 impl EdDsaSigner {
+    /// `pem` may also be written on one line with `\n` escapes, which is how
+    /// a deployment's env file (one `KEY=value` per line) carries it.
     pub fn from_private_key_pem(pem: &str, issuer: &str, audience: &str) -> Result<Self, BoxError> {
+        let pem = &pem.trim().replace("\\n", "\n");
         let signing = SigningKey::from_pkcs8_pem(pem)?;
         Ok(Self {
             key: EncodingKey::from_ed_pem(pem.as_bytes())?,
@@ -167,5 +170,26 @@ impl AccessTokenSigner for EdDsaSigner {
             &claims,
             &self.key,
         )?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pem() -> String {
+        SigningKey::from_bytes(&[7u8; 32])
+            .to_pkcs8_pem(LineEnding::LF)
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn a_key_written_on_one_line_with_escapes_is_the_same_key() {
+        let multi = EdDsaSigner::from_private_key_pem(&pem(), "iss", "aud").unwrap();
+        let one_line = pem().trim().replace('\n', "\\n");
+        assert!(!one_line.contains('\n'));
+        let single = EdDsaSigner::from_private_key_pem(&one_line, "iss", "aud").unwrap();
+        assert_eq!(multi.public_key_pem(), single.public_key_pem());
     }
 }
