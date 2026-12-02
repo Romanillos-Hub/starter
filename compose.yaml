@@ -1,0 +1,82 @@
+# Development environment with hot reload:  docker compose up   (or: just dev)
+#
+#   http://localhost:5173   the app (Vite, hot module reload; forwards /api,
+#                           /oauth and /health to the server, same origin as
+#                           in production)
+#   http://localhost:8080   the Rust server directly (restarts on every change
+#                           to crates/, migrations/ or Cargo.*)
+#   http://localhost:8025   Mailpit: every email the server sends lands here
+#
+# Sign in as admin@starter.local / starter-dev-password (created at start by
+# BOOTSTRAP_ADMIN_*; dev only). Data lives in the `state` volume:
+# `docker compose down -v` starts from zero.
+#
+# Production does NOT use this file: see Dockerfile, deploy/ and compose.prod.yaml.
+name: starter-dev
+
+x-user: &user
+  UID: ${DEV_UID:-1000}
+  GID: ${DEV_GID:-1000}
+
+services:
+  server:
+    build:
+      context: dev
+      dockerfile: server.Dockerfile
+      args: *user
+    command: >-
+      watchexec --restart --stop-signal SIGTERM --stop-timeout 10s
+      --watch /src/crates --watch /src/migrations --watch /src/Cargo.toml --watch /src/Cargo.lock
+      --exts rs,toml,sql,lock
+      -- cargo run --manifest-path /src/Cargo.toml -p server
+    environment:
+      LOG_LEVEL: info,server=debug
+      LOG_FORMAT: pretty
+      HTTP_ADDR: 0.0.0.0:8080
+      BOOTSTRAP_ADMIN_EMAIL: admin@starter.local
+      BOOTSTRAP_ADMIN_PASSWORD: starter-dev-password
+      AUTH_ISSUER: http://localhost:5173
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: Starter <no-reply@starter.local>
+      # Generous in dev: hot reload and tests log in often.
+      AUTH_RATE_LIMIT_PER_MINUTE: "0"
+    volumes:
+      - .:/src
+      - cargo-registry:/cargo/registry
+      - cargo-git:/cargo/git
+      - target:/target
+      - state:/state/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: [mailpit]
+    stop_grace_period: 20s
+
+  web:
+    build:
+      context: dev
+      dockerfile: web.Dockerfile
+      args: *user
+    # pnpm install is a no-op once node_modules (a volume) is up to date.
+    command: sh -c "pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0 --port 5173"
+    environment:
+      BACKEND_URL: http://server:8080
+    volumes:
+      - .:/src
+      - node-modules:/src/web/node_modules
+      - pnpm-store:/pnpm-store
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on: [server]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  cargo-registry:
+  cargo-git:
+  target:
+  state:
+  node-modules:
+  pnpm-store:

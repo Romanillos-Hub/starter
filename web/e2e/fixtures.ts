@@ -1,0 +1,85 @@
+import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
+import { ADMIN } from "../playwright.config";
+
+export { ADMIN };
+
+interface Fixtures {
+  /** Console errors this test causes on purpose. Everything else fails the test. */
+  expectedErrors: RegExp[];
+  cleanConsole: undefined;
+}
+
+/**
+ * Every test signs in as the first admin (BOOTSTRAP_ADMIN_*): the starter
+ * has no sign-up and no way to create users over the API. Tests stay
+ * independent by naming what they create uniquely (`unique()`) and looking
+ * only at that; the admin sees every note, so "the list is empty" is tested
+ * on a server of its own (first-run.spec.ts).
+ */
+export const test = base.extend<Fixtures>({
+  expectedErrors: [[], { option: true }],
+  // Every test fails if any page logged an error or broke the security
+  // policy: a library that needs a looser policy shows up here first.
+  cleanConsole: [
+    async ({ context, expectedErrors }, use) => {
+      const problems = watch(context);
+      await use(undefined);
+      const unexpected = problems.filter((text) => !expectedErrors.some((pattern) => pattern.test(text)));
+      expect(unexpected, "console errors and Content-Security-Policy violations").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+/** Collect what must never happen on any page of this context. */
+export function watch(context: BrowserContext): string[] {
+  const problems: string[] = [];
+  const attach = (page: Page) => {
+    page.on("pageerror", (error) => problems.push(`uncaught: ${error.message}`));
+    page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      const text = message.text();
+      // The browser logs every refused request; a 4xx is an answer, not a fault.
+      if (/Failed to load resource.*\b(400|401|403|404|409|429)\b/.test(text)) return;
+      problems.push(`console: ${text}`);
+    });
+  };
+  context.pages().forEach(attach);
+  context.on("page", attach);
+  return problems;
+}
+
+export async function login(page: Page, email = ADMIN.email, password = ADMIN.password) {
+  await page.getByLabel("Correo electrónico").fill(email);
+  await page.getByLabel("Contraseña").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+}
+
+/** Sign in from the login page and wait for the shell. */
+export async function signIn(page: Page, path = "/app") {
+  await page.goto(`/login?next=${encodeURIComponent(path)}`);
+  await login(page);
+  await expect(page.getByRole("button", { name: "Tu cuenta" })).toBeVisible();
+}
+
+/** A title nobody else's test will use. */
+export function unique(prefix: string): string {
+  return `${prefix} ${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Write a note through the form and wait for its page. Returns its id. */
+export async function writeNote(page: Page, title: string, body = ""): Promise<string> {
+  await page.goto("/app/notes/new");
+  await page.getByLabel("Título").fill(title);
+  if (body) await page.getByLabel("Texto").fill(body);
+  await page.getByRole("button", { name: "Guardar la nota" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  return page.url().split("/").pop() as string;
+}
+
+export async function openUserMenu(page: Page) {
+  await page.getByRole("button", { name: "Tu cuenta" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+}
+
+export { expect };

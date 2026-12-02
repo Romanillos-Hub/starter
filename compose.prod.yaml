@@ -1,0 +1,63 @@
+# The production image, run locally before shipping:
+#   docker compose -f compose.prod.yaml up --build     (or: just prod-local)
+#
+# Same image `just ship` builds (Dockerfile: distroless, non-root, frontend
+# embedded), same entrypoint as on bunny (`litestream replicate`, so the
+# SQLite file is continuously backed up), backing up to a throwaway local S3
+# server instead of Bunny Storage. No hot reload, no Vite: what you see on
+# http://localhost:8081 is what ships.
+#
+#   /metrics needs:  curl -H 'Authorization: Bearer local-metrics-token' localhost:8081/metrics
+#   sign in as:      admin@starter.local / starter-local-password
+#   restore drill:   docker compose -f compose.prod.yaml rm -sf app && docker volume rm starter-prod-local_data
+#                    then `up` again: Litestream restores the database from the bucket.
+name: starter-prod-local
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        SERVICE: starter
+    image: starter:local
+    entrypoint: ["litestream", "replicate"]
+    environment:
+      LOG_LEVEL: info
+      AUTH_ISSUER: http://localhost:8081
+      METRICS_TOKEN: local-metrics-token
+      BOOTSTRAP_ADMIN_EMAIL: admin@starter.local
+      BOOTSTRAP_ADMIN_PASSWORD: starter-local-password
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: Starter <no-reply@starter.local>
+      BACKUP_S3_ENDPOINT: http://s3:7070
+      BACKUP_S3_REGION: us-east-1
+      BACKUP_S3_BUCKET: backups
+      BACKUP_S3_PATH: starter/local
+      BACKUP_S3_ACCESS_KEY_ID: localkey
+      BACKUP_S3_SECRET_ACCESS_KEY: localsecret
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on: [s3, mailpit]
+    stop_grace_period: 45s
+
+  # S3-compatible server standing in for Bunny Storage (the same one the
+  # hub-devops backup tests use).
+  s3:
+    image: versity/versitygw:latest
+    entrypoint: ["sh", "-c", "mkdir -p /data/backups && exec versitygw posix /data"]
+    environment:
+      ROOT_ACCESS_KEY: localkey
+      ROOT_SECRET_KEY: localsecret
+    volumes:
+      - s3:/data
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8026:8025"
+
+volumes:
+  data:
+  s3:

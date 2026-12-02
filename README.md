@@ -1,0 +1,39 @@
+# Starter
+
+The template every RomanillosHub project starts from. State: **beta**. It
+works and its tests pass, but it has not been shipped to bunny.net yet.
+
+A Rust server (identity with login and sign-out, an example "notes" entity,
+health and metrics) with a React app embedded in it: a public front page,
+login, and a private area with a sidebar, breadcrumb and user menu. One
+container, SQLite with continuous backup, shipped with one command.
+
+Don't build on this folder directly. Start a project with the `hub-starter`
+skill, which copies it: `.claude/skills/hub-starter/scripts/new-project.sh <Name>`.
+
+## Run it
+
+```sh
+just dev          # http://localhost:5173  (admin@starter.local / starter-dev-password)
+just prod-local   # the production image:  http://localhost:8081
+just check && just test
+```
+
+`just dev` needs only Docker. The server restarts on every Rust change, and
+the app updates in place on every frontend change. Emails land in Mailpit at
+<http://localhost:8025>.
+
+## Where things are
+
+| Path | What | Conventions |
+|---|---|---|
+| `api/openapi/` | the HTTP contract | hub-backend |
+| `crates/` | `kit`, `identity`, `notes` (example), `server` | hub-backend |
+| `migrations/` | SQLite and Postgres | hub-backend |
+| `features/`, `docs/domain.md` | acceptance criteria, domain model | hub-backend |
+| `web/` | the app | hub-frontend |
+| `brand/` | copy of the hub brand | hub-brand |
+| `Dockerfile`, `deploy/` | image, `just ship`, bunny target, backups | hub-devops |
+| `compose.yaml`, `dev/`, `compose.prod.yaml` | local environments | hub-starter |
+
+Every setting is an environment variable, listed in `.env.example`.

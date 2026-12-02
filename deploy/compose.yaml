@@ -1,0 +1,29 @@
+# One project on a Docker server, behind the hub proxy (assets/server/ in the
+# hub-devops skill). Driven by deploy/targets/server.sh; the APP_* variables
+# come from deploy/ship.sh, not from a file on the server.
+services:
+  app:
+    image: ${APP_IMAGE:?set by deploy/ship.sh}
+    entrypoint: ${APP_ENTRYPOINT:-/app/server}
+    env_file: ${APP_ENV_FILE:?set by deploy/ship.sh}
+    environment:
+      # The proxy is ours, so its X-Forwarded-For is trustworthy; without this
+      # every client shares one rate-limit bucket.
+      CLIENT_IP_HEADER: x-forwarded-for
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    # Longer than the service's own shutdown timeout plus Litestream's final
+    # sync, so Docker never kills a shutdown that is still flushing.
+    stop_grace_period: 45s
+    networks: [hub-proxy]
+    labels:
+      caddy: ${APP_SITE:?set by deploy/ship.sh}
+      caddy.reverse_proxy: "{{upstreams 8080}}"
+
+volumes:
+  data:
+
+networks:
+  hub-proxy:
+    external: true

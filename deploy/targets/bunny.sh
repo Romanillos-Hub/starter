@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Deploy target: bunny.net Magic Containers. Called by deploy/ship.sh.
+#
+# The app is named <service>-<env> and is created on the first deploy, then
+# updated in place. It always runs as ONE instance in ONE region with a
+# persistent volume at /data: each instance gets its own blank volume, so a
+# second instance would be a second, empty database.
+#
+#   DEPLOY_BUNNY_API_KEY      account API key (in the encrypted secrets file)
+#   DEPLOY_BUNNY_REGION       region id, e.g. DE (see `bunny.sh regions`)
+#   DEPLOY_BUNNY_REGISTRY_ID  image registry id (see `bunny.sh registries`)
+#   DEPLOY_BUNNY_VOLUME_GB    size of the /data volume, default 1 (can grow, never shrink)
+#
+# API: https://api.bunny.net/mc (reference: bunny.net/docs/magic-containers/api-reference)
+set -euo pipefail
+get() { sed -n "s/^$1=//p" "$SHIP_ALL_ENV" | tail -n 1; }
+die() { printf 'bunny: %s\n' "$*" >&2; exit 1; }
+
+key=$(get DEPLOY_BUNNY_API_KEY); [ -n "$key" ] || die "DEPLOY_BUNNY_API_KEY is missing from the secrets file"
+api=https://api.bunny.net/mc
+
+# call METHOD PATH [JSON-FILE]  -> body on stdout; fails with bunny's message.
+call() {
+  local out code
+  out=$(mktemp)
+  code=$(curl -sS -o "$out" -w '%{http_code}' -X "$1" "$api$2" \
+    -H "AccessKey: $key" -H 'Accept: application/json' \
+    ${3:+-H 'Content-Type: application/json' --data-binary "@$3"})
+  if [ "${code:0:1}" != 2 ]; then
+    printf 'bunny: %s %s answered %s: %s\n' "$1" "$2" "$code" "$(head -c 2000 "$out")" >&2
+    rm -f "$out"; return 1
+  fi
+  cat "$out"; rm -f "$out"
+}
+
+app_name() { echo "$SHIP_SERVICE-$SHIP_ENV"; }
+app_id() { call GET "/apps?perPage=1000" | jq -r --arg n "$(app_name)" '[.items[]? | select(.name == $n) | .id][0] // empty'; }
+
+# The container definition, as JSON, from the env file ship.sh prepared.
+container_json() { # $1 = include the fields that only exist at creation (true|false)
+  local registry namespace name
+  registry=$(get DEPLOY_BUNNY_REGISTRY_ID); [ -n "$registry" ] || die "DEPLOY_BUNNY_REGISTRY_ID is missing (list them with: deploy/targets/bunny.sh registries)"
+  # docker.io/acme/akela -> namespace acme, name akela
+  namespace=$(sed -E 's|^([^/]+\.[^/]+/)?([^/]+)/.*$|\2|' <<<"$SHIP_IMAGE")
+  name=${SHIP_IMAGE##*/}
+  jq -n --rawfile env "$SHIP_CONTAINER_ENV" --arg registry "$registry" --arg ns "$namespace" --arg name "$name" \
+        --arg tag "$SHIP_TAG" --arg backup "$SHIP_BACKUP" --argjson create "$1" '
+    def probe(path; code): { httpGet: { request: { path: path, portNumber: 8080 }, response: { expectedStatusCode: code } },
+                             initialDelaySeconds: 2, periodSeconds: 10, timeoutSeconds: 7, failureThreshold: 3 };
+    {
+      imageRegistryId: $registry, imageNamespace: $ns, imageName: $name, imageTag: $tag,
+      imagePullPolicy: "always",
+      entryPoint: (if $backup == "litestream"
+                   then { commandArray: ["litestream"], argumentsArray: ["replicate"] }
+                   else { commandArray: ["/app/server"], argumentsArray: [] } end),
+      probes: {
+        # /health checks every connection; /healthz only that the process answers.
+        # Liveness must not depend on the database: a restart does not repair it.
+        startup:   (probe("/health"; "ok") + { failureThreshold: 30, periodSeconds: 5 }),
+        readiness: probe("/health"; "ok"),
+        liveness:  probe("/healthz"; "noContent")
+      },
+      environmentVariables: (
+        [ $env | split("\n")[] | select(test("^[A-Za-z_][A-Za-z0-9_]*=")) | capture("^(?<name>[^=]+)=(?<value>.*)$") ]
+        # The bunny CDN is the proxy in front of the container.
+        + [ { name: "CLIENT_IP_HEADER", value: "x-forwarded-for" } ]
+        | unique_by(.name)
+      )
+    }
+    + (if $create then {
+        name: "app",
+        volumeMounts: [ { name: "data", mountPath: "/data" } ],
+        endpoints: [ { displayName: "web", cdn: { isSslEnabled: false, portMappings: [ { containerPort: 8080 } ] } } ]
+      } else {} end)'
+}
+
+case ${1:-} in
+  deploy)
+    region=$(get DEPLOY_BUNNY_REGION); [ -n "$region" ] || die "DEPLOY_BUNNY_REGION is missing (list them with: deploy/targets/bunny.sh regions)"
+    size=$(get DEPLOY_BUNNY_VOLUME_GB); size=${size:-1}
+    body=$(mktemp); trap 'rm -f "$body"' EXIT
+    id=$(app_id)
+    if [ -z "$id" ]; then
+      echo "Creating Magic Containers app $(app_name) in $region"
+      container_json true >"$body.c"
+      jq -n --arg name "$(app_name)" --arg region "$region" --argjson size "$size" --slurpfile c "$body.c" '{
+        name: $name, runtimeType: "shared",
+        autoScaling: { min: 1, max: 1 },
+        regionSettings: { allowedRegionIds: [$region], requiredRegionIds: [$region], maxAllowedRegions: 1 },
+        # Room for in-flight requests plus the final backup sync.
+        terminationGracePeriodSeconds: 45,
+        rollingUpdateFailurePolicy: "rollback",
+        volumes: [ { name: "data", size: $size } ],
+        containerTemplates: $c
+      }' >"$body"
+      rm -f "$body.c"
+      id=$(call POST /apps "$body" | jq -r .id)
+      [ -n "$id" ] && [ "$id" != null ] || die "app creation returned no id"
+    else
+      app=$(call GET "/apps/$id")
+      # Refuse to deploy onto a shape that would split or lose the database.
+      [ "$(jq -r '.autoScaling.min // 1' <<<"$app")/$(jq -r '.autoScaling.max // 1' <<<"$app")" = 1/1 ] \
+        || die "app $(app_name) is scaled beyond one instance; each instance has its own empty volume"
+      [ "$(jq -r '.regionSettings.maxAllowedRegions // 1' <<<"$app")" = 1 ] \
+        || die "app $(app_name) may run in more than one region; each region has its own empty volume"
+      cid=$(jq -r '[.containerTemplates[] | select(.name == "app") | .id][0] // empty' <<<"$app")
+      [ -n "$cid" ] || die "app $(app_name) has no container named 'app'"
+      echo "Updating $(app_name) to tag $SHIP_TAG"
+      container_json false >"$body"
+      call PATCH "/apps/$id/containers/$cid" "$body" >/dev/null
+    fi
+    ;;
+
+  running-tag)
+    # The tag is only "running" once the rollout finished and the pod is ready.
+    id=$(app_id); [ -n "$id" ] || exit 0
+    app=$(call GET "/apps/$id")
+    overview=$(call GET "/apps/$id/overview")
+    ready=$(jq -r '[.regions[]?.pods[]? | select(.status == "ready")] | length' <<<"$overview")
+    if [ "$(jq -r .status <<<"$app")" = active ] && [ "${ready:-0}" -ge 1 ]; then
+      jq -r '[.containerTemplates[] | select(.name == "app") | .imageTag][0] // empty' <<<"$app"
+    fi
+    ;;
+
+  url)
+    # The address bunny assigned, for the first ship before DEPLOY_URL is known.
+    id=$(app_id); [ -n "$id" ] || exit 0
+    host=$(call GET "/apps/$id" | jq -r '[.containerTemplates[].endpoints[]? | select(.type == "cdn") | .publicHost][0] // empty')
+    [ -n "$host" ] && echo "https://${host#https://}"
+    ;;
+
+  status)    id=$(app_id); [ -n "$id" ] || die "no app named $(app_name)"
+             call GET "/apps/$id/overview" | jq '{status, desiredInstances, regions: [.regions[]? | {region, status, pods: [.pods[]? | {name, status, message, containers: [.containers[]? | {name, status, image, numberOfRestarts, exitCode, reason}]}]}]}' ;;
+  regions)   call GET /regions | jq -r '.items[]? | "\(.id)\t\(.name)\t\(.group)"' ;;
+  registries) call GET /registries | jq -r '.items[]? | "\(.id)\t\(.displayName)\t\(.hostName // "")\t\(.userName // "")"' ;;
+  *) echo "usage: $0 deploy|running-tag|url|status|regions|registries" >&2; exit 2 ;;
+esac

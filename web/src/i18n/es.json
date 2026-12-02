@@ -1,0 +1,121 @@
+{
+  "app": {
+    "name": "Starter",
+    "studio": "RomanillosHub"
+  },
+  "common": {
+    "retry": "Reintentar",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "language": "Idioma",
+    "home": "Ir al inicio"
+  },
+  "notFound": {
+    "title": "No encuentro esta página",
+    "body": "Puede que el enlace esté mal escrito o que la página ya no exista."
+  },
+  "forbidden": {
+    "title": "No tienes acceso a esta página",
+    "body": "Si crees que deberías tenerlo, pide a quien administra tu cuenta que revise tus permisos."
+  },
+  "failed": {
+    "title": "Algo ha fallado"
+  },
+  "landing": {
+    "title": "Starter",
+    "body": "Una plantilla para empezar proyectos: entrar, una nota de ejemplo y poco más. Aún la estoy probando.",
+    "signIn": "Entrar",
+    "openApp": "Ir a la app",
+    "madeIn": "Hecho en Romanillos de Medinaceli, con calma."
+  },
+  "session": {
+    "title": "Entra en tu cuenta",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "submit": "Entrar",
+    "expired": "Tu sesión ha caducado. Entra otra vez y sigo donde lo dejaste.",
+    "logout": "Salir"
+  },
+  "validation": {
+    "email": "Escribe un correo válido.",
+    "required": "Rellena este campo."
+  },
+  "shell": {
+    "home": "Inicio",
+    "openMenu": "Abrir el menú",
+    "navigation": "Navegación",
+    "breadcrumb": "Ruta",
+    "account": "Tu cuenta",
+    "signedInAs": "Has entrado como",
+    "theme": "Tema",
+    "themes": {
+      "light": "Claro",
+      "dark": "Oscuro",
+      "system": "Como el sistema"
+    },
+    "languages": {
+      "es": "Español",
+      "en": "English"
+    }
+  },
+  "home": {
+    "title": "Te doy la bienvenida",
+    "body": "Esto es el principio de tu proyecto. Por ahora solo hay notas: escribe una y verás cómo funciona todo.",
+    "notes": "Ver las notas"
+  },
+  "notes": {
+    "title": "Notas",
+    "new": "Escribir una nota",
+    "loading": "Cargo las notas…",
+    "loadError": "No he podido cargar las notas.",
+    "empty": {
+      "title": "Aún no hay notas",
+      "body": "Escribe la primera y aparecerá aquí."
+    },
+    "updated": "Editada el {date}",
+    "created": "Escrita el {date}",
+    "noBody": "Esta nota no tiene texto.",
+    "edit": "Editar",
+    "editTitle": "Editar «{title}»",
+    "form": {
+      "title": "Título",
+      "titleHelp": "Hasta {max} caracteres.",
+      "body": "Texto",
+      "bodyHelp": "Opcional. Hasta {max} caracteres.",
+      "write": "Guardar la nota",
+      "save": "Guardar los cambios"
+    },
+    "done": {
+      "written": "He guardado «{title}».",
+      "edited": "He guardado los cambios en «{title}».",
+      "deleted": "He borrado «{title}»."
+    },
+    "delete": {
+      "action": "Borrar",
+      "title": "¿Borrar «{title}»?",
+      "body": "No podrás recuperarla.",
+      "yes": "Borrar"
+    },
+    "notFound": {
+      "title": "No encuentro esa nota",
+      "body": "Puede que se haya borrado, que el enlace esté mal o que no sea tuya.",
+      "back": "Ver las notas",
+      "crumb": "Nota"
+    }
+  },
+  "errors": {
+    "network": "No he podido conectar. Comprueba tu conexión y prueba de nuevo.",
+    "invalid-credentials": "El correo o la contraseña no coinciden.",
+    "unknown": "Ha pasado algo que no esperaba. Prueba de nuevo.",
+    "unauthenticated": "Tu sesión ha caducado. Entra otra vez.",
+    "internal-error": "Algo ha fallado por mi parte. Prueba de nuevo en un momento.",
+    "not-found": "No encuentro lo que buscas.",
+    "rate-limited": "Demasiados intentos seguidos. Espera {seconds, plural, one {# segundo} other {# segundos}} y prueba de nuevo.",
+    "invalid-request": "No he entendido lo que me has enviado. Revisa el formulario y prueba otra vez.",
+    "note-title-required": "Escribe un título.",
+    "note-title-too-long": "El título puede tener hasta {max} caracteres.",
+    "note-body-too-long": "El texto puede tener hasta {max} caracteres.",
+    "note-already-exists": "Ya hay una nota con ese identificador. Guárdala otra vez y le doy uno nuevo.",
+    "note-not-found": "No encuentro esa nota."
+  }
+}

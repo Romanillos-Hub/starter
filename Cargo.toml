@@ -1,0 +1,69 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+kit = { path = "crates/kit" }
+identity = { path = "crates/identity" }
+notes = { path = "crates/notes" }
+
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.23"
+bytes = "1"
+ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+getrandom = "0.4"
+http-body-util = "0.1"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "hostname", "pool", "tokio1-rustls", "ring", "webpki-roots"] }
+object_store = { version = "0.14", features = ["aws", "fs"] }
+opentelemetry = "0.33"
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics"] }
+opentelemetry-prometheus = "0.33"
+opentelemetry_sdk = "0.33"
+password-auth = "2"
+prometheus = { version = "0.14", default-features = false }
+rust-embed = { version = "8", features = ["mime-guess"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "postgres", "uuid", "json", "time", "migrate", "macros"] }
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "parsing", "macros", "serde"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
+tracing = "0.1"
+tracing-opentelemetry = "0.34"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints the hub does not follow: they add noise to every public fn.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+
+# Fast debug loop (cargo watch / cargo run in the dev container): Argon2 is
+# deliberately expensive and unoptimised it makes every login take seconds.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
+# Smaller debug artifacts link faster; line tables are enough for backtraces.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+strip = true
