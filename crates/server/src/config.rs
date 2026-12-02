@@ -11,6 +11,9 @@ use std::{net::SocketAddr, path::PathBuf};
 
 use identity::domain::{Email, Locale, PlainPassword};
 use kit::{db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig};
+// kind:site:begin
+use site::ports::hosts::Hosts;
+// kind:site:end
 
 pub const SERVICE: &str = "starter";
 
@@ -42,6 +45,17 @@ pub struct Config {
     pub default_files_dir: PathBuf,
     pub smtp_url: Option<String>,
     pub mail_from: Option<String>,
+    // kind:site:begin
+    /// `SITE_URL` + `APP_URL`, both or neither: the public site and the app
+    /// on their own hosts (hub-backend `references/public-site.md`). Neither:
+    /// only the app, on every host (logged at `warn`).
+    pub hosts: Option<Hosts>,
+    /// `CONTACT_TO`: where contact-form messages are emailed. Unset: logged only.
+    pub contact_to: Option<String>,
+    /// `SITE_STYLESHEET`, development only: the site's stylesheet URL instead
+    /// of the built one (`/src/site.css`, served by Vite through Caddy).
+    pub site_stylesheet: Option<String>,
+    // kind:site:end
 }
 
 impl Config {
@@ -89,6 +103,11 @@ impl Config {
         )?;
 
         let auth_issuer = get("AUTH_ISSUER");
+        // kind:site:begin
+        let (hosts, contact_to) = site_config(&get)?;
+        // The tokens are issued by the app: its origin is the natural issuer.
+        let auth_issuer = auth_issuer.or_else(|| hosts.as_ref().map(|h| h.app_url().to_owned()));
+        // kind:site:end
         let default_locale = match get("DEFAULT_LOCALE") {
             Some(raw) => Locale::parse(&raw)
                 .map_err(|e| format!("DEFAULT_LOCALE must look like `es` or `es-ES`: {e}"))?,
@@ -96,7 +115,7 @@ impl Config {
         };
 
         // Lines between `db:<backend>:begin` / `db:<backend>:end` markers
-        // belong to one backend (scripts/prune-db.sh).
+        // belong to one backend (scripts/prune.sh).
         let database_url = get("DATABASE_URL");
         if let Some(url) = &database_url
             && !db::SCHEMES.iter().any(|p| url.starts_with(p))
@@ -151,9 +170,35 @@ impl Config {
             default_files_dir: PathBuf::from("./data/files"),
             smtp_url: get("SMTP_URL"),
             mail_from: get("MAIL_FROM"),
+            // kind:site:begin
+            hosts,
+            contact_to,
+            site_stylesheet: get("SITE_STYLESHEET"),
+            // kind:site:end
         })
     }
 }
+
+// kind:site:begin
+/// `SITE_URL` + `APP_URL` (both or neither) and `CONTACT_TO`.
+fn site_config(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<(Option<Hosts>, Option<String>), String> {
+    let hosts = match (get("SITE_URL"), get("APP_URL")) {
+        (None, None) => None,
+        (Some(_), None) => return Err("SITE_URL is set, so APP_URL is required".into()),
+        (None, Some(_)) => return Err("APP_URL is set, so SITE_URL is required".into()),
+        (Some(site), Some(app)) => Some(Hosts::new(&site, &app)?),
+    };
+    let contact_to = get("CONTACT_TO");
+    if let Some(to) = &contact_to
+        && kit::email::EmailAddress::parse(to).is_err()
+    {
+        return Err("CONTACT_TO must be an email address".into());
+    }
+    Ok((hosts, contact_to))
+}
+// kind:site:end
 
 /// Both or neither. The password is taken as given (not trimmed): spaces
 /// may be part of it. Errors never contain the values.
@@ -325,6 +370,48 @@ mod tests {
             assert!(!e.contains("secret"), "never echo a URL: {e}");
         }
     }
+
+    // kind:site:begin
+    #[test]
+    fn site_and_app_urls_go_together_and_set_the_issuer() {
+        let c = config(&[]).unwrap();
+        assert!(c.hosts.is_none() && c.contact_to.is_none());
+
+        let c = config(&[
+            ("SITE_URL", "https://example.org"),
+            ("APP_URL", "https://app.example.org/"),
+        ])
+        .unwrap();
+        let hosts = c.hosts.unwrap();
+        assert_eq!(hosts.site_url(), "https://example.org");
+        assert_eq!(c.auth_issuer, "https://app.example.org");
+        assert!(c.auth_issuer_set);
+
+        // An explicit AUTH_ISSUER wins.
+        let c = config(&[
+            ("SITE_URL", "https://example.org"),
+            ("APP_URL", "https://app.example.org"),
+            ("AUTH_ISSUER", "https://id.example.org"),
+        ])
+        .unwrap();
+        assert_eq!(c.auth_issuer, "https://id.example.org");
+
+        assert!(error(&[("SITE_URL", "https://example.org")]).contains("APP_URL"));
+        assert!(error(&[("APP_URL", "https://app.example.org")]).contains("SITE_URL"));
+        let e = error(&[
+            ("SITE_URL", "example.org"),
+            ("APP_URL", "https://app.example.org"),
+        ]);
+        assert!(e.contains("SITE_URL"), "{e}");
+    }
+
+    #[test]
+    fn contact_to_must_be_an_address() {
+        let c = config(&[("CONTACT_TO", "hola@example.org")]).unwrap();
+        assert_eq!(c.contact_to.as_deref(), Some("hola@example.org"));
+        assert!(error(&[("CONTACT_TO", "hola")]).contains("CONTACT_TO"));
+    }
+    // kind:site:end
 
     #[test]
     fn issuer_defaults_to_the_listening_port() {

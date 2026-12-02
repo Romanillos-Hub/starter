@@ -8,7 +8,7 @@
 //! only ever look at the test's own ids, never at counts of the whole table.
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune-db.sh` deletes the backends a project does
+//! one backend: `scripts/prune.sh` deletes the backends a project does
 //! not keep.
 use std::{any::Any, sync::Arc};
 

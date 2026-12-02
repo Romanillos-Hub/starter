@@ -26,7 +26,7 @@ async fn memory() -> Fixture {
 }
 
 // Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-// one backend: the Starter's `scripts/prune-db.sh` deletes the backends a
+// one backend: the template's `scripts/prune.sh` deletes the backends a
 // project does not keep.
 
 // db:sqlite:begin

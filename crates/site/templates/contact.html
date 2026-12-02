@@ -1,0 +1,58 @@
+{%- extends "base.html" %}
+{%- block main %}
+<div class="mx-auto w-full max-w-2xl px-4 py-12 sm:px-8">
+  <h1 class="font-display text-2xl leading-tight font-bold tracking-display">Contacto</h1>
+  <p class="mt-2 text-text-muted">Escríbeme y te respondo por correo.</p>
+
+  {%- match notice %}
+  {%- when Notice::TooFast %}
+  <p class="notice notice-warning" role="alert">Has enviado el formulario muy rápido. Revísalo y vuelve a enviarlo.</p>
+  {%- when Notice::Expired %}
+  <p class="notice notice-warning" role="alert">La página llevaba mucho rato abierta. Revisa tu mensaje y vuelve a enviarlo.</p>
+  {%- when Notice::SendFailed %}
+  <p class="notice notice-danger" role="alert">No he podido enviar tu mensaje. Tu texto sigue aquí: prueba de nuevo en unos minutos.</p>
+  {%- when Notice::None %}
+  {%- endmatch %}
+
+  <form method="post" action="{{ action }}" class="mt-8 flex flex-col gap-6" novalidate>
+    <input type="hidden" name="token" value="{{ token }}">
+
+    <div class="field">
+      <label for="name">Nombre</label>
+      <input id="name" name="name" type="text" autocomplete="name" maxlength="120" required value="{{ name }}"
+        {%- if self.invalid("name") %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+      {%- if let Some(error) = self.error("name") %}
+      <p id="name-error" class="field-error">{{ error }}</p>
+      {%- endif %}
+    </div>
+
+    <div class="field">
+      <label for="email">Correo electrónico</label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required value="{{ email }}"
+        {%- if self.invalid("email") %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+      {%- if let Some(error) = self.error("email") %}
+      <p id="email-error" class="field-error">{{ error }}</p>
+      {%- endif %}
+    </div>
+
+    <div class="field">
+      <label for="message">Mensaje</label>
+      <textarea id="message" name="message" rows="6" maxlength="5000" required
+        {%- if self.invalid("message") %} aria-invalid="true" aria-describedby="message-error"{% endif %}>{{ message }}</textarea>
+      {%- if let Some(error) = self.error("message") %}
+      <p id="message-error" class="field-error">{{ error }}</p>
+      {%- endif %}
+    </div>
+
+    {#- The honeypot: people never see it (class hp), bots fill it in. #}
+    <div class="hp" aria-hidden="true">
+      <label for="website">No rellenes este campo</label>
+      <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+    </div>
+
+    <p class="text-sm text-text-muted">Uso tu nombre y tu correo solo para responderte. Más detalles en <a href="/privacidad">privacidad</a>.</p>
+
+    <div><button type="submit" class="button">Enviar mensaje</button></div>
+  </form>
+</div>
+{%- endblock %}

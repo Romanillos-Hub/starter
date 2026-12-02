@@ -1,8 +1,19 @@
 # Development environment with hot reload:  docker compose up   (or: just dev)
 #
+# kind:site:begin
+#   http://starter.localhost:8800      the public site (server-rendered pages)
+#   http://app.starter.localhost:8800  the app (Vite, hot module reload; /api,
+#                                      /oauth and health go to the server).
+#                                      Both through Caddy (dev/Caddyfile), one
+#                                      host each, as in production. No
+#                                      /etc/hosts needed in Chrome or Firefox
+#                                      (`just hosts` for the others)
+# kind:site:end
+# kind:app:begin
 #   http://localhost:5173   the app (Vite, hot module reload; forwards /api,
 #                           /oauth and /health to the server, same origin as
 #                           in production)
+# kind:app:end
 #   http://localhost:8080   the Rust server directly (restarts on every change
 #                           to crates/, migrations/ or Cargo.*)
 #   http://localhost:8025   Mailpit: every email the server sends lands here
@@ -31,7 +42,7 @@ services:
     command: >-
       watchexec --restart --stop-signal SIGTERM --stop-timeout 10s
       --watch /src/crates --watch /src/migrations --watch /src/Cargo.toml --watch /src/Cargo.lock
-      --exts rs,toml,sql,lock
+      --exts rs,toml,sql,lock,html,md
       -- cargo run --manifest-path /src/Cargo.toml -p server
     environment:
       LOG_LEVEL: info,server=debug
@@ -39,7 +50,16 @@ services:
       HTTP_ADDR: 0.0.0.0:8080
       BOOTSTRAP_ADMIN_EMAIL: admin@starter.local
       BOOTSTRAP_ADMIN_PASSWORD: starter-dev-password
-      AUTH_ISSUER: http://localhost:5173
+      # kind:app:enable AUTH_ISSUER: http://localhost:5173
+      # kind:site:begin
+      # The issuer defaults to APP_URL. Templates and content/*.md are compiled
+      # into the binary, so editing them restarts the server like a .rs file.
+      SITE_URL: http://starter.localhost:8800
+      APP_URL: http://app.starter.localhost:8800
+      CONTACT_TO: hola@starter.local
+      # The site's CSS straight from Vite (reload the page to see a change).
+      SITE_STYLESHEET: /src/site.css
+      # kind:site:end
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: Starter <no-reply@starter.local>
       # Generous in dev: hot reload and tests log in often.
@@ -77,9 +97,22 @@ services:
       - .:/src
       - node-modules:/src/web/node_modules
       - pnpm-store:/pnpm-store
+    # kind:app:begin
     ports:
       - "127.0.0.1:5173:5173"
+    # kind:app:end
     depends_on: [server]
+
+  # kind:site:begin
+  # One port, two hosts: the site to the server, the app to Vite.
+  caddy:
+    image: caddy:2.10-alpine
+    volumes:
+      - ./dev/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8800:8800"
+    depends_on: [server, web]
+  # kind:site:end
 
   mailpit:
     image: axllent/mailpit:v1.27

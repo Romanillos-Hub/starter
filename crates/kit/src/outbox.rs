@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::messaging::{BoxError, Envelope, EventHandler, RetryPolicy, deliver};
 
-// One file per backend (`outbox/<backend>.rs`); prune-db.sh deletes the
+// One file per backend (`outbox/<backend>.rs`); prune.sh deletes the
 // ones a project does not keep.
 // db:sqlite:begin
 mod sqlite;

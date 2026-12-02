@@ -1,0 +1,32 @@
+# The public site (hub-backend references/public-site.md): pages rendered by
+# this server on SITE_URL, next to the app on APP_URL. content/, templates/
+# and src/content.rs are the project's to edit. Only in `--kind site`
+# projects (scripts/prune.sh deletes this crate for `--kind app`).
+[package]
+name = "site"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+askama.workspace = true
+async-trait.workspace = true
+axum = { workspace = true, features = ["form"] }
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+pulldown-cmark.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tower.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

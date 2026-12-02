@@ -9,6 +9,10 @@ build = "build.rs"
 kit.workspace = true
 identity.workspace = true
 notes.workspace = true
+# kind:site:begin
+site.workspace = true
+async-trait.workspace = true
+# kind:site:end
 anyhow.workspace = true
 axum.workspace = true
 rust-embed.workspace = true
