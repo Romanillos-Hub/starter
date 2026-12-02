@@ -9,7 +9,7 @@
 #
 # Dependency and build caches live in BuildKit cache mounts, so a rebuild on
 # the same machine only recompiles what changed.
-ARG RUST_VERSION=1.100
+ARG RUST_VERSION=1.100.0
 ARG NODE_VERSION=22
 ARG LITESTREAM_VERSION=0.5.18
 

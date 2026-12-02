@@ -2,7 +2,7 @@
 # bind-mounted at /src; nothing is copied in. Build output, the cargo registry
 # and the service's ./data live in named volumes owned by the host user, so
 # the container never writes root-owned files into the repository.
-ARG RUST_VERSION=1.100
+ARG RUST_VERSION=1.100.0
 FROM rust:${RUST_VERSION}-slim-bookworm
 ARG UID=1000
 ARG GID=1000
