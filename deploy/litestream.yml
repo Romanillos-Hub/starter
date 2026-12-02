@@ -1,0 +1,19 @@
+# Continuous backup of the SQLite database to any S3-compatible bucket.
+# Used when the container's entrypoint is `litestream replicate`:
+#   1. if the database file is missing and a backup exists, restore it;
+#   2. start the server as a child process;
+#   3. replicate every change; on SIGTERM stop the server, do a final sync.
+# Every value comes from the environment (see references/backups.md).
+exec: /app/server
+dbs:
+  - path: ${HUB_DB_PATH}
+    restore-if-db-not-exists: true
+    replica:
+      type: s3
+      endpoint: ${BACKUP_S3_ENDPOINT}
+      region: ${BACKUP_S3_REGION}
+      bucket: ${BACKUP_S3_BUCKET}
+      path: ${BACKUP_S3_PATH}
+      access-key-id: ${BACKUP_S3_ACCESS_KEY_ID}
+      secret-access-key: ${BACKUP_S3_SECRET_ACCESS_KEY}
+      sync-interval: 1s

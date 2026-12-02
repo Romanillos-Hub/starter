@@ -1,0 +1,159 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# "notes" is the starter's stand-in entity: rename or delete it when the
+# project gets its first real bounded context.
+openapi: 3.1.0
+info:
+  title: Notes API
+  version: 0.1.0
+  description: |
+    The starter's example context: notes a signed-in person writes, reads,
+    edits and deletes. A note belongs to whoever created it; only its owner
+    and people with the `admin` role can see or change it. To anyone else it
+    does not exist (404, never 403, so ids cannot be probed).
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Notes
+paths:
+  /notes:
+    get:
+      operationId: listNotes
+      tags: [Notes]
+      summary: The notes the caller may see, most recently updated first.
+      responses:
+        "200":
+          description: The notes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Note" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: writeNote
+      tags: [Notes]
+      summary: Write a new note. The client chooses the id (UUID v7 recommended).
+      x-error-slugs: [note-title-required, note-title-too-long, note-body-too-long, note-already-exists]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WriteNote" }
+      responses:
+        "201":
+          description: Written. `Location` is the new note, relative to the API base.
+          headers:
+            Location:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /notes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getNote
+      tags: [Notes]
+      summary: One note.
+      x-error-slugs: [note-not-found]
+      responses:
+        "200":
+          description: The note.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Note" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    put:
+      operationId: editNote
+      tags: [Notes]
+      summary: Replace the title and body of a note.
+      x-error-slugs: [note-not-found, note-title-required, note-title-too-long, note-body-too-long]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EditNote" }
+      responses:
+        "204": { description: Edited. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      operationId: deleteNote
+      tags: [Notes]
+      summary: Delete a note for good.
+      x-error-slugs: [note-not-found]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: The one error shape of every hub API.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests; `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Note:
+      type: object
+      required: [id, title, body, ownerId, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        body: { type: string, maxLength: 10000 }
+        ownerId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    WriteNote:
+      type: object
+      required: [id, title, body]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120, description: Trimmed by the server. }
+        body: { type: string, maxLength: 10000 }
+    EditNote:
+      type: object
+      required: [title, body]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120, description: Trimmed by the server. }
+        body: { type: string, maxLength: 10000 }
+    Error:
+      type: object
+      required: [slug, message]
+      properties:
+        slug: { type: string, description: Stable identifier; translate this. }
+        message: { type: string, description: English text for developers. }
+        params:
+          type: object
+          additionalProperties: true
+          description: 'Values to interpolate into the translation, e.g. {"max": 120}.'

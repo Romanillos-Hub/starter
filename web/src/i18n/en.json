@@ -1,0 +1,121 @@
+{
+  "app": {
+    "name": "Starter",
+    "studio": "RomanillosHub"
+  },
+  "common": {
+    "retry": "Try again",
+    "close": "Close",
+    "cancel": "Cancel",
+    "language": "Language",
+    "home": "Go to the start"
+  },
+  "notFound": {
+    "title": "I can't find this page",
+    "body": "The link may be mistyped, or the page may no longer exist."
+  },
+  "forbidden": {
+    "title": "You don't have access to this page",
+    "body": "If you think you should, ask whoever manages your account to check your permissions."
+  },
+  "failed": {
+    "title": "Something went wrong"
+  },
+  "landing": {
+    "title": "Starter",
+    "body": "A template to start projects from: signing in, an example note and little else. I'm still trying it out.",
+    "signIn": "Sign in",
+    "openApp": "Go to the app",
+    "madeIn": "Made in Romanillos de Medinaceli, slowly."
+  },
+  "session": {
+    "title": "Sign in to your account",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "expired": "Your session has expired. Sign in again and I'll pick up where you left off.",
+    "logout": "Sign out"
+  },
+  "validation": {
+    "email": "Enter a valid email.",
+    "required": "Fill in this field."
+  },
+  "shell": {
+    "home": "Home",
+    "openMenu": "Open the menu",
+    "navigation": "Navigation",
+    "breadcrumb": "Breadcrumb",
+    "account": "Your account",
+    "signedInAs": "Signed in as",
+    "theme": "Theme",
+    "themes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "Same as the system"
+    },
+    "languages": {
+      "es": "Español",
+      "en": "English"
+    }
+  },
+  "home": {
+    "title": "Welcome",
+    "body": "This is the start of your project. For now there are only notes: write one and you'll see how everything works.",
+    "notes": "See the notes"
+  },
+  "notes": {
+    "title": "Notes",
+    "new": "Write a note",
+    "loading": "Loading the notes…",
+    "loadError": "I couldn't load the notes.",
+    "empty": {
+      "title": "No notes yet",
+      "body": "Write the first one and it will show up here."
+    },
+    "updated": "Edited on {date}",
+    "created": "Written on {date}",
+    "noBody": "This note has no text.",
+    "edit": "Edit",
+    "editTitle": "Edit “{title}”",
+    "form": {
+      "title": "Title",
+      "titleHelp": "Up to {max} characters.",
+      "body": "Text",
+      "bodyHelp": "Optional. Up to {max} characters.",
+      "write": "Save the note",
+      "save": "Save the changes"
+    },
+    "done": {
+      "written": "I've saved “{title}”.",
+      "edited": "I've saved the changes to “{title}”.",
+      "deleted": "I've deleted “{title}”."
+    },
+    "delete": {
+      "action": "Delete",
+      "title": "Delete “{title}”?",
+      "body": "You won't be able to get it back.",
+      "yes": "Delete"
+    },
+    "notFound": {
+      "title": "I can't find that note",
+      "body": "It may have been deleted, the link may be wrong, or it may not be yours.",
+      "back": "See the notes",
+      "crumb": "Note"
+    }
+  },
+  "errors": {
+    "network": "I couldn't connect. Check your connection and try again.",
+    "invalid-credentials": "The email or the password doesn't match.",
+    "unknown": "Something unexpected happened. Try again.",
+    "unauthenticated": "Your session has expired. Sign in again.",
+    "internal-error": "Something failed on my side. Try again in a moment.",
+    "not-found": "I can't find what you're looking for.",
+    "rate-limited": "Too many attempts in a row. Wait {seconds, plural, one {# second} other {# seconds}} and try again.",
+    "invalid-request": "I didn't understand what was sent. Check the form and try again.",
+    "note-title-required": "Write a title.",
+    "note-title-too-long": "The title can be up to {max} characters long.",
+    "note-body-too-long": "The text can be up to {max} characters long.",
+    "note-already-exists": "There's already a note with that identifier. Save it again and I'll give it a new one.",
+    "note-not-found": "I can't find that note."
+  }
+}

@@ -1,0 +1,45 @@
+/*
+ * The one stylesheet. Order matters:
+ *   1. Tailwind, 2. the brand's values, 3. the theme that turns those values
+ *   into utilities, 4. fonts, 5. page defaults.
+ * No colour, size or font is defined in this file: they come from the brand.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@import "../../brand/tokens.css";
+@import "./ui/theme.css";
+
+/* Self-hosted (the CSP allows fonts from this origin only). The family names
+   must match --font-* in tokens.css exactly, so these are the static
+   packages: the variable ones are named "Inter Variable". */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/inter/latin-ext-400.css";
+@import "@fontsource/inter/latin-ext-500.css";
+@import "@fontsource/inter/latin-ext-700.css";
+@import "@fontsource/bricolage-grotesque/latin-700.css";
+@import "@fontsource/bricolage-grotesque/latin-ext-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-text);
+    line-height: var(--leading-body);
+  }
+  body {
+    min-height: 100dvh;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+  :focus-visible {
+    outline-color: var(--color-focus);
+  }
+}

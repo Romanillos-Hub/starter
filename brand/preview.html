@@ -1,0 +1,124 @@
+<!doctype html>
+<!--
+  hub-brand preview. Copy next to a tokens.css (or a direction's draft tokens),
+  replace the <Name>/<...> placeholders, and publish with tokens.css and the
+  marks as extra files. Everything below uses only token roles, so it shows
+  exactly what the frontends will get.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RomanillosHub brand</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text);
+         font: var(--text-base)/var(--leading-body) var(--font-text); }
+  main { max-width: 960px; margin: 0 auto; padding: var(--space-6) var(--space-5); display: grid; gap: var(--space-7); }
+  h1, h2, h3 { font-family: var(--font-display); line-height: var(--leading-tight); margin: 0; }
+  h1 { font-size: var(--text-3xl); } h2 { font-size: var(--text-xl); margin-bottom: var(--space-4); }
+  .muted { color: var(--color-text-muted); }
+  header { display: flex; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: var(--space-3); color: var(--color-primary); }
+  .brand img { width: 40px; height: 40px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--space-3); }
+  .sw { border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; background: var(--color-surface); font-size: var(--text-xs); }
+  .sw div { height: 56px; display: grid; place-items: center; font-weight: var(--weight-bold); }
+  .sw span { display: block; padding: var(--space-2); font-family: var(--font-mono); }
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-5); display: grid; gap: var(--space-4); }
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+  button { font: inherit; font-weight: var(--weight-medium); min-height: var(--control-height); padding: 0 var(--space-4);
+           border-radius: var(--radius); border: 1px solid transparent; cursor: pointer;
+           transition: background var(--duration-fast) var(--ease); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .primary { background: var(--color-primary); color: var(--color-on-primary); }
+  .primary:hover { background: var(--color-primary-hover); }
+  .secondary { background: transparent; color: var(--color-text); border-color: var(--color-border-strong); }
+  .danger { background: var(--color-danger); color: var(--color-on-danger); }
+  input { font: inherit; min-height: var(--control-height); padding: 0 var(--space-3); border-radius: var(--radius);
+          border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); width: 100%; }
+  .banner { border-radius: var(--radius); padding: var(--space-3) var(--space-4); color: var(--color-text); border-left: 4px solid; }
+  .scale p { margin: 0; }
+  a { color: var(--color-link, var(--color-primary)); text-decoration-color: var(--color-accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  h1, h2, h3 { letter-spacing: var(--tracking-display); }
+  .brand img { --rh-star: var(--color-accent); }
+  .endorse { display:flex; align-items:center; gap: var(--space-3); color: var(--color-text-muted); border-top: 1px solid var(--color-border); padding-top: var(--space-4); font-size: var(--text-sm); }
+  .endorse img { height: 20px; width: auto; }
+  .marks { display:flex; gap: var(--space-5); align-items:end; flex-wrap:wrap; }
+  .marks img { height: 64px; width: auto; }
+  .tile { width: 72px; height: 72px; border-radius: var(--radius-lg); display:grid; place-items:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      
+      <img src="marks/wordmark.svg" alt="RomanillosHub" style="width:auto;height:44px">
+    </div>
+    <div class="row">
+      <button class="secondary" onclick="document.documentElement.dataset.theme='light'">Light</button>
+      <button class="secondary" onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+    </div>
+  </header>
+
+  <p class="muted">Sabinar + electric pink: the juniper woods and frost of the Soria plateau, with one pink spark, the star over Romanillos de Medinaceli. Personality: artesano, tranquilo, honesto.</p>
+
+  <section>
+    <h2>Marks</h2>
+    <div class="marks">
+      <img src="marks/symbol-color.svg" alt="Symbol">
+      <img src="marks/favicon.svg" alt="Favicon" style="height:32px">
+      <img src="marks/favicon.svg" alt="Favicon, 16 px" style="height:16px">
+      <div class="tile" style="background:var(--color-surface);border:1px solid var(--color-border)"><img src="marks/symbol-color.svg" alt="" style="height:48px"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Colour roles</h2>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <section class="scale">
+    <h2>Type</h2>
+    <p style="font: var(--text-3xl)/var(--leading-tight) var(--font-display)">Software pequeño, hecho con calma</p>
+    <p style="font: var(--text-xl)/var(--leading-tight) var(--font-display)">Hecho en Romanillos de Medinaceli</p>
+    <p style="font-size: var(--text-base)">Soy una persona que hace software abierto desde un pueblo de Soria. Todo el código está en <a href="#">GitHub</a>.</p>
+    <p class="muted" style="font-size: var(--text-sm)">Akela está en beta: úsalo para probar, no con datos reales.</p>
+    <p style="font: var(--text-sm) var(--font-mono)">id: 01HZX3 · 2026-11-29 · 1,234.50</p>
+  </section>
+
+  <section>
+    <h2>In use</h2>
+    <div class="card">
+      <h3>Aún no hay nada publicado aquí</h3>
+      <p class="muted">Vuelve en unos días, o sigue el proyecto en GitHub.</p>
+      <label>Nombre del proyecto <input placeholder="Akela"></label>
+      <div class="row">
+        <button class="primary">Ver el código</button>
+        <button class="secondary">Cancelar</button>
+        <button class="danger">Archivar</button>
+      </div>
+      <div class="banner" style="background: var(--color-info-subtle); border-color: var(--color-info)">Akela está en beta.</div>
+      <div class="banner" style="background: var(--color-success-subtle); border-color: var(--color-success)">Enviado</div>
+      <div class="banner" style="background: var(--color-warning-subtle); border-color: var(--color-warning)">Esta versión aún no tiene copias de seguridad automáticas.</div>
+      <div class="banner" style="background: var(--color-danger-subtle); border-color: var(--color-danger)">No se ha podido cargar la lista de proyectos. Prueba otra vez en un minuto.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Endorsement on a related project</h2>
+    <p class="endorse">Akela · gestión para asociaciones <span style="flex:1"></span><img src="marks/endorsement-es.svg" alt="por RomanillosHub"></p>
+  </section>
+</main>
+<script>
+  const roles = [["bg","text"],["surface","text"],["primary","on-primary"],["accent","on-accent"],
+    ["info","on-info"],["success","on-success"],["warning","on-warning"],["danger","on-danger"],
+    ["text","bg"],["text-muted","bg"],["border-strong","bg"],["focus","bg"]];
+  document.getElementById("swatches").innerHTML = roles.map(([r, on]) =>
+    `<div class="sw"><div style="background:var(--color-${r});color:var(--color-${on})">Aa</div><span>${r}</span></div>`).join("");
+</script>
+</body>
+</html>

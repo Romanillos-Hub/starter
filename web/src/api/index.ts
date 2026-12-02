@@ -1,0 +1,17 @@
+/**
+ * Everything the app knows about the server: the session, and one typed
+ * client per bounded context (one per file in api/openapi/).
+ */
+import { session } from "./browser-session";
+import { createApiClient } from "./client";
+import type { paths as IdentityPaths } from "./identity";
+import type { paths as NotesPaths } from "./notes";
+
+export { session } from "./browser-session";
+export { data } from "./client";
+export { ApiError, isApiError } from "./errors";
+export type { SessionState, SessionUser } from "./session";
+export { useSession } from "./useSession";
+
+export const identityApi = createApiClient<IdentityPaths>(session);
+export const notesApi = createApiClient<NotesPaths>(session);

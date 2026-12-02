@@ -1,0 +1,72 @@
+# OWNERSHIP: backend (hub-backend skill, crates/identity). The frontend only reads it.
+#
+# The identity context's JSON API. Its OAuth endpoints are NOT here: they speak
+# the OAuth wire format (form-encoded, error/error_description) and are
+# documented in crates/identity:
+#   POST /oauth/token    password and refresh_token grants (RFC 6749)
+#   POST /oauth/revoke   revoke a refresh token and its whole login (RFC 7009);
+#                        form `token=<refresh token>`, always answers 200
+openapi: 3.1.0
+info:
+  title: Identity API
+  version: 0.1.0
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Account
+paths:
+  /me:
+    get:
+      operationId: getMe
+      tags: [Account]
+      summary: Who the caller is, for the user menu.
+      responses:
+        "200":
+          description: The signed-in person.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: The one error shape of every hub API.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests; `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Me:
+      type: object
+      required: [id, email, roles]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        roles:
+          type: array
+          items: { type: string }
+    Error:
+      type: object
+      required: [slug, message]
+      properties:
+        slug: { type: string }
+        message: { type: string }
+        params:
+          type: object
+          additionalProperties: true

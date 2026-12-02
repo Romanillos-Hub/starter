@@ -1,0 +1,109 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { ReactNode } from "react";
+import { useId } from "react";
+import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { z } from "zod";
+import { isApiError } from "@/api";
+import { errorMessage } from "@/i18n";
+import { Alert, AlertDescription } from "@/ui/alert";
+import { Button } from "@/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/ui/field";
+import { Input } from "@/ui/input";
+import { Textarea } from "@/ui/textarea";
+import { BODY, type NoteInput, TITLE } from "./queries";
+
+// Messages are slugs: the same sentences the server's refusal would show.
+const schema = z.object({
+  title: z.string().trim().min(1, "note-title-required").max(TITLE.max, "note-title-too-long"),
+  body: z.string().max(BODY.max, "note-body-too-long"),
+});
+type Values = z.infer<typeof schema>;
+type Slug = "note-title-required" | "note-title-too-long" | "note-body-too-long";
+
+// Which field an API error is about. A slug that is not here is about the whole form.
+const FIELD_OF: Record<string, keyof Values> = {
+  "note-title-required": "title",
+  "note-title-too-long": "title",
+  "note-body-too-long": "body",
+};
+const LIMITS = { title: TITLE, body: BODY };
+
+/**
+ * Writing and editing are the same form; what differs is what happens on
+ * submit. `onSubmit` throws the API's error and the form puts it where it
+ * belongs: under its field, or above the form.
+ */
+export function NoteForm({
+  initial = { title: "", body: "" },
+  submitLabel,
+  onSubmit,
+  cancel,
+}: {
+  initial?: NoteInput;
+  submitLabel: string;
+  onSubmit: (note: NoteInput) => Promise<void>;
+  cancel: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: initial });
+  const { errors, isSubmitting } = form.formState;
+
+  const submit = form.handleSubmit(async (values) => {
+    try {
+      await onSubmit(values);
+    } catch (error) {
+      const field = isApiError(error) ? FIELD_OF[error.slug] : undefined;
+      form.setError(field ?? "root", { message: errorMessage(error, field ? LIMITS[field] : {}) });
+    }
+  });
+
+  // A client-side message is a slug; a server one is already a sentence.
+  const message = (field: keyof Values) => {
+    const text = errors[field]?.message;
+    if (!text) return undefined;
+    return text in FIELD_OF ? t(`errors.${text as Slug}`, LIMITS[field]) : text;
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      {errors.root && (
+        <Alert tone="danger">
+          <AlertDescription>{errors.root.message}</AlertDescription>
+        </Alert>
+      )}
+      <FieldGroup>
+        <Field invalid={!!errors.title}>
+          <FieldLabel htmlFor={`${id}-title`}>{t("notes.form.title")}</FieldLabel>
+          <Input
+            id={`${id}-title`}
+            autoComplete="off"
+            aria-invalid={!!errors.title}
+            aria-describedby={`${id}-title-help${errors.title ? ` ${id}-title-error` : ""}`}
+            {...form.register("title")}
+          />
+          <FieldDescription id={`${id}-title-help`}>{t("notes.form.titleHelp", TITLE)}</FieldDescription>
+          <FieldError id={`${id}-title-error`}>{message("title")}</FieldError>
+        </Field>
+        <Field invalid={!!errors.body}>
+          <FieldLabel htmlFor={`${id}-body`}>{t("notes.form.body")}</FieldLabel>
+          <Textarea
+            id={`${id}-body`}
+            aria-invalid={!!errors.body}
+            aria-describedby={`${id}-body-help${errors.body ? ` ${id}-body-error` : ""}`}
+            {...form.register("body")}
+          />
+          <FieldDescription id={`${id}-body-help`}>{t("notes.form.bodyHelp", BODY)}</FieldDescription>
+          <FieldError id={`${id}-body-error`}>{message("body")}</FieldError>
+        </Field>
+      </FieldGroup>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {cancel}
+        <Button type="submit" disabled={isSubmitting}>
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}

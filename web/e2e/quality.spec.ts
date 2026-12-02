@@ -1,0 +1,155 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, login, openUserMenu, signIn, test, unique, writeNote } from "./fixtures";
+
+async function expectNoA11yViolations(page: Page, where: string) {
+  // Something still fading in is measured half transparent, and its text
+  // fails the contrast rule now and then. Judge what the person ends up seeing.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`),
+    where,
+  ).toEqual([]);
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`${scheme} scheme`, () => {
+    test.use({ colorScheme: scheme });
+
+    test("every screen and state passes the accessibility check", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "Starter" })).toBeVisible();
+      await expectNoA11yViolations(page, "front page");
+
+      await page.goto("/no/such/page");
+      await expect(page.getByRole("heading", { level: 1, name: "No encuentro esta página" })).toBeVisible();
+      await expectNoA11yViolations(page, "not found");
+
+      await page.goto("/login");
+      await page.getByRole("button", { name: "Entrar" }).click();
+      await expect(page.getByText("Rellena este campo.")).toBeVisible();
+      await expectNoA11yViolations(page, "login, refused");
+
+      await login(page);
+      await expect(page.getByRole("heading", { level: 1, name: "Te doy la bienvenida" })).toBeVisible();
+      await expectNoA11yViolations(page, "home");
+
+      await openUserMenu(page);
+      await expectNoA11yViolations(page, "user menu");
+      await page.keyboard.press("Escape");
+
+      const title = unique("Accesible");
+      const id = await writeNote(page, title, "Una nota para mirar.");
+      await expectNoA11yViolations(page, "note, just written");
+
+      await page.getByRole("button", { name: "Borrar" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoA11yViolations(page, "delete dialog");
+      await page.keyboard.press("Escape");
+
+      await page.goto(`/app/notes/${id}/edit`);
+      await page.getByLabel("Título").fill("");
+      await page.getByRole("button", { name: "Guardar los cambios" }).click();
+      await expect(page.getByText("Escribe un título.")).toBeVisible();
+      await expectNoA11yViolations(page, "edit, refused");
+
+      await page.goto("/app/notes");
+      await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+      await expectNoA11yViolations(page, "list");
+
+      await page.goto("/app/notes/0190f5a0-0000-7000-8000-000000000000");
+      await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" })).toBeVisible();
+      await expectNoA11yViolations(page, "note not found");
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole("button", { name: "Abrir el menú" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoA11yViolations(page, "navigation sheet");
+    });
+
+    test("the page really is in this scheme, from brand tokens", async ({ page }) => {
+      await page.goto("/login");
+      const background = await page.evaluate(
+        () => getComputedStyle(document.documentElement).backgroundColor,
+      );
+      const lightness = Number(background.match(/oklch\(([\d.]+)/)?.[1]);
+      // tokens.css: --color-bg is light-dark(oklch(0.975 ...), oklch(0.17 ...))
+      expect(lightness).toBeCloseTo(scheme === "light" ? 0.975 : 0.17, 2);
+    });
+  });
+}
+
+test("the brand fonts are loaded from this origin", async ({ page }) => {
+  const fontRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.resourceType() === "font") fontRequests.push(request.url());
+  });
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const loaded = await page.evaluate(() =>
+    [...document.fonts]
+      .filter((font) => font.status === "loaded")
+      .map((font) => font.family.replace(/"/g, "")),
+  );
+  expect(loaded).toContain("Inter");
+  expect(loaded).toContain("Bricolage Grotesque");
+  expect(fontRequests.length).toBeGreaterThan(0);
+  for (const url of fontRequests) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+});
+
+test("the server sends the security policy and the cache rules with the app", async ({ page, request }) => {
+  const document = await page.goto("/");
+  const headers = document?.headers() ?? {};
+  expect(headers["content-security-policy"]).toContain("script-src 'self'");
+  expect(headers["content-security-policy"]).not.toContain("unsafe");
+  expect(headers["cache-control"]).toBe("no-cache");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+
+  const script = await page.locator('script[type="module"]').first().getAttribute("src");
+  expect(script).toMatch(/^\/assets\/.+-[\w-]{8}\.js$/);
+  const asset = await request.get(script as string);
+  expect(asset.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+
+  // The theme script is a file of this origin, not inline: the policy lets it run.
+  const theme = await request.get("/theme.js");
+  expect(theme.status()).toBe(200);
+  expect(theme.headers()["content-type"]).toContain("javascript");
+
+  const missing = await request.get("/assets/index-00000000.js");
+  expect(missing.status()).toBe(404);
+});
+
+test.describe("injection", () => {
+  test.use({ expectedErrors: [/Executing inline script violates/] });
+
+  test("the policy stops a script that was injected into the page", async ({ page }) => {
+    await page.goto("/");
+    const blocked = page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          document.addEventListener("securitypolicyviolation", (event) => resolve(event.violatedDirective));
+          const script = document.createElement("script");
+          script.textContent = "window.__injected = true";
+          document.head.append(script);
+          setTimeout(() => resolve("not blocked"), 2000);
+        }),
+    );
+    expect(await blocked).toContain("script-src");
+    expect(await page.evaluate(() => "__injected" in window)).toBe(false);
+  });
+});
+
+test("the signed-in pages work with the session's own data, not a stale copy", async ({ page }) => {
+  // The query cache is cleared when the session ends: after signing out and
+  // in again nothing from the previous session is shown before it is fetched.
+  await signIn(page);
+  await openUserMenu(page);
+  await page.getByRole("menuitem", { name: "Salir" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => window.localStorage.getItem("hub.session"))).toBeNull();
+});

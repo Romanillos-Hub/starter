@@ -1,0 +1,97 @@
+/* Copied from the RomanillosHub hub brand (../brand/tokens.css) on 2026-11-30. A project made from the starter replaces this folder with its own brand (hub-brand skill). */
+/*
+ * RomanillosHub design tokens — written by the hub-brand skill.
+ * Hub brand. Direction: Sabinar + electric pink (juniper greens, one hot-pink spark),
+ * Bricolage Grotesque / Inter / JetBrains Mono.
+ * Projects never import this file: paired projects copy it and say so in their header.
+ *
+ * Keep every role name: frontends and the design-system-canvas skill rely on them.
+ * Each colour is light-dark(<light>, <dark>). Check after every change:
+ *   python3 -I .claude/skills/hub-brand/scripts/check_contrast.py brand/tokens.css
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* ── Colour roles ─────────────────────────────────────────── */
+  /* Neutrals: frost and juniper bark, hue 170-180. */
+  --color-bg:              light-dark(oklch(0.975 0.006 170), oklch(0.17 0.015 180));
+  --color-surface:         light-dark(oklch(1 0 0),           oklch(0.21 0.017 180));
+  --color-surface-raised:  light-dark(oklch(1 0 0),           oklch(0.25 0.019 180));
+  --color-text:            light-dark(oklch(0.23 0.025 180),  oklch(0.94 0.008 170));
+  --color-text-muted:      light-dark(oklch(0.46 0.025 180),  oklch(0.75 0.02 175));
+  --color-border:          light-dark(oklch(0.90 0.012 170),  oklch(0.31 0.017 180));
+  --color-border-strong:   light-dark(oklch(0.60 0.025 180),  oklch(0.58 0.02 180));
+
+  /* Brand: sabina (juniper) green. */
+  --color-primary:         light-dark(oklch(0.40 0.06 175),   oklch(0.80 0.07 170));
+  --color-primary-hover:   light-dark(oklch(0.34 0.055 175),  oklch(0.86 0.06 170));
+  --color-on-primary:      light-dark(oklch(0.99 0 0),        oklch(0.17 0.015 180));
+  /* Accent: electric pink. Rare: the star, link underlines, focus, "new" pills. Never body text. */
+  --color-accent:          light-dark(oklch(0.62 0.235 357),  oklch(0.72 0.175 357));
+  --color-on-accent:       light-dark(oklch(0.16 0.03 357),   oklch(0.17 0.03 357));
+  --color-accent-subtle:   light-dark(oklch(0.95 0.03 357),   oklch(0.29 0.07 357));
+  --color-focus:           light-dark(oklch(0.60 0.235 357),  oklch(0.72 0.175 357));
+  --color-link:            var(--color-primary);
+
+  /* Status. Danger is pushed toward orange (hue 38) so it never reads as the pink accent. */
+  --color-info:            light-dark(oklch(0.52 0.11 235),   oklch(0.76 0.1 235));
+  --color-on-info:         light-dark(oklch(0.99 0 0),        oklch(0.17 0.02 235));
+  --color-info-subtle:     light-dark(oklch(0.95 0.02 235),   oklch(0.27 0.045 235));
+  --color-success:         light-dark(oklch(0.52 0.12 150),   oklch(0.76 0.12 150));
+  --color-on-success:      light-dark(oklch(0.99 0 0),        oklch(0.17 0.02 150));
+  --color-success-subtle:  light-dark(oklch(0.95 0.035 150),  oklch(0.27 0.05 150));
+  --color-warning:         light-dark(oklch(0.62 0.13 75),    oklch(0.81 0.13 82));
+  --color-on-warning:      light-dark(oklch(0.22 0.04 80),    oklch(0.20 0.04 80));
+  --color-warning-subtle:  light-dark(oklch(0.96 0.035 85),   oklch(0.28 0.05 80));
+  --color-danger:          light-dark(oklch(0.55 0.18 38),    oklch(0.72 0.16 40));
+  --color-on-danger:       light-dark(oklch(0.99 0 0),        oklch(0.17 0.02 40));
+  --color-danger-subtle:   light-dark(oklch(0.95 0.025 38),   oklch(0.28 0.06 38));
+
+  /* ── Type ─────────────────────────────────────────────────── */
+  /* All OFL, on Google Fonts / Fontsource. Bricolage only for headings (lg and up). */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-text:    "Inter", system-ui, sans-serif;
+  --font-mono:    "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs:   0.75rem;   /* 12 */
+  --text-sm:   0.875rem;  /* 14 */
+  --text-base: 1rem;      /* 16 */
+  --text-lg:   1.25rem;   /* 20 */
+  --text-xl:   1.5625rem; /* 25 */
+  --text-2xl:  1.953rem;  /* 31 */
+  --text-3xl:  2.441rem;  /* 39 */
+
+  --leading-tight: 1.15;
+  --leading-body:  1.55;
+  --weight-regular: 400;
+  --weight-medium:  500;
+  --weight-bold:    700;
+  --tracking-display: -0.025em;
+
+  /* ── Shape & space ────────────────────────────────────────── */
+  --radius-sm:   6px;
+  --radius:      8px;
+  --radius-lg:   12px;
+  --radius-full: 9999px;
+
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+
+  --control-height: 40px;
+  --hit-min:        44px;
+
+  --shadow-raised: 0 1px 2px oklch(0.2 0.02 180 / 0.06), 0 4px 12px oklch(0.2 0.02 180 / 0.08);
+
+  /* ── Motion ───────────────────────────────────────────────── */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease:          cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"]  { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-fast: 0ms; --duration-base: 0ms; }
+}
