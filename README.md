@@ -37,3 +37,10 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 | `compose.yaml`, `dev/`, `compose.prod.yaml` | local environments | hub-starter |
 
 Every setting is an environment variable, listed in `.env.example`.
+
+## License
+
+MIT, see `LICENSE`. A project made from this template chooses its own
+license; `new-project.sh` does not copy this one. The RomanillosHub name and
+the marks in `brand/` identify the hub: a project with its own brand replaces
+them.
