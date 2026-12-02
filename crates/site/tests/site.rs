@@ -16,7 +16,7 @@ use site::{
     app::SendContactMessage,
     ports::{
         hosts::{Hosts, by_host},
-        http::{SiteConfig, app_robots, routers, stylesheet_from_vite},
+        http::{SiteConfig, app_robots, routers, site_api, stylesheet_from_vite},
     },
 };
 use tower::ServiceExt as _;
@@ -46,6 +46,7 @@ fn server_with(sender: MemoryContactSender, min_age: Duration) -> Server {
     let app = Router::new()
         .route("/", get(|| async { "the app" }))
         .merge(app_robots())
+        .merge(site_api(&hosts))
         .merge(health.clone());
     let router = by_host(
         hosts,
@@ -152,7 +153,7 @@ async fn a_page_is_indexable_html_with_its_metadata() {
         "\"@type\":\"Organization\"",
         "aria-current=\"page\"",
         "<h2>Formulario de contacto</h2>",
-        "href=\"https://app.example.org\"",
+        "href=\"https://app.example.org/app?lang=es\"",
     ] {
         assert!(html.contains(expected), "missing {expected}");
     }
@@ -368,4 +369,29 @@ async fn a_delivery_failure_says_so_and_keeps_the_message() {
     let html = body(response).await;
     assert!(html.contains("No he podido enviar tu mensaje"));
     assert!(html.contains(">Hola de nuevo</textarea>"));
+}
+
+#[tokio::test]
+async fn the_app_host_tells_the_app_where_the_site_is() {
+    let server = server();
+    let response = get_from(&server.router, "app.example.org", "/api/site").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        header_of(&response, header::CONTENT_TYPE),
+        "application/json"
+    );
+    assert_eq!(body(response).await, r#"{"url":"https://example.org"}"#);
+}
+
+#[tokio::test]
+async fn every_content_page_has_its_title_as_its_one_heading() {
+    let server = server();
+    for (path, title) in [
+        ("/sobre", "Sobre esta web"),
+        ("/aviso-legal", "Aviso legal"),
+    ] {
+        let html = body(get_from(&server.router, "example.org", path).await).await;
+        assert!(html.contains(&format!("<h1>{title}</h1>")), "{path}");
+        assert_eq!(html.matches("<h1").count(), 1, "{path}");
+    }
 }

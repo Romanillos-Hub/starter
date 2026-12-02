@@ -15,7 +15,7 @@ export function LandingScreen({ action }: { action: ReactNode }) {
       <header className="px-4 py-6 sm:px-8">
         <span className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-display">
           <BrandSymbol className="size-8 text-primary [--rh-star:var(--color-accent)]" />
-          {t("app.studio")}
+          {t("app.name")}
         </span>
       </header>
       <main className="flex flex-1 items-center px-4 sm:px-8">

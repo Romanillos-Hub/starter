@@ -1,0 +1,56 @@
+# OWNERSHIP: backend (hub-backend skill, crates/site; references/public-site.md).
+# The frontend only reads it.
+#
+# What the app needs to know about the project's public site. Public: the
+# login page uses it before anyone has signed in.
+openapi: 3.1.0
+info:
+  title: Site API
+  version: 0.1.0
+servers:
+  - url: /api
+security: []
+tags:
+  - name: Site
+paths:
+  /site:
+    get:
+      operationId: getSite
+      tags: [Site]
+      summary: The public site's address, for the app's ways back to it.
+      description: >-
+        404 when the project has no public site (an app-only project, or
+        SITE_URL and APP_URL unset): the app then shows no link to it.
+      responses:
+        "200":
+          description: The project has a public site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Site" }
+        "404": { $ref: "#/components/responses/Error" }
+x-error-slugs: [not-found]
+components:
+  responses:
+    Error:
+      description: The one error shape of every hub API.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Site:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The site's origin, e.g. https://example.org (no trailing slash).
+    Error:
+      type: object
+      required: [slug, message]
+      properties:
+        slug: { type: string }
+        message: { type: string }
+        params:
+          type: object
+          additionalProperties: true

@@ -133,6 +133,30 @@ pub fn app_robots() -> Router {
     )
 }
 
+/// `GET /api/site` for the app (`api/openapi/site.yaml`): the site's
+/// address, so the app can link back to it (the login's brand). Merge it into
+/// the app host's router. A project without a site has no such route, and the
+/// app's `/api` fallback answers `404 not-found`, which the app reads as "no
+/// site".
+pub fn site_api(hosts: &Hosts) -> Router {
+    let body = serde_json::json!({ "url": hosts.site_url() }).to_string();
+    Router::new().route(
+        "/api/site",
+        get(move || {
+            let body = body.clone();
+            async move {
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/json"),
+                        (header::CACHE_CONTROL, "public, max-age=300"),
+                    ],
+                    body,
+                )
+            }
+        }),
+    )
+}
+
 /// The URL of a stylesheet Vite built, read from its manifest
 /// (`build.manifest: true`): `stylesheet_from_vite::<WebAssets>("src/site.css")`.
 pub fn stylesheet_from_vite<E: RustEmbed>(entry: &str) -> Option<String> {
@@ -163,7 +187,9 @@ struct Layout {
     stylesheet: Option<String>,
     menu: Vec<Link>,
     footer: Vec<Link>,
-    app_url: String,
+    /// The way into the app, in the site's language (`?lang=`), so the app
+    /// speaks it too. `/app` sends a stranger through the login.
+    enter_url: String,
     json_ld: String,
 }
 
@@ -198,12 +224,14 @@ impl SiteState {
         } else {
             format!("{title} · {}", content::SITE_NAME)
         };
+        let lang = content::SITE_LOCALE
+            .split('_')
+            .next()
+            .unwrap_or("es")
+            .to_owned();
         Layout {
-            lang: content::SITE_LOCALE
-                .split('_')
-                .next()
-                .unwrap_or("es")
-                .to_owned(),
+            enter_url: format!("{}/app?lang={lang}", self.hosts.app_url()),
+            lang,
             locale: content::SITE_LOCALE,
             site_name: content::SITE_NAME,
             title: full_title,
@@ -213,7 +241,6 @@ impl SiteState {
             stylesheet: self.stylesheet.clone(),
             menu,
             footer: links(Place::Footer),
-            app_url: self.hosts.app_url().to_owned(),
             json_ld: organization_json_ld(site),
         }
     }
@@ -244,6 +271,8 @@ struct HomeTemplate {
 #[template(path = "page.html")]
 struct PageTemplate {
     layout: Layout,
+    /// The page's title, its one `<h1>`: the Markdown starts below it.
+    heading: String,
     body: String,
 }
 
@@ -299,6 +328,7 @@ async fn page(State(site): State<Shared>, Path(slug): Path<String>) -> Response 
                 PAGE_CACHE,
                 &PageTemplate {
                     layout,
+                    heading: page.title.clone(),
                     body: page.html.clone(),
                 },
             )

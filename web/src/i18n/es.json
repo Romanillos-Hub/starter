@@ -1,7 +1,6 @@
 {
   "app": {
-    "name": "Starter",
-    "studio": "RomanillosHub"
+    "name": "Starter"
   },
   "common": {
     "retry": "Reintentar",
@@ -34,7 +33,8 @@
     "password": "Contraseña",
     "submit": "Entrar",
     "expired": "Tu sesión ha caducado. Entra otra vez y sigo donde lo dejaste.",
-    "logout": "Salir"
+    "logout": "Salir",
+    "toSite": "Ir a la web de {name}"
   },
   "validation": {
     "email": "Escribe un correo válido.",
@@ -60,8 +60,38 @@
   },
   "home": {
     "title": "Te doy la bienvenida",
-    "body": "Esto es el principio de tu proyecto. Por ahora solo hay notas: escribe una y verás cómo funciona todo.",
-    "notes": "Ver las notas"
+    "body": "Este es el principio de tu proyecto. Esto es lo que ya funciona: pruébalo, cópialo para lo tuyo y borra lo que sobre."
+  },
+  "tour": {
+    "skills": "Lo explica: {skills}",
+    "notes": {
+      "title": "Notas, de principio a fin",
+      "body": "Un ejemplo completo: lista, escribir, editar y borrar, con cada estado (cargando, vacía, error, no encontrada).",
+      "action": "Ver las notas"
+    },
+    "site": {
+      "title": "La web pública",
+      "body": "La sirve el mismo servidor en su propio dominio, para buscadores y agentes de IA: páginas en Markdown, formulario de contacto, sitemap y llms.txt.",
+      "action": "Ir a la web"
+    },
+    "account": {
+      "title": "Tu cuenta",
+      "body": "Arriba a la derecha cambias el idioma y el tema, o sales. La sesión se renueva sola, y al salir la cierro también en el servidor."
+    },
+    "health": {
+      "title": "Salud y métricas",
+      "body": "/health dice si la base de datos y el correo responden; /metrics da los números para el panel de monitorización, con token.",
+      "action": "Ver /health"
+    },
+    "mail": {
+      "title": "Correo en desarrollo",
+      "body": "Mientras desarrollas, cada correo que envía el servidor llega a Mailpit en vez de salir a internet.",
+      "action": "Abrir Mailpit"
+    },
+    "ship": {
+      "title": "Publicar",
+      "body": "Una sola orden, just ship, comprueba, prueba, construye y publica en bunny.net. Los secretos viajan cifrados en el repositorio."
+    }
   },
   "notes": {
     "title": "Notas",

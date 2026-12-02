@@ -26,7 +26,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     const pages: [string, string][] = [
       ["/", "Starter"],
-      ["/sobre", "Quién soy"],
+      ["/sobre", "Sobre esta web"],
+      ["/aviso-legal", "Aviso legal"],
       ["/contacto", "Contacto"],
       ["/no-existe", "No encuentro esta página"],
     ];
@@ -95,7 +96,22 @@ test("www goes to the site; the app host is a different site, kept out of search
   expect(await site.text()).toContain(`Sitemap: http://localhost:${port}/sitemap.xml`);
   const app = await request.get(`http://127.0.0.1:${port}/robots.txt`);
   expect(await app.text()).toBe("User-agent: *\nDisallow: /\n");
+});
 
-  await page.getByRole("link", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(`http://127.0.0.1:${port}/`);
+test("Entrar in the header leads into the app, in the site's language, and the login leads back", async ({
+  page,
+  baseURL,
+}) => {
+  const port = new URL(baseURL as string).port;
+  await page.goto("/sobre");
+  const enter = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Entrar" });
+  await expect(enter).toHaveAttribute("href", `http://127.0.0.1:${port}/app?lang=es`);
+  await enter.click();
+
+  // The app keeps the site's language and takes ?lang= out of the address.
+  await expect(page).toHaveURL(`http://127.0.0.1:${port}/login?next=%2Fapp`);
+  await expect(page.getByRole("heading", { level: 1, name: "Entra en tu cuenta" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Ir a la web de Starter" }).click();
+  await expect(page).toHaveURL(`http://localhost:${port}/`);
 });

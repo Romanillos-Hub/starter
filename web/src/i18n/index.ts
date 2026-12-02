@@ -22,6 +22,13 @@ export type Locale = (typeof LOCALES)[number];
 /** The project's default language, from its brand. Also the fallback for a missing key. */
 export const DEFAULT_LOCALE: Locale = "es";
 const STORAGE_KEY = "hub.locale";
+// kind:site:begin
+// The public site speaks the project's language, and the app does too until
+// the person picks another (or the site's link says ?lang=): moving between
+// them never flips the language. An app-only project follows the browser.
+const FOLLOW_BROWSER: boolean = false;
+// kind:site:end
+// kind:app:enable const FOLLOW_BROWSER: boolean = true;
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -29,11 +36,38 @@ declare module "i18next" {
   }
 }
 
-/** The person's own choice first, then the browser's languages in order, then the default. */
-export function pickLocale(stored: string | null, preferred: readonly string[]): Locale {
-  const known = (tag: string | null | undefined) =>
-    LOCALES.find((locale) => locale === tag?.toLowerCase().split("-")[0]);
-  return known(stored) ?? preferred.map(known).find((locale) => locale !== undefined) ?? DEFAULT_LOCALE;
+/** A language this app has, from a tag like `es`, `es-MX` or `EN`. */
+export function knownLocale(tag: string | null | undefined): Locale | undefined {
+  return LOCALES.find((locale) => locale === tag?.toLowerCase().split("-")[0]);
+}
+
+/**
+ * The person's own choice first, then (if `followBrowser`) the browser's
+ * languages in order, then the default.
+ */
+export function pickLocale(
+  stored: string | null,
+  preferred: readonly string[],
+  followBrowser = true,
+): Locale {
+  const fromBrowser = followBrowser
+    ? preferred.map(knownLocale).find((locale) => locale !== undefined)
+    : undefined;
+  return knownLocale(stored) ?? fromBrowser ?? DEFAULT_LOCALE;
+}
+
+/**
+ * `?lang=es` in the address (the public site's "Entrar" sends it) is a choice
+ * like the user menu's: it is saved, and taken out of the address so a shared
+ * link does not carry it.
+ */
+function takeLocaleFromAddress() {
+  const url = new URL(window.location.href);
+  const locale = knownLocale(url.searchParams.get("lang"));
+  if (!url.searchParams.has("lang")) return;
+  if (locale) window.localStorage.setItem(STORAGE_KEY, locale);
+  url.searchParams.delete("lang");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 }
 
 export function setLocale(locale: Locale) {
@@ -41,12 +75,14 @@ export function setLocale(locale: Locale) {
   void i18n.changeLanguage(locale);
 }
 
+takeLocaleFromAddress();
+
 void i18n
   .use(ICU)
   .use(initReactI18next)
   .init({
     resources: { es: { translation: es }, en: { translation: en } },
-    lng: pickLocale(window.localStorage.getItem(STORAGE_KEY), navigator.languages),
+    lng: pickLocale(window.localStorage.getItem(STORAGE_KEY), navigator.languages, FOLLOW_BROWSER),
     fallbackLng: DEFAULT_LOCALE,
     interpolation: { escapeValue: false },
   });

@@ -64,12 +64,29 @@ test("the language can be changed, is remembered, and the page's lang follows", 
   await expect(page.getByRole("heading", { level: 1, name: "Te doy la bienvenida" })).toBeVisible();
 });
 
-test.describe("in English", () => {
+test.describe("in an English browser", () => {
   test.use({ locale: "en-GB" });
 
-  test("the browser's language is used when nothing was chosen", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  // kind:site:begin
+  test("the app speaks the site's language, not the browser's, until the person picks one", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { level: 1, name: "Entra en tu cuenta" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  });
+
+  test("?lang= in the address is saved as the choice and taken out of the address", async ({ page }) => {
+    await page.goto("/login?lang=en");
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in to your account" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
+  // kind:site:end
+  // kind:app:enable test("the browser's language is used when nothing was chosen", async ({ page }) => {
+  // kind:app:enable   await page.goto("/");
+  // kind:app:enable   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  // kind:app:enable   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  // kind:app:enable });
 });

@@ -74,6 +74,11 @@
     @apply inline-flex h-control min-w-hit items-center justify-center gap-2 rounded-md border border-transparent bg-primary px-4 text-sm font-medium text-on-primary no-underline transition-colors duration-fast hover:bg-primary-hover hover:text-on-primary;
   }
 
+  /* = <Button variant="outline"> */
+  .button-outline {
+    @apply border-border-strong bg-surface text-text hover:bg-subtle hover:text-text;
+  }
+
   /* = <Field> with <Label>, <Input>, <Textarea> */
   .field {
     @apply flex flex-col gap-2;

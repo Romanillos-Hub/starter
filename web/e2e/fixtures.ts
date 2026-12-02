@@ -3,6 +3,12 @@ import { ADMIN } from "../playwright.config";
 
 export { ADMIN };
 
+/** Where signing out leads: the app's front page, or the login when the public site is the front door. */
+// kind:site:begin
+export const SIGNED_OUT = /127\.0\.0\.1:\d+\/login$/;
+// kind:site:end
+// kind:app:enable export const SIGNED_OUT = /127\.0\.0\.1:\d+\/$/;
+
 interface Fixtures {
   /** Console errors this test causes on purpose. Everything else fails the test. */
   expectedErrors: RegExp[];

@@ -6,6 +6,7 @@ import { session } from "./browser-session";
 import { createApiClient } from "./client";
 import type { paths as IdentityPaths } from "./identity";
 import type { paths as NotesPaths } from "./notes";
+import type { paths as SitePaths } from "./site";
 
 export { session } from "./browser-session";
 export { data } from "./client";
@@ -15,3 +16,4 @@ export { useSession } from "./useSession";
 
 export const identityApi = createApiClient<IdentityPaths>(session);
 export const notesApi = createApiClient<NotesPaths>(session);
+export const siteApi = createApiClient<SitePaths>(session);
