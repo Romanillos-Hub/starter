@@ -16,18 +16,66 @@ async fn server() -> Option<libsql::Database> {
         return None;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").unwrap_or_default();
-    Some(
-        libsql::Builder::new_remote(url, token)
-            .build()
-            .await
-            .unwrap(),
-    )
+    let db = libsql::Builder::new_remote(url, token)
+        .build()
+        .await
+        .unwrap();
+    // Tables of runs that stopped before cleaning up (a failed assert).
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    drop_test_tables(&db, |id| created_at(id) < hour_ago).await;
+    Some(db)
 }
 
 /// A unique bookkeeping table and table-name suffix for one test.
 fn scope() -> (String, String) {
     let id = Uuid::now_v7().simple().to_string();
     (format!("_test_migrations_{id}"), id)
+}
+
+/// The id of a table a runner test made (`_test_migrations_<id>`, `t_<id>`,
+/// `u_<id>`, `t1_<id>`...), or None for any other table.
+fn test_table_id(name: &str) -> Option<&str> {
+    let (prefix, id) = name.rsplit_once('_')?;
+    let ours = matches!(prefix, "_test_migrations" | "t" | "u")
+        || (prefix.len() == 2 && prefix.starts_with('t') && prefix.as_bytes()[1].is_ascii_digit());
+    (ours && Uuid::try_parse(id).is_ok()).then_some(id)
+}
+
+/// When the test that owns `id` (a v7 uuid) started.
+fn created_at(id: &str) -> std::time::SystemTime {
+    let (secs, nanos) = Uuid::try_parse(id)
+        .ok()
+        .and_then(|u| u.get_timestamp())
+        .map_or((0, 0), |t| t.to_unix());
+    std::time::UNIX_EPOCH + std::time::Duration::new(secs, nanos)
+}
+
+/// Drops the runner-test tables whose id `pick` accepts. The test database
+/// is shared, so tests leave behind only rows with unique ids, never tables.
+async fn drop_test_tables(db: &libsql::Database, pick: impl Fn(&str) -> bool) {
+    let conn = db.connect().unwrap();
+    let mut rows = conn
+        .query("SELECT name FROM sqlite_master WHERE type = 'table'", ())
+        .await
+        .unwrap();
+    let mut names = Vec::new();
+    while let Some(row) = rows.next().await.unwrap() {
+        let name: String = row.get(0).unwrap();
+        if test_table_id(&name).is_some_and(&pick) {
+            names.push(name);
+        }
+    }
+    for name in names {
+        // Another test may be dropping the same table.
+        let _ = conn
+            .execute(&format!("DROP TABLE IF EXISTS \"{name}\""), ())
+            .await;
+    }
+}
+
+/// Drops the tables of one test, at its end.
+async fn cleanup(db: &libsql::Database, id: &str) {
+    drop_test_tables(db, |found| found == id).await;
 }
 
 /// `sql` is leaked: migrations are `&'static` because they are embedded.
@@ -121,6 +169,8 @@ async fn applies_in_order_once_and_records_each_version() {
         assert!(row.get::<bool>(1).unwrap());
         assert_eq!(row.get::<Vec<u8>>(2).unwrap(), expected.checksum());
     }
+    drop(rows);
+    cleanup(&db, &id).await;
 }
 
 #[tokio::test]
@@ -139,6 +189,7 @@ async fn an_edited_applied_migration_fails_loudly() {
         .await
         .unwrap_err();
     assert!(matches!(err, MigrateError::Changed { version: 1 }), "{err}");
+    cleanup(&db, &id).await;
 }
 
 #[tokio::test]
@@ -154,6 +205,7 @@ async fn a_version_missing_from_the_build_fails_loudly() {
         .await
         .unwrap_err();
     assert!(matches!(err, MigrateError::Missing { version: 2 }), "{err}");
+    cleanup(&db, &id).await;
 }
 
 #[tokio::test]
@@ -192,6 +244,7 @@ async fn a_failing_migration_leaves_nothing_of_itself_behind() {
         libsql_migrate::run_in(&db, &fixed, &table).await.unwrap(),
         1
     );
+    cleanup(&db, &id).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -212,4 +265,5 @@ async fn runners_started_together_apply_each_file_once() {
     }
     let applied: usize = tasks.join_all().await.into_iter().map(|r| r.unwrap()).sum();
     assert_eq!(applied, 3);
+    cleanup(&db, &id).await;
 }
