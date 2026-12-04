@@ -142,7 +142,7 @@ case ${1:-} in
   render)    create_json ;;   # what the first deploy would send; no API call
   status)    id=$(app_id); [ -n "$id" ] || die "no app named $(app_name)"
              call GET "/apps/$id/overview" | jq '{status, desiredInstances, regions: [.regions[]? | {region, status, pods: [.pods[]? | {name, status, message, containers: [.containers[]? | {name, status, image, numberOfRestarts, exitCode, reason}]}]}]}' ;;
-  regions)   call GET /regions | jq -r '.items[]? | "\(.id)\t\(.name)\t\(.group)"' ;;
+  regions)   call GET "/regions?limit=100" | jq -r '.items[]? | "\(.id)\t\(.name)\t\(.group)"' ;;
   registries) call GET /registries | jq -r '.items[]? | "\(.id)\t\(.displayName)\t\(.hostName // "")\t\(.userName // "")"' ;;
   *) echo "usage: $0 deploy|running-tag|url|status|render|regions|registries" >&2; exit 2 ;;
 esac
