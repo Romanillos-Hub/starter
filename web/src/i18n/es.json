@@ -5,6 +5,8 @@
   "common": {
     "retry": "Reintentar",
     "close": "Cerrar",
+    "saving": "Guardando…",
+    "deleting": "Borrando…",
     "cancel": "Cancelar",
     "language": "Idioma",
     "home": "Ir al inicio"

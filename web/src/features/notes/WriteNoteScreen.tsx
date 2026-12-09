@@ -10,7 +10,8 @@ export function WriteNoteScreen({
   onWritten,
 }: {
   cancel: ReactNode;
-  onWritten: (id: string, title: string) => void;
+  /** Resolves when the written note is on screen. */
+  onWritten: (id: string, title: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const write = useWriteNote();
@@ -24,7 +25,7 @@ export function WriteNoteScreen({
           // A new id on every attempt: one that already exists is never sent twice.
           const id = uuidv7();
           await write.mutateAsync({ id, ...note });
-          onWritten(id, note.title);
+          await onWritten(id, note.title);
         }}
       />
     </>

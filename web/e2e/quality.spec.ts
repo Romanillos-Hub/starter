@@ -5,7 +5,16 @@ import { expect, login, openUserMenu, SIGNED_OUT, signIn, test, unique, writeNot
 async function expectNoA11yViolations(page: Page, where: string) {
   // Something still fading in is measured half transparent, and its text
   // fails the contrast rule now and then. Judge what the person ends up seeing.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  // Endless ones (a pending button's spinner) never finish, and one whose
+  // element went away is cancelled: skip the first, count the second as done.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
