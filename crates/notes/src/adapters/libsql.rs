@@ -3,6 +3,7 @@
 //! `libsql` crate over HTTP. A write is one interactive transaction: it
 //! starts with `BEGIN IMMEDIATE` (SQLite's `SELECT ... FOR UPDATE`), and the
 //! outbox insert rides in it with the note change, all or nothing.
+use kit::libsql_pool::LibsqlPool;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -24,7 +25,7 @@ use crate::{
 };
 
 pub struct LibsqlNotes {
-    db: Arc<libsql::Database>,
+    db: LibsqlPool,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
     outbox_wake: Arc<Notify>,
@@ -128,18 +129,19 @@ async fn fetch_all(
 }
 
 impl LibsqlNotes {
-    pub fn new(db: Arc<libsql::Database>, outbox_wake: Arc<Notify>) -> Self {
+    pub fn new(db: LibsqlPool, outbox_wake: Arc<Notify>) -> Self {
         Self { db, outbox_wake }
     }
 
-    fn conn(&self) -> Result<Connection, NoteError> {
-        self.db.connect().map_err(NoteError::infra)
+    async fn conn(&self) -> Connection {
+        self.db.conn().await
     }
 
     async fn begin(&self) -> Result<Transaction, NoteError> {
         // Take the single write lock up front. A deferred BEGIN reads first
         // and fails with SQLITE_BUSY when two writers race to upgrade.
-        self.conn()?
+        self.conn()
+            .await
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .await
             .map_err(NoteError::infra)
@@ -268,7 +270,7 @@ impl NoteRepository for LibsqlNotes {
     }
 
     async fn get(&self, id: NoteId, actor: &Actor) -> Result<Note, NoteError> {
-        let note = fetch_one(&self.conn()?, id)
+        let note = fetch_one(&self.conn().await, id)
             .await?
             .ok_or(NoteError::NotFound)?
             .into_domain()?;
@@ -292,7 +294,7 @@ impl NoteRepository for LibsqlNotes {
 #[async_trait]
 impl NotesReadModel for LibsqlNotes {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
-        let conn = self.conn()?;
+        let conn = self.conn().await;
         let rows = if actor.role == Role::Admin {
             fetch_all(
                 &conn,
@@ -312,7 +314,7 @@ impl NotesReadModel for LibsqlNotes {
     }
 
     async fn by_id(&self, id: NoteId, actor: &Actor) -> Result<NoteView, NoteError> {
-        match fetch_one(&self.conn()?, id).await? {
+        match fetch_one(&self.conn().await, id).await? {
             Some(row) if may_access(actor, UserId::from_uuid(row.owner)) => row.into_view(),
             _ => Err(NoteError::NotFound),
         }

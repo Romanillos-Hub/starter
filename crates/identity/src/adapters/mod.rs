@@ -5,6 +5,7 @@ pub mod crypto;
 // db:libsql:begin
 pub mod libsql;
 pub mod libsql_migrate;
+pub mod libsql_pool;
 // db:libsql:end
 pub mod memory;
 // db:postgres:begin

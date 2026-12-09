@@ -9,6 +9,7 @@ build = "build.rs"
 kit.workspace = true
 identity.workspace = true
 notes.workspace = true
+files.workspace = true
 # kind:site:begin
 site.workspace = true
 async-trait.workspace = true

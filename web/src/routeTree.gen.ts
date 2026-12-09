@@ -13,10 +13,16 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppFilesRouteRouteImport } from './routes/app/files/route'
 import { Route as AppNotesRouteRouteImport } from './routes/app/notes/route'
+import { Route as AppFilesIndexRouteImport } from './routes/app/files/index'
+import { Route as AppFilesIdRouteRouteImport } from './routes/app/files/$id/route'
+import { Route as AppFilesNewRouteImport } from './routes/app/files/new'
 import { Route as AppNotesIndexRouteImport } from './routes/app/notes/index'
 import { Route as AppNotesIdRouteRouteImport } from './routes/app/notes/$id/route'
 import { Route as AppNotesNewRouteImport } from './routes/app/notes/new'
+import { Route as AppFilesIdIndexRouteImport } from './routes/app/files/$id/index'
+import { Route as AppFilesIdReplaceRouteImport } from './routes/app/files/$id/replace'
 import { Route as AppNotesIdIndexRouteImport } from './routes/app/notes/$id/index'
 import { Route as AppNotesIdEditRouteImport } from './routes/app/notes/$id/edit'
 
@@ -40,10 +46,30 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFilesRouteRoute = AppFilesRouteRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppNotesRouteRoute = AppNotesRouteRouteImport.update({
   id: '/notes',
   path: '/notes',
   getParentRoute: () => AppRoute,
+} as any)
+const AppFilesIndexRoute = AppFilesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppFilesRouteRoute,
+} as any)
+const AppFilesIdRouteRoute = AppFilesIdRouteRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppFilesRouteRoute,
+} as any)
+const AppFilesNewRoute = AppFilesNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppFilesRouteRoute,
 } as any)
 const AppNotesIndexRoute = AppNotesIndexRouteImport.update({
   id: '/',
@@ -60,6 +86,16 @@ const AppNotesNewRoute = AppNotesNewRouteImport.update({
   path: '/new',
   getParentRoute: () => AppNotesRouteRoute,
 } as any)
+const AppFilesIdIndexRoute = AppFilesIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppFilesIdRouteRoute,
+} as any)
+const AppFilesIdReplaceRoute = AppFilesIdReplaceRouteImport.update({
+  id: '/replace',
+  path: '/replace',
+  getParentRoute: () => AppFilesIdRouteRoute,
+} as any)
 const AppNotesIdIndexRoute = AppNotesIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -75,21 +111,31 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/app/files': typeof AppFilesRouteRouteWithChildren
   '/app/notes': typeof AppNotesRouteRouteWithChildren
   '/app/': typeof AppIndexRoute
+  '/app/files/$id': typeof AppFilesIdRouteRouteWithChildren
   '/app/notes/$id': typeof AppNotesIdRouteRouteWithChildren
+  '/app/files/new': typeof AppFilesNewRoute
   '/app/notes/new': typeof AppNotesNewRoute
+  '/app/files/': typeof AppFilesIndexRoute
   '/app/notes/': typeof AppNotesIndexRoute
+  '/app/files/$id/replace': typeof AppFilesIdReplaceRoute
   '/app/notes/$id/edit': typeof AppNotesIdEditRoute
+  '/app/files/$id/': typeof AppFilesIdIndexRoute
   '/app/notes/$id/': typeof AppNotesIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/app': typeof AppIndexRoute
+  '/app/files/new': typeof AppFilesNewRoute
   '/app/notes/new': typeof AppNotesNewRoute
+  '/app/files': typeof AppFilesIndexRoute
   '/app/notes': typeof AppNotesIndexRoute
+  '/app/files/$id/replace': typeof AppFilesIdReplaceRoute
   '/app/notes/$id/edit': typeof AppNotesIdEditRoute
+  '/app/files/$id': typeof AppFilesIdIndexRoute
   '/app/notes/$id': typeof AppNotesIdIndexRoute
 }
 export interface FileRoutesById {
@@ -97,12 +143,18 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/app/files': typeof AppFilesRouteRouteWithChildren
   '/app/notes': typeof AppNotesRouteRouteWithChildren
   '/app/': typeof AppIndexRoute
+  '/app/files/$id': typeof AppFilesIdRouteRouteWithChildren
   '/app/notes/$id': typeof AppNotesIdRouteRouteWithChildren
+  '/app/files/new': typeof AppFilesNewRoute
   '/app/notes/new': typeof AppNotesNewRoute
+  '/app/files/': typeof AppFilesIndexRoute
   '/app/notes/': typeof AppNotesIndexRoute
+  '/app/files/$id/replace': typeof AppFilesIdReplaceRoute
   '/app/notes/$id/edit': typeof AppNotesIdEditRoute
+  '/app/files/$id/': typeof AppFilesIdIndexRoute
   '/app/notes/$id/': typeof AppNotesIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -111,33 +163,49 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/login'
+    | '/app/files'
     | '/app/notes'
     | '/app/'
+    | '/app/files/$id'
     | '/app/notes/$id'
+    | '/app/files/new'
     | '/app/notes/new'
+    | '/app/files/'
     | '/app/notes/'
+    | '/app/files/$id/replace'
     | '/app/notes/$id/edit'
+    | '/app/files/$id/'
     | '/app/notes/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
     | '/app'
+    | '/app/files/new'
     | '/app/notes/new'
+    | '/app/files'
     | '/app/notes'
+    | '/app/files/$id/replace'
     | '/app/notes/$id/edit'
+    | '/app/files/$id'
     | '/app/notes/$id'
   id:
     | '__root__'
     | '/'
     | '/app'
     | '/login'
+    | '/app/files'
     | '/app/notes'
     | '/app/'
+    | '/app/files/$id'
     | '/app/notes/$id'
+    | '/app/files/new'
     | '/app/notes/new'
+    | '/app/files/'
     | '/app/notes/'
+    | '/app/files/$id/replace'
     | '/app/notes/$id/edit'
+    | '/app/files/$id/'
     | '/app/notes/$id/'
   fileRoutesById: FileRoutesById
 }
@@ -177,12 +245,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/files': {
+      id: '/app/files'
+      path: '/files'
+      fullPath: '/app/files'
+      preLoaderRoute: typeof AppFilesRouteRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/notes': {
       id: '/app/notes'
       path: '/notes'
       fullPath: '/app/notes'
       preLoaderRoute: typeof AppNotesRouteRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/app/files/': {
+      id: '/app/files/'
+      path: '/'
+      fullPath: '/app/files/'
+      preLoaderRoute: typeof AppFilesIndexRouteImport
+      parentRoute: typeof AppFilesRouteRoute
+    }
+    '/app/files/$id': {
+      id: '/app/files/$id'
+      path: '/$id'
+      fullPath: '/app/files/$id'
+      preLoaderRoute: typeof AppFilesIdRouteRouteImport
+      parentRoute: typeof AppFilesRouteRoute
+    }
+    '/app/files/new': {
+      id: '/app/files/new'
+      path: '/new'
+      fullPath: '/app/files/new'
+      preLoaderRoute: typeof AppFilesNewRouteImport
+      parentRoute: typeof AppFilesRouteRoute
     }
     '/app/notes/': {
       id: '/app/notes/'
@@ -205,6 +301,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNotesNewRouteImport
       parentRoute: typeof AppNotesRouteRoute
     }
+    '/app/files/$id/': {
+      id: '/app/files/$id/'
+      path: '/'
+      fullPath: '/app/files/$id/'
+      preLoaderRoute: typeof AppFilesIdIndexRouteImport
+      parentRoute: typeof AppFilesIdRouteRoute
+    }
+    '/app/files/$id/replace': {
+      id: '/app/files/$id/replace'
+      path: '/replace'
+      fullPath: '/app/files/$id/replace'
+      preLoaderRoute: typeof AppFilesIdReplaceRouteImport
+      parentRoute: typeof AppFilesIdRouteRoute
+    }
     '/app/notes/$id/': {
       id: '/app/notes/$id/'
       path: '/'
@@ -221,6 +331,36 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface AppFilesIdRouteRouteChildren {
+  AppFilesIdReplaceRoute: typeof AppFilesIdReplaceRoute
+  AppFilesIdIndexRoute: typeof AppFilesIdIndexRoute
+}
+
+const AppFilesIdRouteRouteChildren: AppFilesIdRouteRouteChildren = {
+  AppFilesIdReplaceRoute: AppFilesIdReplaceRoute,
+  AppFilesIdIndexRoute: AppFilesIdIndexRoute,
+}
+
+const AppFilesIdRouteRouteWithChildren = AppFilesIdRouteRoute._addFileChildren(
+  AppFilesIdRouteRouteChildren,
+)
+
+interface AppFilesRouteRouteChildren {
+  AppFilesIdRouteRoute: typeof AppFilesIdRouteRouteWithChildren
+  AppFilesNewRoute: typeof AppFilesNewRoute
+  AppFilesIndexRoute: typeof AppFilesIndexRoute
+}
+
+const AppFilesRouteRouteChildren: AppFilesRouteRouteChildren = {
+  AppFilesIdRouteRoute: AppFilesIdRouteRouteWithChildren,
+  AppFilesNewRoute: AppFilesNewRoute,
+  AppFilesIndexRoute: AppFilesIndexRoute,
+}
+
+const AppFilesRouteRouteWithChildren = AppFilesRouteRoute._addFileChildren(
+  AppFilesRouteRouteChildren,
+)
 
 interface AppNotesIdRouteRouteChildren {
   AppNotesIdEditRoute: typeof AppNotesIdEditRoute
@@ -253,11 +393,13 @@ const AppNotesRouteRouteWithChildren = AppNotesRouteRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppFilesRouteRoute: typeof AppFilesRouteRouteWithChildren
   AppNotesRouteRoute: typeof AppNotesRouteRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppFilesRouteRoute: AppFilesRouteRouteWithChildren,
   AppNotesRouteRoute: AppNotesRouteRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
 }

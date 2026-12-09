@@ -11,6 +11,7 @@ publish = false
 kit = { path = "crates/kit" }
 identity = { path = "crates/identity" }
 notes = { path = "crates/notes" }
+files = { path = "crates/files" }
 # kind:site:begin
 site = { path = "crates/site" }
 # kind:site:end
@@ -19,15 +20,16 @@ anyhow = "1"
 # kind:site:begin
 # The public site: compiled templates, Markdown content, the form token.
 askama = "0.16"
-hmac = "0.13"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # kind:site:end
 async-trait = "0.1"
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.23"
 bytes = "1"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
 getrandom = "0.4"
+# Signed links (kit::files) and the site's form token.
+hmac = "0.13"
 # db:libsql:begin
 # libSQL over HTTP only (Bunny Database, libsql-server): no bundled C SQLite,
 # so it links next to sqlx's SQLite without duplicate sqlite3_* symbols.

@@ -24,7 +24,9 @@ function LoginRoute() {
   return (
     <LoginScreen
       expired={session.endReason() === "expired"}
-      onLoggedIn={() => router.history.push(safeNext(next, AFTER_LOGIN))}
+      // navigate, not history.push: its promise resolves once the next page
+      // has loaded, and the form waits for it.
+      onLoggedIn={() => router.navigate({ href: safeNext(next, AFTER_LOGIN) })}
       home={site ? { href: site, isSite: true } : { href: "/", isSite: false }}
     />
   );

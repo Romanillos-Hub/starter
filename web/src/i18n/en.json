@@ -32,6 +32,7 @@
     "email": "Email",
     "password": "Password",
     "submit": "Sign in",
+    "submitting": "Signing in…",
     "expired": "Your session has expired. Sign in again and I'll pick up where you left off.",
     "logout": "Sign out",
     "toSite": "Go to the {name} website"
@@ -68,6 +69,11 @@
       "title": "Notes, end to end",
       "body": "A complete example: list, write, edit and delete, with every state (loading, empty, failed, not found).",
       "action": "See the notes"
+    },
+    "files": {
+      "title": "Files: upload, view and delete",
+      "body": "I take files of up to 10 MB, decide their type from their content, and serve them through signed links that expire in minutes.",
+      "action": "See the files"
     },
     "site": {
       "title": "The public website",
@@ -133,6 +139,75 @@
       "crumb": "Note"
     }
   },
+  "files": {
+    "title": "Files",
+    "new": "Upload a file",
+    "loading": "Loading your files…",
+    "loadError": "I couldn't load the files.",
+    "empty": {
+      "title": "No files yet",
+      "body": "Upload the first one and it will show up here."
+    },
+    "updated": "Changed {date}",
+    "summary": "{kind} · {size}",
+    "kinds": {
+      "image": "Image",
+      "pdf": "PDF",
+      "text": "Text",
+      "other": "File"
+    },
+    "details": {
+      "label": "Details",
+      "kind": "Type",
+      "size": "Size",
+      "uploaded": "Uploaded",
+      "updated": "Changed"
+    },
+    "download": "Download",
+    "view": "View in the browser",
+    "replace": "Replace",
+    "preview": {
+      "label": "Preview",
+      "image": "Preview of “{name}”",
+      "text": "Contents of “{name}”",
+      "pdf": "PDFs open in another tab: use “View in the browser”.",
+      "none": "I can't show this kind of file in the browser. Download it to open it.",
+      "linksError": "I couldn't prepare the links to view and download the file.",
+      "cut": "I only show the beginning. Download it to see all of it."
+    },
+    "form": {
+      "drop": "Drag a file here",
+      "choose": "Choose a file",
+      "hint": "Up to {maxMb} MB. Images, PDFs and text files can be viewed without downloading them.",
+      "chosen": "Chosen file",
+      "upload": "Upload the file",
+      "replace": "Replace the file",
+      "uploading": "Uploading “{name}”",
+      "progress": "{percent}% of {size}",
+      "required": "Choose a file.",
+      "tooLarge": "This file is {size}; the limit is {maxMb} MB.",
+      "empty": "This file is empty."
+    },
+    "replaceTitle": "Replace “{name}”",
+    "replaceHelp": "The new file takes its place, with its own name. I delete the old one.",
+    "done": {
+      "uploaded": "I've uploaded “{name}”.",
+      "replaced": "I've replaced the file with “{name}”.",
+      "deleted": "I've deleted “{name}”."
+    },
+    "delete": {
+      "action": "Delete",
+      "title": "Delete “{name}”?",
+      "body": "I delete it from the server and you won't be able to get it back.",
+      "yes": "Delete"
+    },
+    "notFound": {
+      "title": "I can't find that file",
+      "body": "It may have been deleted, the link may be wrong, or it may not be yours.",
+      "back": "See the files",
+      "crumb": "File"
+    }
+  },
   "errors": {
     "network": "I couldn't connect. Check your connection and try again.",
     "invalid-credentials": "The email or the password doesn't match.",
@@ -146,6 +221,14 @@
     "note-title-too-long": "The title can be up to {max} characters long.",
     "note-body-too-long": "The text can be up to {max} characters long.",
     "note-already-exists": "There's already a note with that identifier. Save it again and I'll give it a new one.",
-    "note-not-found": "I can't find that note."
+    "note-not-found": "I can't find that note.",
+    "file-name-required": "The file needs a name.",
+    "file-name-too-long": "The file name can have up to {max} characters.",
+    "file-empty": "The file is empty.",
+    "file-too-large": "A file can be at most {maxMb} MB.",
+    "file-already-exists": "There's already a file with that identifier. Upload it again and I'll give it a new one.",
+    "file-missing": "No file reached me. Choose one and try again.",
+    "file-not-found": "I can't find that file.",
+    "file-link-expired": "The link has expired. Open the file again and I'll give you a new one."
   }
 }

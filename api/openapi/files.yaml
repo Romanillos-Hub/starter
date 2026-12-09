@@ -1,0 +1,229 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# "files" is the starter's example of files people upload: delete it if the
+# project keeps no files.
+openapi: 3.1.0
+info:
+  title: Files API
+  version: 0.1.0
+  description: |
+    Files a signed-in person uploads, replaces, lists, views and deletes. A
+    file belongs to whoever uploaded it; only its owner and people with the
+    `admin` role can see or change it. To anyone else it does not exist (404,
+    never 403, so ids cannot be probed).
+
+    The server reads uploads (multipart, at most `maxBytes`, 10 MB by
+    default), decides the content type from the bytes (never from the
+    client), and stores them under a key it makes up. The bytes are fetched
+    through short-lived signed links (`getFileLinks`): plain URLs that work
+    in an `<img>` or a link without a bearer token, for a few minutes.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Files
+paths:
+  /files:
+    get:
+      operationId: listFiles
+      tags: [Files]
+      summary: The files the caller may see, most recently changed first.
+      responses:
+        "200":
+          description: The files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/File" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: uploadFile
+      tags: [Files]
+      summary: Upload a new file. The client chooses the id (UUID v7 recommended).
+      x-error-slugs: [file-name-required, file-name-too-long, file-empty, file-too-large, file-already-exists, file-missing]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/UploadFile" }
+      responses:
+        "201":
+          description: Uploaded. `Location` is the new file, relative to the API base.
+          headers:
+            Location:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /files/{id}:
+    parameters:
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: getFile
+      tags: [Files]
+      summary: One file's details.
+      x-error-slugs: [file-not-found]
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      operationId: deleteFile
+      tags: [Files]
+      summary: Delete a file for good. Its bytes are removed from storage shortly after.
+      x-error-slugs: [file-not-found]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /files/{id}/content:
+    parameters:
+      - $ref: "#/components/parameters/FileId"
+    put:
+      operationId: replaceFile
+      tags: [Files]
+      summary: Replace the file's content (and name) with another file. The old bytes are removed from storage shortly after.
+      x-error-slugs: [file-not-found, file-name-required, file-name-too-long, file-empty, file-too-large, file-missing]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ReplaceFile" }
+      responses:
+        "204": { description: Replaced. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /files/{id}/links:
+    parameters:
+      - $ref: "#/components/parameters/FileId"
+    get:
+      operationId: getFileLinks
+      tags: [Files]
+      summary: Signed links to the file's bytes, valid for a few minutes.
+      description: |
+        Ask again before `expiresAt`. The links are paths on this origin
+        (`/api/files/{id}/content/{token}`); they need no bearer token, so
+        they work in `<img src>` and plain links, and are answered with
+        `Cache-Control: private, no-store`.
+      x-error-slugs: [file-not-found]
+      responses:
+        "200":
+          description: The links.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileLinks" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /files/{id}/content/{token}:
+    parameters:
+      - $ref: "#/components/parameters/FileId"
+      - name: token
+        in: path
+        required: true
+        description: The signed part of a link from `getFileLinks`.
+        schema: { type: string }
+    get:
+      operationId: getFileContent
+      tags: [Files]
+      summary: The file's bytes, through a signed link (no bearer token).
+      security: []
+      x-error-slugs: [file-not-found, file-link-expired]
+      responses:
+        "200":
+          description: |
+            The bytes, with the sniffed `Content-Type`, `Content-Disposition`
+            (`inline` only for images, PDF and plain text, when the link is
+            the `view` one), `X-Content-Type-Options: nosniff` and
+            `Cache-Control: private, no-store`.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    FileId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: The one error shape of every hub API.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests; `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    File:
+      type: object
+      required: [id, name, contentType, size, previewable, ownerId, uploadedAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 255, description: The name it was uploaded with, without any path. }
+        contentType: { type: string, description: Decided by the server from the bytes. }
+        size: { type: integer, minimum: 1, description: In bytes. }
+        previewable: { type: boolean, description: "The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link." }
+        ownerId: { type: string, format: uuid }
+        uploadedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UploadFile:
+      type: object
+      required: [id, file]
+      properties:
+        id: { type: string, format: uuid }
+        file: { type: string, format: binary, description: "At most `maxBytes` (10 MB by default). Its file name is kept, without any path." }
+    ReplaceFile:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    FileLinks:
+      type: object
+      required: [download, expiresAt]
+      properties:
+        download: { type: string, description: Path that downloads the file (attachment). }
+        view: { type: string, description: Path that shows the file in the browser (inline). Only for previewable files. }
+        expiresAt: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [slug, message]
+      properties:
+        slug: { type: string, description: Stable identifier; translate this. }
+        message: { type: string, description: English text for developers. }
+        params:
+          type: object
+          additionalProperties: true
+          description: 'Values to interpolate into the translation, e.g. {"max": 10485760, "maxMb": 10} for file-too-large.'

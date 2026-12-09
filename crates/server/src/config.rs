@@ -43,6 +43,8 @@ pub struct Config {
     pub default_locale: Locale,
     pub s3: Option<S3Config>,
     pub default_files_dir: PathBuf,
+    /// `UPLOAD_MAX_BYTES`: the largest file a person may upload.
+    pub upload_max_bytes: usize,
     pub smtp_url: Option<String>,
     pub mail_from: Option<String>,
     // kind:site:begin
@@ -101,6 +103,13 @@ impl Config {
             10,
             client_ip_header.as_deref(),
         )?;
+
+        let upload_max_bytes = match get("UPLOAD_MAX_BYTES") {
+            None => kit::files::DEFAULT_MAX_UPLOAD_BYTES,
+            Some(raw) => raw.parse::<usize>().ok().filter(|n| *n > 0).ok_or(format!(
+                "UPLOAD_MAX_BYTES must be a positive number of bytes, got {raw:?}"
+            ))?,
+        };
 
         let auth_issuer = get("AUTH_ISSUER");
         // kind:site:begin
@@ -168,6 +177,7 @@ impl Config {
             default_locale,
             s3: S3Config::from_lookup(&lookup)?,
             default_files_dir: PathBuf::from("./data/files"),
+            upload_max_bytes,
             smtp_url: get("SMTP_URL"),
             mail_from: get("MAIL_FROM"),
             // kind:site:begin
@@ -267,6 +277,16 @@ mod tests {
         assert!(c.rate_limit.is_enabled() && c.auth_rate_limit.is_enabled());
         assert_eq!(c.default_locale.as_str(), "es");
         assert!(c.s3.is_none());
+        assert_eq!(c.upload_max_bytes, 10 * 1024 * 1024);
+    }
+
+    #[test]
+    fn the_upload_limit_is_a_positive_number_of_bytes() {
+        let c = config(&[("UPLOAD_MAX_BYTES", "1048576")]).unwrap();
+        assert_eq!(c.upload_max_bytes, 1_048_576);
+        for bad in ["0", "-1", "10MB"] {
+            assert!(error(&[("UPLOAD_MAX_BYTES", bad)]).contains("UPLOAD_MAX_BYTES"));
+        }
     }
 
     #[test]

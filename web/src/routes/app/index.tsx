@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ActivityIcon,
+  FolderIcon,
   GlobeIcon,
   MailIcon,
   NotebookTextIcon,
@@ -29,6 +30,18 @@ function Home() {
       action: (
         <Link to="/app/notes" className={buttonVariants({ size: "sm" })}>
           {t("tour.notes.action")}
+        </Link>
+      ),
+    },
+    {
+      id: "files",
+      icon: FolderIcon,
+      title: t("tour.files.title"),
+      body: t("tour.files.body"),
+      skills: ["hub-backend", "hub-frontend"],
+      action: (
+        <Link to="/app/files" className={small}>
+          {t("tour.files.action")}
         </Link>
       ),
     },

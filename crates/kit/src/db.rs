@@ -9,7 +9,7 @@
 //! one backend: the template's `scripts/prune.sh` deletes the backends a
 //! project does not keep. Keep the markers when editing.
 // db:libsql:begin
-use std::sync::Arc;
+use super::libsql_pool::LibsqlPool;
 // db:libsql:end
 
 use crate::messaging::BoxError;
@@ -23,9 +23,9 @@ pub enum Db {
     Postgres(sqlx::PgPool),
     // db:postgres:end
     // db:libsql:begin
-    /// libSQL over HTTP. Each operation opens its own `connect()` (a Hrana
-    /// stream); there is no pool to size.
-    Libsql(Arc<libsql::Database>),
+    /// libSQL over HTTP: connections opened once at startup and shared
+    /// (`LibsqlPool`), never one per operation.
+    Libsql(LibsqlPool),
     // db:libsql:end
 }
 
@@ -187,15 +187,12 @@ pub async fn connect_sqlite(
 /// libsql-server), with the SQLite migrations applied by the libSQL runner.
 /// `auth_token` is sent as a bearer token; a local server without auth
 /// ignores it.
-pub async fn connect_libsql(
-    url: &str,
-    auth_token: Option<&str>,
-) -> Result<Arc<libsql::Database>, BoxError> {
+pub async fn connect_libsql(url: &str, auth_token: Option<&str>) -> Result<LibsqlPool, BoxError> {
     let db = libsql::Builder::new_remote(url.to_owned(), auth_token.unwrap_or("").to_owned())
         .build()
         .await?;
     super::libsql_migrate::run(&db, super::libsql_migrate::embedded()).await?;
-    Ok(Arc::new(db))
+    Ok(LibsqlPool::open(&db, super::libsql_pool::DEFAULT_SIZE)?)
 }
 // db:libsql:end
 
@@ -262,7 +259,7 @@ impl crate::health::HealthCheck for DbHealth {
             Db::Postgres(pool) => sqlx::query("SELECT 1").execute(pool).await.map(|_| ())?,
             // db:postgres:end
             // db:libsql:begin
-            Db::Libsql(db) => db.connect()?.query("SELECT 1", ()).await.map(|_| ())?,
+            Db::Libsql(db) => db.conn().await.query("SELECT 1", ()).await.map(|_| ())?,
             // db:libsql:end
         }
         Ok(())

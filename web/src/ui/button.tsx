@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
+import { LoaderCircleIcon } from "lucide-react";
 import { cn } from "./cn";
 
 // The visible height is the brand's control height; the `after` layer widens
@@ -29,18 +30,34 @@ const buttonVariants = cva(
   },
 );
 
+/**
+ * `pending`: the action is under way (a request, then the page it leads to).
+ * The button is disabled, says so to assistive technology (`aria-busy`) and
+ * shows a spinner before its label; pass the in-progress label as children
+ * ("Entrando…"). Keep it pending until what follows is on screen, not just
+ * until the request answers: a button that comes back to life for a moment
+ * before the next page invites a second submit.
+ */
 function Button({
   className,
   variant,
   size,
+  pending = false,
+  disabled,
+  children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { pending?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size }), className)}
+      disabled={pending || disabled}
+      aria-busy={pending || undefined}
       {...props}
-    />
+    >
+      {pending && <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
+      {children}
+    </ButtonPrimitive>
   );
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDateTime, formatMoney } from "./format";
+import { formatBytes, formatDateTime, formatMoney } from "./format";
 import { initials } from "./initials";
 import { safeNext } from "./safe-next";
 import { isUuid, uuidv7 } from "./uuid";
@@ -61,4 +61,11 @@ test("timestamps arrive in UTC and are shown in the reader's zone", () => {
   // 09:05 UTC is 10:05 in Madrid in winter.
   expect(formatDateTime("2026-11-30T09:05:00Z", "es", options)).toBe("30/11/26, 10:05");
   expect(formatDateTime("2026-11-30T23:30:00Z", "es", options)).toBe("1/12/26, 0:30");
+});
+
+test("formatBytes counts in steps of 1024, so the 10 MB limit reads as 10 MB", () => {
+  expect(formatBytes(512, "en")).toBe("512 byte");
+  expect(formatBytes(1536, "en")).toBe("1.5 kB");
+  expect(formatBytes(10 * 1024 * 1024, "en")).toBe("10 MB");
+  expect(formatBytes(10 * 1024 * 1024, "es")).toBe("10 MB");
 });

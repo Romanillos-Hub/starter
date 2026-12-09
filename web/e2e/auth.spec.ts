@@ -36,6 +36,42 @@ test("the app is not for search engines", async ({ page }) => {
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
+test("signing in, the form stays locked until the app is on screen", async ({ page }) => {
+  await page.goto("/login");
+  // Slow the code the app's pages load after the login, so the moment
+  // between "the server said yes" and "the shell is drawn" is long enough to see.
+  await page.route("**/assets/**/*.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue();
+  });
+  await page.getByLabel("Correo electrónico").fill(ADMIN.email);
+  await page.getByLabel("Contraseña").fill(ADMIN.password);
+  // From the click on, record every frame in which the login form offers a
+  // button that works again.
+  await page.evaluate(() => {
+    const w = window as unknown as { usable: number };
+    w.usable = 0;
+    const form = document.querySelector("form");
+    form?.addEventListener(
+      "submit",
+      () => {
+        const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        const tick = () => {
+          if (!button?.isConnected) return; // the login is gone: the app is on screen
+          if (!button.disabled) w.usable += 1;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      },
+      { once: true },
+    );
+  });
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("button", { name: "Entrando…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Tu cuenta" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { usable: number }).usable)).toBe(0);
+});
+
 test("a deep link survives the login", async ({ page }) => {
   await page.goto("/app/notes");
   await expect(page).toHaveURL(/\/login\?next=%2Fapp%2Fnotes$/);
