@@ -33,7 +33,11 @@ hmac = "0.13"
 # db:libsql:begin
 # libSQL over HTTP only (Bunny Database, libsql-server): no bundled C SQLite,
 # so it links next to sqlx's SQLite without duplicate sqlite3_* symbols.
-libsql = { version = "0.10", default-features = false, features = ["remote", "tls"] }
+# The hub's fork of libsql (github.com/Romanillos-Hub/libsql): upstream
+# 0.10.0 with one HTTP client per Database shared by its connections,
+# statements outside a transaction that leave no stream on the server, a
+# limit on requests in flight and safe retries. The library is still `libsql`.
+libsql = { package = "libsql-remote-pooled", git = "https://github.com/Romanillos-Hub/libsql", rev = "3a60470c337c3fb020099af900bea5d4515ac71d", default-features = false, features = ["remote", "tls"] }
 # db:libsql:end
 http-body-util = "0.1"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }

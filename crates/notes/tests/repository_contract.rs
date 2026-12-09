@@ -34,7 +34,7 @@ enum Outbox {
     Postgres(sqlx::PgPool),
     // db:postgres:end
     // db:libsql:begin
-    Libsql(kit::libsql_pool::LibsqlPool),
+    Libsql(std::sync::Arc<::libsql::Database>),
     // db:libsql:end
 }
 
@@ -68,7 +68,7 @@ impl Outbox {
             // db:postgres:end
             // db:libsql:begin
             Self::Libsql(db) => {
-                let conn = db.conn().await;
+                let conn = db.connect().unwrap();
                 let mut rows = conn
                     .query(
                         "SELECT name FROM outbox WHERE json_extract(payload, '$.note_id') = ?1 \

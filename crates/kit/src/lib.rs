@@ -11,7 +11,6 @@ pub mod files; // uploads, content sniffing, signed links, safe file responses
 pub mod health; // /health and /healthz
 // db:libsql:begin
 pub mod libsql_migrate; // migrations/sqlite applied over HTTP to libSQL
-pub mod libsql_pool; // libSQL connections opened once and shared
 // db:libsql:end
 pub mod messaging; // event envelope, handler contract, retry, in-process bus
 pub mod outbox; // durable, broker-free event delivery from the outbox table

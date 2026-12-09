@@ -401,13 +401,8 @@ impl Adapters {
                 use files::adapters::libsql::LibsqlFiles;
                 use identity::adapters::libsql::LibsqlIdentityStore;
                 use notes::adapters::libsql::LibsqlNotes;
-                // One set of connections for the whole app; identity cannot
-                // depend on kit, so it gets the same connections in its own pool.
-                let identity = Arc::new(LibsqlIdentityStore::new(
-                    identity::adapters::libsql_pool::LibsqlPool::from_connections(
-                        database.connections(),
-                    ),
-                ));
+                // One Database (one HTTP client) for the whole app.
+                let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
                 let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));
                 let files = Arc::new(LibsqlFiles::new(database.clone(), wake.clone()));
                 Self {

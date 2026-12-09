@@ -1,13 +1,13 @@
 //! Outbox store on libSQL over HTTP. Same SQL as SQLite (libSQL is SQLite),
 //! through the `libsql` client instead of sqlx.
-use crate::libsql_pool::LibsqlPool;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
 use super::OutboxStore;
 use crate::messaging::{BoxError, Envelope};
 
-pub struct LibsqlOutbox(pub LibsqlPool);
+pub struct LibsqlOutbox(pub Arc<libsql::Database>);
 
 #[async_trait::async_trait]
 impl OutboxStore for LibsqlOutbox {
@@ -18,7 +18,7 @@ impl OutboxStore for LibsqlOutbox {
         limit: i64,
     ) -> Result<Vec<Envelope>, BoxError> {
         let names = serde_json::to_string(events).expect("event names serialize");
-        let conn = self.0.conn().await;
+        let conn = self.0.connect()?;
         let mut rows = conn
             .query(
                 "SELECT o.id, o.name, o.payload, o.correlation_id, o.traceparent
@@ -52,7 +52,7 @@ impl OutboxStore for LibsqlOutbox {
         error: Option<&str>,
     ) -> Result<(), BoxError> {
         self.0
-            .conn().await
+            .connect()?
             .execute(
                 "INSERT INTO outbox_handled (event_id, handler, status, error) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT (event_id, handler) DO NOTHING",

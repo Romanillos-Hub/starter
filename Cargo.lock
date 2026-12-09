@@ -966,7 +966,7 @@ dependencies = [
  "identity",
  "jsonwebtoken",
  "kit",
- "libsql",
+ "libsql-remote-pooled",
  "serde",
  "serde_json",
  "sqlx",
@@ -1609,7 +1609,7 @@ dependencies = [
  "getrandom 0.4.3",
  "http-body-util",
  "jsonwebtoken",
- "libsql",
+ "libsql-remote-pooled",
  "password-auth",
  "serde",
  "serde_json",
@@ -1787,7 +1787,7 @@ dependencies = [
  "bytes",
  "hmac",
  "lettre",
- "libsql",
+ "libsql-remote-pooled",
  "object_store",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -1859,10 +1859,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "libsql"
+name = "libsql-hrana"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6bca1704194048f0f0bbc8a8e05ba85c0c67628b03bd59346dd2fdd946a1588"
+source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
+dependencies = [
+ "base64 0.21.7",
+ "bytes",
+ "prost 0.12.6",
+ "serde",
+]
+
+[[package]]
+name = "libsql-remote-pooled"
+version = "0.10.0-hub.1"
+source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1886,22 +1896,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "libsql-hrana"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ceb7fa4a6b75b9eeffe2a375bde04ee8f48910d135a83ffd4191ddfd346c25c"
-dependencies = [
- "base64 0.21.7",
- "bytes",
- "prost 0.12.6",
- "serde",
-]
-
-[[package]]
 name = "libsql-sqlite3-parser"
 version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15a90128c708356af8f7d767c9ac2946692c9112b4f74f07b99a01a60680e413"
+source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
 dependencies = [
  "bitflags",
  "cc",
@@ -2081,7 +2078,7 @@ dependencies = [
  "identity",
  "jsonwebtoken",
  "kit",
- "libsql",
+ "libsql-remote-pooled",
  "serde",
  "serde_json",
  "sqlx",
