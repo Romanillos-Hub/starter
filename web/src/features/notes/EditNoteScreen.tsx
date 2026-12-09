@@ -13,7 +13,8 @@ export function EditNoteScreen({
 }: {
   id: string;
   cancel: ReactNode;
-  onEdited: (title: string) => void;
+  /** Resolves when the edited note is on screen. */
+  onEdited: (title: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const note = useQuery(noteQuery(id));
@@ -32,7 +33,7 @@ export function EditNoteScreen({
         cancel={cancel}
         onSubmit={async (values) => {
           await edit.mutateAsync(values);
-          onEdited(values.title);
+          await onEdited(values.title);
         }}
       />
     </>

@@ -42,6 +42,7 @@ export function NoteForm({
 }: {
   initial?: NoteInput;
   submitLabel: string;
+  /** Resolves when the page after saving is on screen: the form stays busy until then. */
   onSubmit: (note: NoteInput) => Promise<void>;
   cancel: ReactNode;
 }) {
@@ -73,35 +74,38 @@ export function NoteForm({
           <AlertDescription>{errors.root.message}</AlertDescription>
         </Alert>
       )}
-      <FieldGroup>
-        <Field invalid={!!errors.title}>
-          <FieldLabel htmlFor={`${id}-title`}>{t("notes.form.title")}</FieldLabel>
-          <Input
-            id={`${id}-title`}
-            autoComplete="off"
-            aria-invalid={!!errors.title}
-            aria-describedby={`${id}-title-help${errors.title ? ` ${id}-title-error` : ""}`}
-            {...form.register("title")}
-          />
-          <FieldDescription id={`${id}-title-help`}>{t("notes.form.titleHelp", TITLE)}</FieldDescription>
-          <FieldError id={`${id}-title-error`}>{message("title")}</FieldError>
-        </Field>
-        <Field invalid={!!errors.body}>
-          <FieldLabel htmlFor={`${id}-body`}>{t("notes.form.body")}</FieldLabel>
-          <Textarea
-            id={`${id}-body`}
-            aria-invalid={!!errors.body}
-            aria-describedby={`${id}-body-help${errors.body ? ` ${id}-body-error` : ""}`}
-            {...form.register("body")}
-          />
-          <FieldDescription id={`${id}-body-help`}>{t("notes.form.bodyHelp", BODY)}</FieldDescription>
-          <FieldError id={`${id}-body-error`}>{message("body")}</FieldError>
-        </Field>
-      </FieldGroup>
+      {/* While saving, and until the saved note is on screen, nothing can change or submit. */}
+      <fieldset disabled={isSubmitting} className="contents">
+        <FieldGroup>
+          <Field invalid={!!errors.title}>
+            <FieldLabel htmlFor={`${id}-title`}>{t("notes.form.title")}</FieldLabel>
+            <Input
+              id={`${id}-title`}
+              autoComplete="off"
+              aria-invalid={!!errors.title}
+              aria-describedby={`${id}-title-help${errors.title ? ` ${id}-title-error` : ""}`}
+              {...form.register("title")}
+            />
+            <FieldDescription id={`${id}-title-help`}>{t("notes.form.titleHelp", TITLE)}</FieldDescription>
+            <FieldError id={`${id}-title-error`}>{message("title")}</FieldError>
+          </Field>
+          <Field invalid={!!errors.body}>
+            <FieldLabel htmlFor={`${id}-body`}>{t("notes.form.body")}</FieldLabel>
+            <Textarea
+              id={`${id}-body`}
+              aria-invalid={!!errors.body}
+              aria-describedby={`${id}-body-help${errors.body ? ` ${id}-body-error` : ""}`}
+              {...form.register("body")}
+            />
+            <FieldDescription id={`${id}-body-help`}>{t("notes.form.bodyHelp", BODY)}</FieldDescription>
+            <FieldError id={`${id}-body-error`}>{message("body")}</FieldError>
+          </Field>
+        </FieldGroup>
+      </fieldset>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {cancel}
-        <Button type="submit" disabled={isSubmitting}>
-          {submitLabel}
+        <Button type="submit" pending={isSubmitting}>
+          {isSubmitting ? t("common.saving") : submitLabel}
         </Button>
       </div>
     </form>

@@ -28,6 +28,9 @@ export function DeleteFileDialog({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // Busy from the click until the list is on screen, not just until the
+  // request answers.
+  const [deleting, setDeleting] = useState(false);
   const remove = useDeleteFile(id);
 
   const onOpenChange = (next: boolean) => {
@@ -36,9 +39,11 @@ export function DeleteFileDialog({
   };
 
   const confirm = async () => {
+    setDeleting(true);
     try {
       await remove.mutateAsync();
     } catch {
+      setDeleting(false);
       return; // shown in the dialog, which stays open
     }
     await onDeleted(name);
@@ -62,9 +67,11 @@ export function DeleteFileDialog({
           </Alert>
         )}
         <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
-          <Button variant="danger" disabled={remove.isPending} onClick={confirm}>
-            {t("files.delete.yes")}
+          <DialogClose render={<Button variant="ghost" disabled={deleting} />}>
+            {t("common.cancel")}
+          </DialogClose>
+          <Button variant="danger" pending={deleting} onClick={confirm}>
+            {deleting ? t("common.deleting") : t("files.delete.yes")}
           </Button>
         </DialogFooter>
       </DialogContent>

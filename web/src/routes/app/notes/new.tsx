@@ -19,7 +19,7 @@ function WriteNote() {
         </Link>
       }
       onWritten={(id, title) =>
-        void navigate({
+        navigate({
           to: "/app/notes/$id",
           params: { id },
           state: (state) => ({ ...state, notice: { kind: "written", title } }),

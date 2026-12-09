@@ -80,6 +80,17 @@ test("variants are brand roles", () => {
   expect(renderToStaticMarkup(<Button>x</Button>)).toContain("h-control");
 });
 
+test("a pending button is disabled, busy and shows a spinner; a ready one is not", () => {
+  const pending = renderToStaticMarkup(<Button pending>Entrando…</Button>);
+  expect(pending).toContain("disabled");
+  expect(pending).toContain('aria-busy="true"');
+  expect(pending).toContain("animate-spin");
+  expect(pending).toContain("Entrando…");
+  const ready = renderToStaticMarkup(<Button>Entrar</Button>);
+  expect(ready).not.toContain("aria-busy");
+  expect(ready).not.toContain("animate-spin");
+});
+
 test("a variant's classes never carry two border colours (links get them without cn's merging)", () => {
   for (const variant of ["primary", "secondary", "outline", "ghost", "danger", "link"] as const) {
     const colours = buttonVariants({ variant })

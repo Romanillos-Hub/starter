@@ -21,7 +21,7 @@ function EditNote() {
         </Link>
       }
       onEdited={(title) =>
-        void navigate({
+        navigate({
           to: "/app/notes/$id",
           params: { id },
           state: (state) => ({ ...state, notice: { kind: "edited", title } }),
