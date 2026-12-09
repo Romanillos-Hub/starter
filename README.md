@@ -4,6 +4,7 @@ The template every RomanillosHub project starts from. State: **beta**. It
 works and its tests pass, but it has not been shipped to bunny.net yet.
 
 A Rust server (identity with login and sign-out, an example "notes" entity,
+an example "files" feature for uploads with signed download links,
 health and metrics) with a React app embedded in it: a public front page,
 login, and a private area with a sidebar, breadcrumb and user menu. One
 container, SQLite with continuous backup, shipped with one command.
@@ -32,7 +33,7 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 | Path | What | Conventions |
 |---|---|---|
 | `api/openapi/` | the HTTP contract | hub-backend |
-| `crates/` | `kit`, `identity`, `notes` (example), `server` | hub-backend |
+| `crates/` | `kit`, `identity`, `notes` and `files` (examples), `server` | hub-backend |
 | `migrations/` | SQLite and Postgres | hub-backend |
 | `features/`, `docs/domain.md` | acceptance criteria, domain model | hub-backend |
 | `web/` | the app | hub-frontend |

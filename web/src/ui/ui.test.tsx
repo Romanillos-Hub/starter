@@ -23,9 +23,11 @@ import { Button, buttonVariants } from "./button";
 import { Card, CardContent, CardHeader, CardTitle } from "./card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./field";
+import { FileDrop } from "./file-drop";
 import { Input } from "./input";
 import { NavList, navLinkVariants } from "./nav";
 import { PageMessage } from "./page-message";
+import { Progress } from "./progress";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./sheet";
 import { Skeleton } from "./skeleton";
@@ -160,4 +162,27 @@ test("controls added for the shell follow the brand's sizes and roles", () => {
   expect(navLinkVariants()).toContain("min-h-hit");
   expect(renderToStaticMarkup(<Textarea />)).toContain("text-base");
   expect(renderToStaticMarkup(<Textarea />)).toContain("border-border-strong");
+});
+
+test("the upload controls render without a browser and carry their names as props", () => {
+  const html = renderToStaticMarkup(
+    <>
+      <FileDrop
+        id="f"
+        label="Arrastra un archivo"
+        hint="Hasta 10 MB"
+        buttonLabel="Elegir"
+        onFiles={() => {}}
+      />
+      <Progress label="Subiendo" value={40} />
+    </>,
+  );
+  expect(html).toContain('data-slot="file-drop"');
+  expect(html).toContain('type="file"');
+  expect(html).toContain('for="f"');
+  expect(html).toContain('aria-describedby="f-hint"');
+  expect(html).toContain('<progress data-slot="progress" aria-label="Subiendo"');
+  expect(html).toContain('value="40"');
+  // No inline style: the security policy allows none.
+  expect(html).not.toContain("style=");
 });

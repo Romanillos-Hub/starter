@@ -17,6 +17,10 @@ real stories arrive, model them here (hub-backend skill,
 | admin | administradora | Role that may see and change every note | identity, notes |
 | member | persona usuaria | Role of everyone else; also what an unknown role counts as | identity, notes |
 | User | persona usuaria | An account that can sign in | identity |
+| File | archivo | Bytes one person uploaded, with a name, a type decided from the bytes, and a size | files |
+| upload | subir | Create a file | files |
+| replace | sustituir | Put new bytes (and their name) in place of a file's, keeping its id | files |
+| link | enlace | A signed address that lets the browser view or download one file for five minutes | files |
 
 ## Contexts
 
@@ -26,6 +30,9 @@ real stories arrive, model them here (hub-backend skill,
   read the user id (`sub`) and role names from the access token.
 - **notes**: the example. Knows the roles `admin` and `member`; any other
   role name grants nothing.
+- **files**: the second example, for uploads. Same roles and access rule as
+  notes. Holds the facts in the database and the bytes in file storage
+  (`kit::storage`: S3-compatible, or `./data/files`).
 
 ## Aggregates
 
@@ -50,7 +57,31 @@ real stories arrive, model them here (hub-backend skill,
 - Deleting is final (no soft delete). The `NoteDeleted` event keeps the
   owner and who deleted it.
 
+### StoredFile (files)
+
+- Commands: `UploadFile` (client-chosen id), `ReplaceFile`, `DeleteFile`,
+  and `RemoveBlob` (from the policy below).
+- Rules (`features/files.feature`):
+  - at most `UPLOAD_MAX_BYTES` (10 MiB by default), never empty;
+  - the type is decided from the bytes (PNG, JPEG, GIF, WebP, PDF, plain
+    text, otherwise `application/octet-stream`); only those five can be
+    viewed in the browser, everything else is only downloaded;
+  - the name keeps its last path segment, 1 to 255 characters, no control
+    characters; it never becomes part of a storage key
+    (`files/<file id>/<blob id>`);
+  - the bytes are stored first and the row committed after; if the commit
+    fails, the bytes are deleted. A replace writes a new blob.
+- Events: `FileUploaded`, `FileReplaced` (with the old blob), `FileDeleted`
+  (wire names `files.FileUploaded`...).
+- Access: as notes; to anyone else, `file-not-found` (404).
+- Links: `GET /api/files/{id}/links` signs, for the caller, a download link
+  and (for viewable types) a view link, valid five minutes; using one checks
+  access again, as the person it was signed for.
+
 ## Policies
+
+- `FileReplaced`, `FileDeleted` → delete the bytes no row points at any more
+  (`files.remove_unused_content`, idempotent).
 
 - `NoteWritten`, `NoteEdited`, `NoteDeleted` → log one `info` line per event
   (`notes.log_note_activity`). It exists so the outbox path runs from the
@@ -61,3 +92,5 @@ real stories arrive, model them here (hub-backend skill,
 - `visible_to(actor)`: the actor's notes, or every note for an admin, most
   recently updated first (ties: newest id first). Filtered in SQL.
 - `by_id(id, actor)`: one note, `NotFound` unless `may_access`.
+- Files: `visible_files(actor)` and `file_by_id(id, actor)` the same way;
+  `file_content(id, actor)` adds the bytes from storage.

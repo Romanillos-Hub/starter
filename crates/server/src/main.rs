@@ -1,7 +1,8 @@
 //! The starter's composition root. In order:
 //!
 //!   config -> telemetry -> database (runs migrations) -> identity (+ the
-//!   bootstrap admin) -> notes application -> outbox dispatchers -> router
+//!   bootstrap admin) -> file storage -> notes and files applications ->
+//!   outbox dispatchers -> router
 //!   (the app; with `--kind site`, also the public site, each on its own
 //!   host) -> serve -> graceful shutdown.
 //!
@@ -15,6 +16,11 @@ mod contact;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::Router;
+use files::{
+    app::query::FilesReadModel,
+    domain::FileRepository,
+    ports::{events::RemoveUnusedContent, http::FilesHttpConfig},
+};
 use identity::{
     adapters::crypto::{
         Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
@@ -25,6 +31,7 @@ use identity::{
 use kit::{
     db::{self, Db, DbHealth},
     email::{self, MailerHealth},
+    files::LinkSigner,
     health::{self, Health},
     messaging::{EventHandler, RetryPolicy},
     outbox::{self, OutboxStore},
@@ -80,15 +87,18 @@ async fn main() -> anyhow::Result<()> {
     let bootstrap = config.bootstrap_admin.take();
     let auth = build_identity(&config, &adapters, bootstrap).await?;
 
+    // --- File storage: S3 when S3_BUCKET is set, else ./data/files. One client,
+    // created here and shared by everything that stores files.
+    let storage = storage::connect(config.s3.clone(), &config.default_files_dir)?;
+
     // --- Contexts ------------------------------------------------------------
-    let notes = Arc::new(Application::new(
-        adapters.notes.clone(),
-        adapters.notes_read.clone(),
-        Arc::new(SystemClock),
-    ));
+    let contexts = Contexts::new(&config, &adapters, &auth, storage.clone());
 
     // --- Event handlers: durable delivery from the outbox ---------------------
-    let handlers: Vec<Arc<dyn EventHandler>> = vec![Arc::new(LogNoteActivity)];
+    let handlers: Vec<Arc<dyn EventHandler>> = vec![
+        Arc::new(LogNoteActivity),
+        Arc::new(RemoveUnusedContent::new(contexts.files.clone())),
+    ];
     let cancel = CancellationToken::new();
     let dispatchers = outbox::spawn_dispatchers(
         adapters.outbox.clone(),
@@ -99,8 +109,7 @@ async fn main() -> anyhow::Result<()> {
         cancel.clone(),
     );
 
-    // --- Other connections: not used by notes yet, ready for the next context
-    let files = storage::connect(config.s3.clone(), &config.default_files_dir)?;
+    // --- Other connections: not used by the contexts yet, ready for the next one
     let mailer = email::connect(config.smtp_url.as_deref(), config.mail_from.as_deref())
         .map_err(anyhow::Error::msg)?;
     let health = Arc::new(Health::new(
@@ -108,13 +117,13 @@ async fn main() -> anyhow::Result<()> {
         env!("CARGO_PKG_VERSION"),
         vec![
             Arc::new(DbHealth(db.clone())), // critical
-            Arc::new(StorageHealth(files)),
+            Arc::new(StorageHealth(storage)),
             Arc::new(MailerHealth(mailer.clone())),
         ],
     ));
 
     let operations = operations_router(&config, &telemetry, health.clone());
-    let router = app_router(&config, operations.clone(), notes, auth);
+    let router = app_router(&config, operations.clone(), contexts, auth);
     // kind:site:begin
     let router = if let Some(hosts) = &config.hosts {
         let sender: Arc<dyn ContactSender> = match &config.contact_to {
@@ -176,10 +185,15 @@ async fn main() -> anyhow::Result<()> {
 /// The identity context and the two token checkers built from its key.
 struct Auth {
     identity: Arc<Identity>,
-    /// For the contexts' HTTP ports (notes).
+    /// For the contexts' HTTP ports. Each context has its own copy of the
+    /// extractor (contexts share no code); one public key serves both.
     authenticator: JwtAuthenticator,
+    files_authenticator: files::ports::http::auth::JwtAuthenticator,
     /// For identity's own `GET /api/me`.
     verifier: EdDsaVerifier,
+    /// The token-signing key's bytes, from which other signing keys are
+    /// derived (signed file links), so they need no secret of their own.
+    link_secret: Vec<u8>,
 }
 
 async fn build_identity(
@@ -201,8 +215,17 @@ async fn build_identity(
         ),
     }
     .map_err(|e| anyhow::anyhow!("AUTH_SIGNING_KEY_PEM or the key file is not usable: {e}"))?;
+    let link_secret = match &config.auth_signing_key_pem {
+        Some(pem) => pem.as_bytes().to_vec(),
+        None => std::fs::read(&config.default_key_file)?,
+    };
     // APIs get the PUBLIC key only: they verify tokens, never mint them.
     let authenticator = JwtAuthenticator::new(
+        signer.public_key_pem().as_bytes(),
+        &config.auth_issuer,
+        &config.auth_audience,
+    )?;
+    let files_authenticator = files::ports::http::auth::JwtAuthenticator::new(
         signer.public_key_pem().as_bytes(),
         &config.auth_issuer,
         &config.auth_audience,
@@ -229,7 +252,9 @@ async fn build_identity(
     Ok(Auth {
         identity,
         authenticator,
+        files_authenticator,
         verifier,
+        link_secret,
     })
 }
 
@@ -250,17 +275,58 @@ fn operations_router(
     router
 }
 
+/// The contexts' applications, and what their HTTP ports need besides.
+struct Contexts {
+    notes: Arc<Application>,
+    files: Arc<files::app::Application>,
+    files_http: FilesHttpConfig,
+}
+
+impl Contexts {
+    fn new(
+        config: &Config,
+        adapters: &Adapters,
+        auth: &Auth,
+        storage: Arc<dyn storage::FileStorage>,
+    ) -> Self {
+        Self {
+            notes: Arc::new(Application::new(
+                adapters.notes.clone(),
+                adapters.notes_read.clone(),
+                Arc::new(SystemClock),
+            )),
+            files: Arc::new(files::app::Application::new(
+                adapters.files.clone(),
+                adapters.files_read.clone(),
+                storage,
+                Arc::new(files::adapters::SystemClock),
+            )),
+            files_http: FilesHttpConfig::new(
+                LinkSigner::derive(&auth.link_secret, "files"),
+                config.upload_max_bytes,
+            ),
+        }
+    }
+}
+
 /// The app: every context's JSON API, OAuth, operations and the embedded
 /// frontend as the fallback.
-fn app_router(config: &Config, operations: Router, notes: Arc<Application>, auth: Auth) -> Router {
+fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Auth) -> Router {
     // Every context's JSON API under /api; the OAuth endpoints at /oauth/*
     // under the strict auth limit as well as the general one.
     let api = Router::new()
         .nest(
             "/api",
-            notes::ports::http::router(notes, Arc::new(auth.authenticator)).merge(
-                identity::ports::http::api_router(auth.identity.clone(), Arc::new(auth.verifier)),
-            ),
+            notes::ports::http::router(contexts.notes, Arc::new(auth.authenticator))
+                .merge(files::ports::http::router(
+                    contexts.files,
+                    Arc::new(auth.files_authenticator),
+                    contexts.files_http,
+                ))
+                .merge(identity::ports::http::api_router(
+                    auth.identity.clone(),
+                    Arc::new(auth.verifier),
+                )),
         )
         .merge(
             config
@@ -284,6 +350,8 @@ struct Adapters {
     refresh: Arc<dyn RefreshStore>,
     notes: Arc<dyn NoteRepository>,
     notes_read: Arc<dyn NotesReadModel>,
+    files: Arc<dyn FileRepository>,
+    files_read: Arc<dyn FilesReadModel>,
     outbox: Arc<dyn OutboxStore>,
 }
 
@@ -292,45 +360,63 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
+                use files::adapters::sqlite::SqliteFiles;
                 use identity::adapters::sqlite::SqliteIdentityStore;
                 use notes::adapters::sqlite::SqliteNotes;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
+                let files = Arc::new(SqliteFiles::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
                     notes: notes.clone(),
                     notes_read: notes,
+                    files: files.clone(),
+                    files_read: files,
                     outbox: Arc::new(outbox::SqliteOutbox(pool.clone())),
                 }
             }
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
+                use files::adapters::postgres::PgFiles;
                 use identity::adapters::postgres::PgIdentityStore;
                 use notes::adapters::postgres::PgNotes;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
+                let files = Arc::new(PgFiles::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
                     notes: notes.clone(),
                     notes_read: notes,
+                    files: files.clone(),
+                    files_read: files,
                     outbox: Arc::new(outbox::PgOutbox(pool.clone())),
                 }
             }
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
+                use files::adapters::libsql::LibsqlFiles;
                 use identity::adapters::libsql::LibsqlIdentityStore;
                 use notes::adapters::libsql::LibsqlNotes;
-                let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
+                // One set of connections for the whole app; identity cannot
+                // depend on kit, so it gets the same connections in its own pool.
+                let identity = Arc::new(LibsqlIdentityStore::new(
+                    identity::adapters::libsql_pool::LibsqlPool::from_connections(
+                        database.connections(),
+                    ),
+                ));
                 let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));
+                let files = Arc::new(LibsqlFiles::new(database.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
                     notes: notes.clone(),
                     notes_read: notes,
+                    files: files.clone(),
+                    files_read: files,
                     outbox: Arc::new(outbox::LibsqlOutbox(database.clone())),
                 }
             } // db:libsql:end

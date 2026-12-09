@@ -1,0 +1,514 @@
+//! One contract suite for the file repository and read model, run against
+//! every implementation (memory, SQLite, Postgres, libSQL). Postgres cases
+//! run only when `TEST_POSTGRES_URL` is set, libSQL cases only when
+//! `LIBSQL_TEST_URL` is (plus `LIBSQL_TEST_AUTH_TOKEN` for a server that
+//! wants one); `just test` sets both.
+//!
+//! The Postgres and libSQL databases are shared by every test: assertions
+//! only ever look at the test's own ids, never at counts of the whole table.
+//!
+//! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
+//! one backend: `scripts/prune.sh` deletes the backends a project does
+//! not keep.
+use std::{any::Any, sync::Arc};
+
+use files::{
+    adapters::{memory::MemoryFiles, truncate_to_micros},
+    app::query::FilesReadModel,
+    domain::{
+        Actor, BlobId, ByteSize, Content, ContentType, FileError, FileEvent, FileId, FileName,
+        FileRepository, Role, StoredFile, UpdateFn, UserId,
+    },
+};
+use time::{Duration, OffsetDateTime};
+use tokio::sync::Notify;
+use uuid::Uuid;
+
+/// Where a backend's outbox can be read from, to check that events are
+/// stored with the change that caused them.
+enum Outbox {
+    Memory(Arc<MemoryFiles>),
+    // db:sqlite:begin
+    Sqlite(sqlx::SqlitePool),
+    // db:sqlite:end
+    // db:postgres:begin
+    Postgres(sqlx::PgPool),
+    // db:postgres:end
+    // db:libsql:begin
+    Libsql(kit::libsql_pool::LibsqlPool),
+    // db:libsql:end
+}
+
+impl Outbox {
+    async fn events_for(&self, file: FileId) -> Vec<String> {
+        let id = file.as_uuid().to_string();
+        match self {
+            Self::Memory(m) => m
+                .outbox()
+                .into_iter()
+                .filter(|e| e.payload["file_id"] == id.as_str())
+                .map(|e| e.name)
+                .collect(),
+            // db:sqlite:begin
+            Self::Sqlite(pool) => sqlx::query_scalar(
+                "SELECT name FROM outbox WHERE json_extract(payload, '$.file_id') = ? ORDER BY seq",
+            )
+            .bind(id)
+            .fetch_all(pool)
+            .await
+            .unwrap(),
+            // db:sqlite:end
+            // db:postgres:begin
+            Self::Postgres(pool) => sqlx::query_scalar(
+                "SELECT name FROM outbox WHERE payload->>'file_id' = $1 ORDER BY seq",
+            )
+            .bind(id)
+            .fetch_all(pool)
+            .await
+            .unwrap(),
+            // db:postgres:end
+            // db:libsql:begin
+            Self::Libsql(db) => {
+                let conn = db.conn().await;
+                let mut rows = conn
+                    .query(
+                        "SELECT name FROM outbox WHERE json_extract(payload, '$.file_id') = ?1 \
+                         ORDER BY seq",
+                        [id],
+                    )
+                    .await
+                    .unwrap();
+                let mut names = Vec::new();
+                while let Some(row) = rows.next().await.unwrap() {
+                    names.push(row.get(0).unwrap());
+                }
+                names
+            } // db:libsql:end
+        }
+    }
+}
+
+struct Backend {
+    repo: Arc<dyn FileRepository>,
+    read: Arc<dyn FilesReadModel>,
+    outbox: Outbox,
+    _guard: Box<dyn Any + Send>,
+}
+
+async fn memory() -> Option<Backend> {
+    let files = Arc::new(MemoryFiles::default());
+    Some(Backend {
+        repo: files.clone(),
+        read: files.clone(),
+        outbox: Outbox::Memory(files),
+        _guard: Box::new(()),
+    })
+}
+
+// db:sqlite:begin
+async fn sqlite() -> Option<Backend> {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = kit::db::connect_sqlite_file(&dir.path().join("test.db"))
+        .await
+        .unwrap();
+    let files = Arc::new(files::adapters::sqlite::SqliteFiles::new(
+        pool.clone(),
+        Arc::new(Notify::new()),
+    ));
+    Some(Backend {
+        repo: files.clone(),
+        read: files,
+        outbox: Outbox::Sqlite(pool),
+        _guard: Box::new(dir),
+    })
+}
+// db:sqlite:end
+
+// db:postgres:begin
+async fn postgres() -> Option<Backend> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        eprintln!("TEST_POSTGRES_URL not set: skipping Postgres contract test");
+        return None;
+    };
+    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let files = Arc::new(files::adapters::postgres::PgFiles::new(
+        pool.clone(),
+        Arc::new(Notify::new()),
+    ));
+    Some(Backend {
+        repo: files.clone(),
+        read: files,
+        outbox: Outbox::Postgres(pool),
+        _guard: Box::new(()),
+    })
+}
+// db:postgres:end
+
+// db:libsql:begin
+async fn libsql() -> Option<Backend> {
+    let Ok(url) = std::env::var("LIBSQL_TEST_URL") else {
+        eprintln!("LIBSQL_TEST_URL not set: skipping libSQL contract test");
+        return None;
+    };
+    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
+    let db = kit::db::connect_libsql(&url, token.as_deref())
+        .await
+        .unwrap();
+    let files = Arc::new(files::adapters::libsql::LibsqlFiles::new(
+        db.clone(),
+        Arc::new(Notify::new()),
+    ));
+    Some(Backend {
+        repo: files.clone(),
+        read: files,
+        outbox: Outbox::Libsql(db),
+        _guard: Box::new(()),
+    })
+}
+// db:libsql:end
+
+// --- Helpers -----------------------------------------------------------------
+
+fn person(role: Role) -> Actor {
+    Actor {
+        id: UserId::from_uuid(Uuid::now_v7()),
+        role,
+    }
+}
+
+fn t0() -> OffsetDateTime {
+    truncate_to_micros(OffsetDateTime::now_utc())
+}
+
+fn content(name: &str, content_type: &str, size: u64) -> Content {
+    Content {
+        name: FileName::new(name).unwrap(),
+        content_type: ContentType::new(content_type).unwrap(),
+        size: ByteSize::new(size).unwrap(),
+        blob: BlobId::generate(),
+    }
+}
+
+async fn added(b: &Backend, owner: &Actor, name: &str, at: OffsetDateTime) -> StoredFile {
+    let (file, events) = StoredFile::upload(
+        FileId::generate(),
+        owner,
+        content(name, "text/plain; charset=utf-8", 42),
+        at,
+    );
+    b.repo.add(&file, &events).await.unwrap();
+    file
+}
+
+fn replace_with(by: Actor, name: &'static str, at: OffsetDateTime) -> UpdateFn<'static> {
+    Box::new(move |file: &mut StoredFile| {
+        Ok(file.replace(&by, content(name, "application/pdf", 7_000_000), at))
+    })
+}
+
+// --- Cases -------------------------------------------------------------------
+
+async fn add_then_get_round_trips_every_field(b: Backend) {
+    let ana = person(Role::Member);
+    let file = added(&b, &ana, "informe año 2026.txt", t0()).await;
+
+    assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
+    let view = b.read.by_id(file.id(), &ana).await.unwrap();
+    assert_eq!(view.id, file.id().as_uuid());
+    assert_eq!(view.owner_id, ana.id.as_uuid());
+    assert_eq!(view.name, "informe año 2026.txt");
+    assert_eq!(view.content_type, "text/plain; charset=utf-8");
+    assert_eq!(view.size, 42);
+    assert_eq!(view.blob_id, file.content().blob.as_uuid());
+    assert_eq!(
+        (view.uploaded_at, view.updated_at),
+        (file.uploaded_at(), file.updated_at())
+    );
+    assert_eq!(
+        b.outbox.events_for(file.id()).await,
+        vec![FileEvent::UPLOADED]
+    );
+}
+
+async fn adding_the_same_id_twice_is_refused(b: Backend) {
+    let ana = person(Role::Member);
+    let file = added(&b, &ana, "primero.txt", t0()).await;
+    let twin = StoredFile::upload(
+        file.id(),
+        &person(Role::Member),
+        content("segundo.txt", "text/plain; charset=utf-8", 1),
+        t0(),
+    );
+    assert!(matches!(
+        b.repo.add(&twin.0, &twin.1).await,
+        Err(FileError::AlreadyExists)
+    ));
+    assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
+    assert_eq!(
+        b.outbox.events_for(file.id()).await,
+        vec![FileEvent::UPLOADED],
+        "the refused upload stored no event"
+    );
+}
+
+async fn a_missing_file_is_not_found(b: Backend) {
+    let admin = person(Role::Admin);
+    let id = FileId::generate();
+    assert!(matches!(
+        b.repo.get(id, &admin).await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.read.by_id(id, &admin).await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.repo
+            .update(id, &admin, replace_with(admin, "x", t0()))
+            .await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.repo
+            .delete(id, &admin, Box::new(move |f| Ok(f.delete(&admin))))
+            .await,
+        Err(FileError::NotFound)
+    ));
+}
+
+async fn another_persons_file_is_not_found_but_an_admin_sees_it(b: Backend) {
+    let ana = person(Role::Member);
+    let bea = person(Role::Member);
+    let file = added(&b, &ana, "privado.txt", t0()).await;
+
+    assert!(matches!(
+        b.repo.get(file.id(), &bea).await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.read.by_id(file.id(), &bea).await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.repo
+            .update(file.id(), &bea, replace_with(bea, "mío.pdf", t0()))
+            .await,
+        Err(FileError::NotFound)
+    ));
+    assert!(matches!(
+        b.repo
+            .delete(file.id(), &bea, Box::new(move |f| Ok(f.delete(&bea))))
+            .await,
+        Err(FileError::NotFound)
+    ));
+    assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
+
+    let admin = person(Role::Admin);
+    assert_eq!(b.repo.get(file.id(), &admin).await.unwrap(), file);
+    assert!(b.read.by_id(file.id(), &admin).await.is_ok());
+    b.repo
+        .update(file.id(), &admin, replace_with(admin, "revisado.pdf", t0()))
+        .await
+        .unwrap();
+    assert_eq!(
+        b.repo
+            .get(file.id(), &ana)
+            .await
+            .unwrap()
+            .content()
+            .name
+            .as_str(),
+        "revisado.pdf"
+    );
+}
+
+async fn replace_persists_and_stores_its_event(b: Backend) {
+    let ana = person(Role::Member);
+    let at = t0();
+    let file = added(&b, &ana, "borrador.txt", at).await;
+    let later = at + Duration::seconds(30);
+    b.repo
+        .update(file.id(), &ana, replace_with(ana, "final.pdf", later))
+        .await
+        .unwrap();
+    let stored = b.repo.get(file.id(), &ana).await.unwrap();
+    assert_eq!(stored.content().name.as_str(), "final.pdf");
+    assert_eq!(stored.content().content_type.as_str(), "application/pdf");
+    assert_eq!(stored.content().size.get(), 7_000_000);
+    assert_ne!(stored.content().blob, file.content().blob);
+    assert_eq!(stored.uploaded_at(), at);
+    assert_eq!(stored.updated_at(), later);
+    assert_eq!(
+        b.outbox.events_for(file.id()).await,
+        vec![FileEvent::UPLOADED, FileEvent::REPLACED]
+    );
+}
+
+async fn a_failing_closure_changes_nothing(b: Backend) {
+    let ana = person(Role::Member);
+    let file = added(&b, &ana, "intacto.txt", t0()).await;
+    let result = b
+        .repo
+        .update(
+            file.id(),
+            &ana,
+            Box::new(move |f: &mut StoredFile| {
+                let _ = f.replace(&ana, content("cambiado.pdf", "application/pdf", 1), t0());
+                Err(FileError::Empty)
+            }),
+        )
+        .await;
+    assert!(matches!(result, Err(FileError::Empty)));
+    assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
+    assert_eq!(
+        b.outbox.events_for(file.id()).await,
+        vec![FileEvent::UPLOADED]
+    );
+
+    let refused = b
+        .repo
+        .delete(file.id(), &ana, Box::new(|_| Err(FileError::NotFound)))
+        .await;
+    assert!(refused.is_err());
+    assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
+}
+
+async fn delete_removes_the_file_and_stores_its_event(b: Backend) {
+    let ana = person(Role::Member);
+    let file = added(&b, &ana, "para tirar.txt", t0()).await;
+    b.repo
+        .delete(file.id(), &ana, Box::new(move |f| Ok(f.delete(&ana))))
+        .await
+        .unwrap();
+    assert!(matches!(
+        b.repo.get(file.id(), &ana).await,
+        Err(FileError::NotFound)
+    ));
+    assert!(
+        !b.read
+            .visible_to(&ana)
+            .await
+            .unwrap()
+            .iter()
+            .any(|v| v.id == file.id().as_uuid())
+    );
+    assert_eq!(
+        b.outbox.events_for(file.id()).await,
+        vec![FileEvent::UPLOADED, FileEvent::DELETED]
+    );
+}
+
+async fn the_list_shows_own_files_most_recently_changed_first(b: Backend) {
+    let (ana, bea) = (person(Role::Member), person(Role::Member));
+    let at = t0();
+    let monday = added(&b, &ana, "lunes.txt", at).await;
+    let tuesday = added(&b, &ana, "martes.txt", at + Duration::seconds(1)).await;
+    let theirs = added(&b, &bea, "de bea.txt", at + Duration::seconds(2)).await;
+    b.repo
+        .update(
+            monday.id(),
+            &ana,
+            replace_with(ana, "lunes.txt", at + Duration::seconds(3)),
+        )
+        .await
+        .unwrap();
+
+    let mine: Vec<Uuid> = b
+        .read
+        .visible_to(&ana)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|v| v.id)
+        .collect();
+    assert_eq!(mine, vec![monday.id().as_uuid(), tuesday.id().as_uuid()]);
+
+    // An admin sees everyone's, in the same order (other tests' files may
+    // be interleaved on a shared database, so compare relative order only).
+    let all: Vec<Uuid> = b
+        .read
+        .visible_to(&person(Role::Admin))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|v| v.id)
+        .collect();
+    let pos = |id: FileId| all.iter().position(|x| *x == id.as_uuid()).unwrap();
+    assert!(pos(monday.id()) < pos(theirs.id()));
+    assert!(pos(theirs.id()) < pos(tuesday.id()));
+}
+
+/// Twenty concurrent read-modify-write replaces of one file: if the lock
+/// (`FOR UPDATE`, `BEGIN IMMEDIATE`, the mutex) were missing, some would
+/// read the same old name and their change would be lost.
+async fn concurrent_replaces_never_lose_an_update(b: Backend) {
+    let ana = person(Role::Member);
+    let file = added(&b, &ana, "n", t0()).await;
+    let start = Arc::new(tokio::sync::Barrier::new(20));
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let (repo, start, id) = (b.repo.clone(), start.clone(), file.id());
+        tasks.spawn(async move {
+            start.wait().await;
+            repo.update(
+                id,
+                &ana,
+                Box::new(move |f: &mut StoredFile| {
+                    let name = format!("{}x", f.content().name.as_str());
+                    Ok(f.replace(&ana, content(&name, "text/plain; charset=utf-8", 1), t0()))
+                }),
+            )
+            .await
+        });
+    }
+    for result in tasks.join_all().await {
+        result.unwrap();
+    }
+    let stored = b.repo.get(file.id(), &ana).await.unwrap();
+    assert_eq!(
+        stored.content().name.as_str(),
+        format!("n{}", "x".repeat(20))
+    );
+}
+
+macro_rules! contract_suite {
+    ($backend:ident: $($case:ident),+ $(,)?) => {
+        mod $backend {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(backend) = super::$backend().await {
+                        super::$case(backend).await;
+                    }
+                }
+            )+
+        }
+    };
+}
+
+macro_rules! all_backends {
+    ($($backend:ident),+) => {
+        $(contract_suite!($backend:
+            add_then_get_round_trips_every_field,
+            adding_the_same_id_twice_is_refused,
+            a_missing_file_is_not_found,
+            another_persons_file_is_not_found_but_an_admin_sees_it,
+            replace_persists_and_stores_its_event,
+            a_failing_closure_changes_nothing,
+            delete_removes_the_file_and_stores_its_event,
+            the_list_shows_own_files_most_recently_changed_first,
+            concurrent_replaces_never_lose_an_update,
+        );)+
+    };
+}
+
+all_backends!(memory);
+// db:sqlite:begin
+all_backends!(sqlite);
+// db:sqlite:end
+// db:postgres:begin
+all_backends!(postgres);
+// db:postgres:end
+// db:libsql:begin
+all_backends!(libsql);
+// db:libsql:end

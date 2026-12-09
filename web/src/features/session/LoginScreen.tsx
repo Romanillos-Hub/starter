@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -30,21 +30,28 @@ export function LoginScreen({
   home,
 }: {
   expired: boolean;
-  onLoggedIn: () => void;
+  /** Resolves when the page after the login is on screen. */
+  onLoggedIn: () => Promise<void>;
   home: { href: string; isSite: boolean };
 }) {
   const { t } = useTranslation();
   const id = useId();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
   const { errors, isSubmitting } = form.formState;
+  // Signed in: the form stays locked until this screen goes away. The router
+  // may still be loading the next page when the request answers.
+  const [signedIn, setSignedIn] = useState(false);
+  const pending = isSubmitting || signedIn;
 
   const submit = form.handleSubmit(async ({ email, password }) => {
     try {
       await session.login(email, password);
-      onLoggedIn();
     } catch (error) {
       form.setError("root", { message: errorMessage(error) });
+      return;
     }
+    setSignedIn(true);
+    await onLoggedIn();
   });
 
   return (
@@ -74,39 +81,42 @@ export function LoginScreen({
               </Alert>
             )}
             <form onSubmit={submit} noValidate>
-              <FieldGroup>
-                <Field invalid={!!errors.email}>
-                  <FieldLabel htmlFor={`${id}-email`}>{t("session.email")}</FieldLabel>
-                  <Input
-                    id={`${id}-email`}
-                    type="email"
-                    autoComplete="username"
-                    aria-invalid={!!errors.email}
-                    aria-describedby={errors.email ? `${id}-email-error` : undefined}
-                    {...form.register("email")}
-                  />
-                  <FieldError id={`${id}-email-error`}>
-                    {errors.email?.message && t(errors.email.message as MessageKey)}
-                  </FieldError>
-                </Field>
-                <Field invalid={!!errors.password}>
-                  <FieldLabel htmlFor={`${id}-password`}>{t("session.password")}</FieldLabel>
-                  <Input
-                    id={`${id}-password`}
-                    type="password"
-                    autoComplete="current-password"
-                    aria-invalid={!!errors.password}
-                    aria-describedby={errors.password ? `${id}-password-error` : undefined}
-                    {...form.register("password")}
-                  />
-                  <FieldError id={`${id}-password-error`}>
-                    {errors.password?.message && t(errors.password.message as MessageKey)}
-                  </FieldError>
-                </Field>
-                <Button type="submit" disabled={isSubmitting}>
-                  {t("session.submit")}
-                </Button>
-              </FieldGroup>
+              {/* disabled fieldset: nothing in the form can change or submit while signing in. */}
+              <fieldset disabled={pending} className="contents">
+                <FieldGroup>
+                  <Field invalid={!!errors.email}>
+                    <FieldLabel htmlFor={`${id}-email`}>{t("session.email")}</FieldLabel>
+                    <Input
+                      id={`${id}-email`}
+                      type="email"
+                      autoComplete="username"
+                      aria-invalid={!!errors.email}
+                      aria-describedby={errors.email ? `${id}-email-error` : undefined}
+                      {...form.register("email")}
+                    />
+                    <FieldError id={`${id}-email-error`}>
+                      {errors.email?.message && t(errors.email.message as MessageKey)}
+                    </FieldError>
+                  </Field>
+                  <Field invalid={!!errors.password}>
+                    <FieldLabel htmlFor={`${id}-password`}>{t("session.password")}</FieldLabel>
+                    <Input
+                      id={`${id}-password`}
+                      type="password"
+                      autoComplete="current-password"
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? `${id}-password-error` : undefined}
+                      {...form.register("password")}
+                    />
+                    <FieldError id={`${id}-password-error`}>
+                      {errors.password?.message && t(errors.password.message as MessageKey)}
+                    </FieldError>
+                  </Field>
+                  <Button type="submit" pending={pending}>
+                    {pending ? t("session.submitting") : t("session.submit")}
+                  </Button>
+                </FieldGroup>
+              </fieldset>
             </form>
           </CardContent>
         </Card>

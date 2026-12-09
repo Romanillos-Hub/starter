@@ -32,6 +32,7 @@
     "email": "Correo electrónico",
     "password": "Contraseña",
     "submit": "Entrar",
+    "submitting": "Entrando…",
     "expired": "Tu sesión ha caducado. Entra otra vez y sigo donde lo dejaste.",
     "logout": "Salir",
     "toSite": "Ir a la web de {name}"
@@ -68,6 +69,11 @@
       "title": "Notas, de principio a fin",
       "body": "Un ejemplo completo: lista, escribir, editar y borrar, con cada estado (cargando, vacía, error, no encontrada).",
       "action": "Ver las notas"
+    },
+    "files": {
+      "title": "Archivos: subir, ver y borrar",
+      "body": "Subo archivos de hasta 10 MB, decido su tipo por el contenido y los sirvo con enlaces firmados que caducan en minutos.",
+      "action": "Ver los archivos"
     },
     "site": {
       "title": "La web pública",
@@ -133,6 +139,75 @@
       "crumb": "Nota"
     }
   },
+  "files": {
+    "title": "Archivos",
+    "new": "Subir un archivo",
+    "loading": "Cargo los archivos…",
+    "loadError": "No he podido cargar los archivos.",
+    "empty": {
+      "title": "Aún no hay archivos",
+      "body": "Sube el primero y aparecerá aquí."
+    },
+    "updated": "Cambiado el {date}",
+    "summary": "{kind} · {size}",
+    "kinds": {
+      "image": "Imagen",
+      "pdf": "PDF",
+      "text": "Texto",
+      "other": "Archivo"
+    },
+    "details": {
+      "label": "Detalles",
+      "kind": "Tipo",
+      "size": "Tamaño",
+      "uploaded": "Subido",
+      "updated": "Cambiado"
+    },
+    "download": "Descargar",
+    "view": "Ver en el navegador",
+    "replace": "Sustituir",
+    "preview": {
+      "label": "Vista previa",
+      "image": "Vista previa de «{name}»",
+      "text": "Contenido de «{name}»",
+      "pdf": "Los PDF se abren en otra pestaña: usa «Ver en el navegador».",
+      "none": "No puedo mostrar este tipo de archivo en el navegador. Descárgalo para abrirlo.",
+      "linksError": "No he podido preparar los enlaces para ver y descargar el archivo.",
+      "cut": "Solo muestro el principio. Descárgalo para verlo entero."
+    },
+    "form": {
+      "drop": "Arrastra un archivo aquí",
+      "choose": "Elegir un archivo",
+      "hint": "Hasta {maxMb} MB. Las imágenes, los PDF y los textos se pueden ver sin descargarlos.",
+      "chosen": "Archivo elegido",
+      "upload": "Subir el archivo",
+      "replace": "Sustituir el archivo",
+      "uploading": "Subiendo «{name}»",
+      "progress": "{percent} % de {size}",
+      "required": "Elige un archivo.",
+      "tooLarge": "Este archivo ocupa {size}; el máximo son {maxMb} MB.",
+      "empty": "Este archivo está vacío."
+    },
+    "replaceTitle": "Sustituir «{name}»",
+    "replaceHelp": "El archivo nuevo ocupa su lugar, con su nombre. El anterior lo borro.",
+    "done": {
+      "uploaded": "He subido «{name}».",
+      "replaced": "He sustituido el archivo por «{name}».",
+      "deleted": "He borrado «{name}»."
+    },
+    "delete": {
+      "action": "Borrar",
+      "title": "¿Borrar «{name}»?",
+      "body": "Lo borro del servidor y no podrás recuperarlo.",
+      "yes": "Borrar"
+    },
+    "notFound": {
+      "title": "No encuentro ese archivo",
+      "body": "Puede que se haya borrado, que el enlace esté mal o que no sea tuyo.",
+      "back": "Ver los archivos",
+      "crumb": "Archivo"
+    }
+  },
   "errors": {
     "network": "No he podido conectar. Comprueba tu conexión y prueba de nuevo.",
     "invalid-credentials": "El correo o la contraseña no coinciden.",
@@ -146,6 +221,14 @@
     "note-title-too-long": "El título puede tener hasta {max} caracteres.",
     "note-body-too-long": "El texto puede tener hasta {max} caracteres.",
     "note-already-exists": "Ya hay una nota con ese identificador. Guárdala otra vez y le doy uno nuevo.",
-    "note-not-found": "No encuentro esa nota."
+    "note-not-found": "No encuentro esa nota.",
+    "file-name-required": "El archivo necesita un nombre.",
+    "file-name-too-long": "El nombre del archivo puede tener hasta {max} caracteres.",
+    "file-empty": "El archivo está vacío.",
+    "file-too-large": "Un archivo puede ocupar como mucho {maxMb} MB.",
+    "file-already-exists": "Ya hay un archivo con ese identificador. Súbelo otra vez y le doy uno nuevo.",
+    "file-missing": "No me ha llegado ningún archivo. Elige uno y prueba otra vez.",
+    "file-not-found": "No encuentro ese archivo.",
+    "file-link-expired": "El enlace ha caducado. Abre el archivo otra vez y te doy uno nuevo."
   }
 }

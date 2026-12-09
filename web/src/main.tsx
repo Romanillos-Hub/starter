@@ -5,6 +5,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { isApiError, session } from "./api";
+import { dropFileNoticeOnReload, type FileNotice } from "./features/files/FileNotice";
 import { dropNoticeOnReload, type NoteNotice } from "./features/notes/NoteNotice";
 import type es from "./i18n/es.json";
 import { routeTree } from "./routeTree.gen";
@@ -27,6 +28,7 @@ session.subscribe(() => {
 });
 
 dropNoticeOnReload();
+dropFileNoticeOnReload();
 
 const router = createRouter({
   routeTree,
@@ -54,6 +56,8 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** What a command just did, shown once on the page it led to. */
     notice?: NoteNotice;
+    /** The same, for files. */
+    fileNotice?: FileNotice;
   }
 }
 
