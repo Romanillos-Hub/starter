@@ -37,7 +37,7 @@ hmac = "0.13"
 # 0.10.0 with one HTTP client per Database shared by its connections,
 # statements outside a transaction that leave no stream on the server, a
 # limit on requests in flight and safe retries. The library is still `libsql`.
-libsql = { package = "libsql-remote-pooled", version = "=0.10.0-hub.1", default-features = false, features = ["remote", "tls"] }
+libsql = { package = "libsql-remote-pooled", version = "=0.10.0-hub.2", default-features = false, features = ["remote", "tls"] }
 # db:libsql:end
 http-body-util = "0.1"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
