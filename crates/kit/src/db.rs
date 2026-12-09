@@ -9,7 +9,6 @@
 //! one backend: the template's `scripts/prune.sh` deletes the backends a
 //! project does not keep. Keep the markers when editing.
 // db:libsql:begin
-use super::libsql_pool::LibsqlPool;
 // db:libsql:end
 
 use crate::messaging::BoxError;
@@ -23,9 +22,10 @@ pub enum Db {
     Postgres(sqlx::PgPool),
     // db:postgres:end
     // db:libsql:begin
-    /// libSQL over HTTP: connections opened once at startup and shared
-    /// (`LibsqlPool`), never one per operation.
-    Libsql(LibsqlPool),
+    /// libSQL over HTTP: one `Database`, opened at startup and shared. It
+    /// holds the HTTP client and its open TCP connections; `connect()` per
+    /// operation is free (the `libsql-remote-pooled` fork, see Cargo.toml).
+    Libsql(std::sync::Arc<libsql::Database>),
     // db:libsql:end
 }
 
@@ -187,12 +187,17 @@ pub async fn connect_sqlite(
 /// libsql-server), with the SQLite migrations applied by the libSQL runner.
 /// `auth_token` is sent as a bearer token; a local server without auth
 /// ignores it.
-pub async fn connect_libsql(url: &str, auth_token: Option<&str>) -> Result<LibsqlPool, BoxError> {
+pub async fn connect_libsql(
+    url: &str,
+    auth_token: Option<&str>,
+) -> Result<std::sync::Arc<libsql::Database>, BoxError> {
+    // The fork's defaults: 16 requests in flight, 10 s to wait for a turn,
+    // idle TCP connections kept 20 s.
     let db = libsql::Builder::new_remote(url.to_owned(), auth_token.unwrap_or("").to_owned())
         .build()
         .await?;
     super::libsql_migrate::run(&db, super::libsql_migrate::embedded()).await?;
-    Ok(LibsqlPool::open(&db, super::libsql_pool::DEFAULT_SIZE)?)
+    Ok(std::sync::Arc::new(db))
 }
 // db:libsql:end
 
@@ -213,9 +218,20 @@ impl Db {
             }
             // db:postgres:end
             // db:libsql:begin
-            // HTTP requests, no connection pool: nothing to report.
-            Self::Libsql(_) => {
-                let _ = telemetry;
+            // Requests in flight, as a pool of `max_concurrent_requests` slots
+            // (no limit: as many slots as requests in flight).
+            Self::Libsql(db) => {
+                fn slots(db: &libsql::Database) -> (usize, usize) {
+                    db.stats().map_or((0, 0), |s| {
+                        let size = s.max_concurrent_requests.unwrap_or(s.in_flight);
+                        (size, size.saturating_sub(s.in_flight))
+                    })
+                }
+                let (p, q) = (db.clone(), db.clone());
+                telemetry.observe_pool(
+                    move || u32::try_from(slots(&p).0).unwrap_or(u32::MAX),
+                    move || slots(&q).1,
+                );
             } // db:libsql:end
         }
     }
@@ -259,7 +275,7 @@ impl crate::health::HealthCheck for DbHealth {
             Db::Postgres(pool) => sqlx::query("SELECT 1").execute(pool).await.map(|_| ())?,
             // db:postgres:end
             // db:libsql:begin
-            Db::Libsql(db) => db.conn().await.query("SELECT 1", ()).await.map(|_| ())?,
+            Db::Libsql(db) => db.connect()?.query("SELECT 1", ()).await.map(|_| ())?,
             // db:libsql:end
         }
         Ok(())

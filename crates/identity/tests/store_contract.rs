@@ -82,9 +82,7 @@ async fn libsql() -> Fixture {
         .unwrap();
     adapters::libsql::migrate(&db).await.unwrap();
     Some((
-        Arc::new(adapters::libsql::LibsqlIdentityStore::new(
-            adapters::libsql_pool::LibsqlPool::open(&db, 2).unwrap(),
-        )),
+        Arc::new(adapters::libsql::LibsqlIdentityStore::new(Arc::new(db))),
         Box::new(()),
     ))
 }

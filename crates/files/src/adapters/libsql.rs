@@ -1,13 +1,12 @@
 //! libSQL repository and read model (Bunny Database, libsql-server). The SQL
 //! and the stored shapes are SQLite's (same migrations); the client is the
-//! `libsql` crate over HTTP, on the connections the server opened once at
-//! startup (`kit::libsql_pool`). A write is one interactive transaction: it
+//! `libsql` crate over HTTP, through the one `libsql::Database` the server
+//! opened at startup. A write is one interactive transaction: it
 //! starts with `BEGIN IMMEDIATE` (SQLite's `SELECT ... FOR UPDATE`), and the
 //! outbox insert rides in it with the file change, all or nothing.
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kit::libsql_pool::LibsqlPool;
 use libsql::{Connection, Transaction, TransactionBehavior, params};
 use time::{
     OffsetDateTime, PrimitiveDateTime, format_description::BorrowedFormatItem,
@@ -26,7 +25,7 @@ use crate::{
 };
 
 pub struct LibsqlFiles {
-    db: LibsqlPool,
+    db: std::sync::Arc<libsql::Database>,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
     outbox_wake: Arc<Notify>,
@@ -146,19 +145,20 @@ async fn fetch_all(
 }
 
 impl LibsqlFiles {
-    pub fn new(db: LibsqlPool, outbox_wake: Arc<Notify>) -> Self {
+    pub fn new(db: std::sync::Arc<libsql::Database>, outbox_wake: Arc<Notify>) -> Self {
         Self { db, outbox_wake }
     }
 
-    async fn conn(&self) -> Connection {
-        self.db.conn().await
+    /// A connection for one operation: free, it shares the `Database`'s HTTP
+    /// client (the `libsql-remote-pooled` fork).
+    fn conn(&self) -> Result<Connection, FileError> {
+        self.db.connect().map_err(FileError::infra)
     }
 
     async fn begin(&self) -> Result<Transaction, FileError> {
         // Take the single write lock up front. A deferred BEGIN reads first
         // and fails with SQLITE_BUSY when two writers race to upgrade.
-        self.conn()
-            .await
+        self.conn()?
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .await
             .map_err(FileError::infra)
@@ -300,7 +300,7 @@ impl FileRepository for LibsqlFiles {
     }
 
     async fn get(&self, id: FileId, actor: &Actor) -> Result<StoredFile, FileError> {
-        let file = fetch_one(&self.conn().await, id)
+        let file = fetch_one(&self.conn()?, id)
             .await?
             .ok_or(FileError::NotFound)?
             .into_domain()?;
@@ -324,7 +324,7 @@ impl FileRepository for LibsqlFiles {
 #[async_trait]
 impl FilesReadModel for LibsqlFiles {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
-        let conn = self.conn().await;
+        let conn = self.conn()?;
         let rows = if actor.role == Role::Admin {
             fetch_all(
                 &conn,
@@ -344,7 +344,7 @@ impl FilesReadModel for LibsqlFiles {
     }
 
     async fn by_id(&self, id: FileId, actor: &Actor) -> Result<FileView, FileError> {
-        match fetch_one(&self.conn().await, id).await? {
+        match fetch_one(&self.conn()?, id).await? {
             Some(row) if may_access(actor, UserId::from_uuid(row.owner)) => row.into_view(),
             _ => Err(FileError::NotFound),
         }

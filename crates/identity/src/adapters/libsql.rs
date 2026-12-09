@@ -2,7 +2,6 @@
 //! Same SQL and schema as the SQLite store (it applies the SQLite
 //! migrations); the client is the `libsql` crate. Write transactions are
 //! interactive over HTTP and start with `BEGIN IMMEDIATE`, as on SQLite.
-use crate::adapters::libsql_pool::LibsqlPool;
 
 use libsql::{Connection, Transaction, TransactionBehavior, params};
 use uuid::Uuid;
@@ -14,7 +13,7 @@ use crate::domain::{
 };
 
 pub struct LibsqlIdentityStore {
-    db: LibsqlPool,
+    db: std::sync::Arc<libsql::Database>,
 }
 
 /// Applies `migrations/sqlite` with the libSQL runner. In a project the
@@ -56,17 +55,18 @@ async fn finish<T>(tx: Transaction, result: Result<T, IdentityError>) -> Result<
 }
 
 impl LibsqlIdentityStore {
-    pub fn new(db: LibsqlPool) -> Self {
+    pub fn new(db: std::sync::Arc<libsql::Database>) -> Self {
         Self { db }
     }
 
-    async fn conn(&self) -> Connection {
-        self.db.conn().await
+    /// A connection for one operation: free, it shares the `Database`'s HTTP
+    /// client (the `libsql-remote-pooled` fork).
+    fn conn(&self) -> Result<Connection, IdentityError> {
+        self.db.connect().map_err(IdentityError::infra)
     }
 
     async fn begin(&self) -> Result<Transaction, IdentityError> {
-        self.conn()
-            .await
+        self.conn()?
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .await
             .map_err(IdentityError::infra)
@@ -77,7 +77,7 @@ impl LibsqlIdentityStore {
         clause: &str,
         value: libsql::Value,
     ) -> Result<Option<User>, IdentityError> {
-        let conn = self.conn().await;
+        let conn = self.conn()?;
         let mut rows = conn
             .query(
                 &format!(
@@ -228,8 +228,7 @@ impl UserStore for LibsqlIdentityStore {
 #[async_trait::async_trait]
 impl RefreshStore for LibsqlIdentityStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
-        self.conn()
-            .await
+        self.conn()?
             .execute(
                 "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
                  VALUES (?1, ?2, ?3, ?4)",
@@ -254,8 +253,7 @@ impl RefreshStore for LibsqlIdentityStore {
     }
 
     async fn revoke_user(&self, user_id: UserId) -> Result<(), IdentityError> {
-        self.conn()
-            .await
+        self.conn()?
             .execute(
                 "DELETE FROM identity_refresh_tokens WHERE user_id = ?1",
                 [blob(user_id.as_uuid())],
@@ -267,8 +265,7 @@ impl RefreshStore for LibsqlIdentityStore {
 
     async fn revoke_family(&self, token_hash: &[u8]) -> Result<(), IdentityError> {
         // One statement, so it is atomic on its own.
-        self.conn()
-            .await
+        self.conn()?
             .execute(
                 "DELETE FROM identity_refresh_tokens WHERE family IN
                    (SELECT family FROM identity_refresh_tokens WHERE token_hash = ?1)",
