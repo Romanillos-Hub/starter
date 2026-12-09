@@ -1872,9 +1872,9 @@ dependencies = [
 
 [[package]]
 name = "libsql-remote-pooled"
-version = "0.10.0-hub.1"
+version = "0.10.0-hub.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26846f2dc5e6fa749c0673f8d37de5581f2d3c24188caf4545e14cfdbf327f0d"
+checksum = "8c362e314fe18fa4259cd0c85d814a066090233456588bd93cfb339cbf0035f9"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1883,6 +1883,7 @@ dependencies = [
  "bytes",
  "fallible-iterator",
  "futures",
+ "h2 0.3.27",
  "http 0.2.12",
  "hyper 0.14.32",
  "hyper-rustls 0.25.0",
@@ -1890,6 +1891,7 @@ dependencies = [
  "libsql-sqlite3-parser",
  "serde",
  "serde_json",
+ "socket2 0.5.10",
  "thiserror 1.0.69",
  "tokio",
  "tokio-util",
