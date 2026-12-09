@@ -1861,7 +1861,8 @@ dependencies = [
 [[package]]
 name = "libsql-hrana"
 version = "0.10.0"
-source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ceb7fa4a6b75b9eeffe2a375bde04ee8f48910d135a83ffd4191ddfd346c25c"
 dependencies = [
  "base64 0.21.7",
  "bytes",
@@ -1872,7 +1873,8 @@ dependencies = [
 [[package]]
 name = "libsql-remote-pooled"
 version = "0.10.0-hub.1"
-source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26846f2dc5e6fa749c0673f8d37de5581f2d3c24188caf4545e14cfdbf327f0d"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1898,7 +1900,8 @@ dependencies = [
 [[package]]
 name = "libsql-sqlite3-parser"
 version = "0.13.0"
-source = "git+https://github.com/Romanillos-Hub/libsql?rev=3a60470c337c3fb020099af900bea5d4515ac71d#3a60470c337c3fb020099af900bea5d4515ac71d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15a90128c708356af8f7d767c9ac2946692c9112b4f74f07b99a01a60680e413"
 dependencies = [
  "bitflags",
  "cc",
