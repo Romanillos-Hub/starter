@@ -13,8 +13,11 @@ use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
     memory::MemoryIdentityStore,
 };
-use app::identity::{CreateUser, Identity, TokenConfig};
-use app::{Application, Clock, Outputs};
+use app::{
+    Application, Clock, Outputs,
+    command::{CreateUser, PasswordGrant},
+    identity::{IdentityOutputs, TokenConfig},
+};
 use axum::{
     Router,
     body::Body,
@@ -53,7 +56,7 @@ struct World {
     app: Router,
     notes: Arc<MemoryNotes>,
     clock: Arc<TestClock>,
-    identity: Arc<Identity>,
+    application: Arc<Application>,
     _dir: tempfile::TempDir,
 }
 
@@ -65,15 +68,6 @@ impl World {
         let auth =
             JwtAuthenticator::new(signer.public_key_pem().as_bytes(), ISSUER, AUDIENCE).unwrap();
         let store = Arc::new(MemoryIdentityStore::default());
-        let identity = Arc::new(Identity::new(
-            store.clone(),
-            store,
-            Arc::new(Argon2Hasher),
-            Arc::new(signer),
-            Arc::new(common::clock::SystemClock),
-            Arc::new(OsRandom),
-            TokenConfig::default(),
-        ));
         let notes = Arc::new(MemoryNotes::default());
         let clock = Arc::new(TestClock(AtomicI64::new(1_800_000_000)));
         let application = Arc::new(Application::new(Outputs {
@@ -83,20 +77,25 @@ impl World {
             file_read: Arc::new(MemoryFiles::default()),
             storage: Arc::new(Storage::memory()),
             clock: clock.clone(),
+            identity: IdentityOutputs {
+                users: store.clone(),
+                refresh: store,
+                hasher: Arc::new(Argon2Hasher),
+                signer: Arc::new(signer),
+                random: Arc::new(OsRandom),
+                tokens: TokenConfig::default(),
+            },
         }));
         let files = FileHttpConfig::new(
             LinkSigner::derive(b"test signing key", "files"),
             DEFAULT_MAX_UPLOAD_BYTES,
         );
-        let app = Router::new().nest(
-            "/api",
-            router(application, identity.clone(), Arc::new(auth), files),
-        );
+        let app = Router::new().nest("/api", router(application.clone(), Arc::new(auth), files));
         Self {
             app,
             notes,
             clock,
-            identity,
+            application,
             _dir: dir,
         }
     }
@@ -108,8 +107,10 @@ impl World {
     /// A new person with `role`, signed in: returns the bearer header value.
     async fn sign_in(&self, role: &str) -> String {
         let email = format!("{role}-{}@starter.test", Uuid::now_v7().simple());
-        self.identity
-            .create_user(CreateUser {
+        self.application
+            .command
+            .create_user
+            .handle(CreateUser {
                 id: UserId::generate(),
                 email: Email::parse(&email).unwrap(),
                 locale: Locale::parse("es").unwrap(),
@@ -119,8 +120,13 @@ impl World {
             .await
             .unwrap();
         let pair = self
-            .identity
-            .password_grant(&email, PASSWORD.into())
+            .application
+            .command
+            .password_grant
+            .handle(PasswordGrant {
+                username: String::from(&email),
+                password: PASSWORD.into(),
+            })
             .await
             .unwrap();
         format!("Bearer {}", pair.access_token)

@@ -1,10 +1,11 @@
-//! The application and identity, built over the adapters.
+//! The application, built over the adapters, and the token keys.
 use std::sync::Arc;
 
 use adapter::crypto::{Argon2Hasher, EdDsaSigner, OsRandom};
 use app::{
     Application, Outputs,
-    identity::{BootstrapAdmin, Identity, TokenConfig},
+    command::BootstrapAdmin,
+    identity::{AccessTokenSigner, IdentityOutputs, TokenConfig},
 };
 use common::{
     auth::{Authenticator, JwtAuthenticator},
@@ -17,7 +18,7 @@ use crate::{
     config::{BootstrapAdminConfig, Config},
 };
 
-pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>) -> Application {
+pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>, auth: &Auth) -> Application {
     Application::new(Outputs {
         notes: adapters.notes.clone(),
         note_read: adapters.notes_read.clone(),
@@ -25,12 +26,21 @@ pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>) -> Applic
         file_read: adapters.files_read.clone(),
         storage,
         clock: Arc::new(SystemClock),
+        identity: IdentityOutputs {
+            users: adapters.users.clone(),
+            refresh: adapters.refresh.clone(),
+            hasher: Arc::new(Argon2Hasher),
+            signer: auth.signer.clone(),
+            random: Arc::new(OsRandom),
+            tokens: TokenConfig::default(),
+        },
     })
 }
 
-/// Identity and the token checker built from its key.
+/// The token keys: the signer identity's grants use and the checker built
+/// from its public key.
 pub struct Auth {
-    pub identity: Arc<Identity>,
+    pub signer: Arc<dyn AccessTokenSigner>,
     /// For the HTTP port: one verifier of the public key, shared.
     pub authenticator: Arc<dyn Authenticator>,
     /// The token-signing key's bytes, from which other signing keys are
@@ -38,13 +48,8 @@ pub struct Auth {
     pub link_secret: Vec<u8>,
 }
 
-/// Identity over the stores, with the signing key from `AUTH_SIGNING_KEY_PEM`
-/// or the key file, and the bootstrap admin created if configured.
-pub async fn identity(
-    config: &Config,
-    adapters: &Adapters,
-    bootstrap: Option<BootstrapAdminConfig>,
-) -> anyhow::Result<Auth> {
+/// The signing key from `AUTH_SIGNING_KEY_PEM` or the key file.
+pub fn auth(config: &Config) -> anyhow::Result<Auth> {
     if !config.auth_issuer_set {
         tracing::warn!(issuer = %config.auth_issuer, "AUTH_ISSUER is not set; using a localhost issuer");
     }
@@ -69,27 +74,29 @@ pub async fn identity(
         &config.auth_issuer,
         &config.auth_audience,
     )?);
-    let identity = Arc::new(Identity::new(
-        adapters.users.clone(),
-        adapters.refresh.clone(),
-        Arc::new(Argon2Hasher),
-        Arc::new(signer),
-        Arc::new(SystemClock),
-        Arc::new(OsRandom),
-        TokenConfig::default(),
-    ));
+    Ok(Auth {
+        signer: Arc::new(signer),
+        authenticator,
+        link_secret,
+    })
+}
+
+/// Create the first administrator, if configured (the `http` unit does it
+/// at startup).
+pub async fn bootstrap_admin(
+    config: &Config,
+    app: &Application,
+    bootstrap: Option<BootstrapAdminConfig>,
+) -> anyhow::Result<()> {
     if let Some(admin) = bootstrap {
-        identity
-            .bootstrap_admin(BootstrapAdmin {
+        app.command
+            .bootstrap_admin
+            .handle(BootstrapAdmin {
                 email: admin.email,
                 password: admin.password,
                 locale: config.default_locale.clone(),
             })
             .await?;
     }
-    Ok(Auth {
-        identity,
-        authenticator,
-        link_secret,
-    })
+    Ok(())
 }

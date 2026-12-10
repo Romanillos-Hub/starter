@@ -1,13 +1,14 @@
-//! The first administrator, created at startup.
+use std::sync::Arc;
+
+use super::{CreateUser, CreateUserHandler};
+use crate::identity::ADMIN_ROLE;
 use domain::{
     UserId,
-    identity::{Email, IdentityError, Locale, PlainPassword, RoleName},
+    identity::{Email, IdentityError, Locale, PlainPassword, RoleName, UserStore},
 };
 
-use super::{ADMIN_ROLE, CreateUser, Identity};
-
 /// Startup bootstrap of the first administrator (`BOOTSTRAP_ADMIN_EMAIL`,
-/// `BOOTSTRAP_ADMIN_PASSWORD`; the server's config reads them).
+/// `BOOTSTRAP_ADMIN_PASSWORD`; the service's config reads them).
 pub struct BootstrapAdmin {
     pub email: Email,
     pub password: PlainPassword,
@@ -15,19 +16,29 @@ pub struct BootstrapAdmin {
     pub locale: Locale,
 }
 
-impl Identity {
-    /// Create the first administrator at startup, if no user has that email
-    /// yet. Idempotent: an existing user (admin or not) is left exactly as
-    /// it is, and its password is never reset. Returns whether a user was
-    /// created.
-    #[tracing::instrument(name = "identity.bootstrap_admin", skip_all, err)]
-    pub async fn bootstrap_admin(&self, cmd: BootstrapAdmin) -> Result<bool, IdentityError> {
+pub struct BootstrapAdminHandler {
+    users: Arc<dyn UserStore>,
+    create_user: CreateUserHandler,
+}
+
+impl BootstrapAdminHandler {
+    pub fn new(users: Arc<dyn UserStore>, create_user: CreateUserHandler) -> Self {
+        Self { users, create_user }
+    }
+
+    /// Create the first administrator, if no user has that email yet.
+    /// Idempotent: an existing user (admin or not) is left exactly as it is,
+    /// and its password is never reset. Returns whether a user was created
+    /// (the one thing this command tells: the caller logs it).
+    #[tracing::instrument(name = "command.bootstrap_admin", skip_all, err)]
+    pub async fn handle(&self, cmd: BootstrapAdmin) -> Result<bool, IdentityError> {
         if self.users.by_email(&cmd.email).await?.is_some() {
             return Ok(false);
         }
         let id = UserId::generate();
         let created = self
-            .create_user(CreateUser {
+            .create_user
+            .handle(CreateUser {
                 id,
                 email: cmd.email,
                 locale: cmd.locale,
