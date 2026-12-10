@@ -1,13 +1,13 @@
 //! Event port: handlers that react to events delivered by the outbox.
 use std::sync::Arc;
 
-use kit::messaging::{Envelope, EventHandler, HandlerError};
+use common::messaging::{Envelope, EventHandler, HandlerError};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::{
     app::{Application, command::RemoveBlob},
-    domain::{BlobId, ErrorKind, FileEvent, FileId},
+    domain::{BlobId, DomainError, ErrorKind, FileEvent, FileId},
 };
 
 /// Removes from storage the bytes a replace or a delete left unreferenced.

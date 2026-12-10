@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use kit::storage::FileStorage;
+use common::storage::FileStorage;
 
 use crate::{
     app::{blob_key, storage_error},

@@ -1,0 +1,87 @@
+# What every layer shares and no business concept lives in. With default
+# features it is pure (errors, actor, clock, pagination, the handler
+# decorator, env config, the event envelope); each piece of infrastructure
+# is a cargo feature, so the domain and app crates never compile axum, sqlx,
+# lettre or object_store:
+#   http       ApiError/ErrorBody, the JWT extractor, correlation id, uploads
+#              and signed links, health and rate-limit routers, the embedded
+#              frontend
+#   db         DATABASE_URL rule, pools, migrations, DbHealth
+#   outbox     durable event delivery from the outbox table (implies db)
+#   telemetry  logs, traces, metrics, /metrics (implies http)
+#   email      outbound email port + SMTP / log / memory mailers
+#   storage    file storage port + S3-compatible / local / memory
+[package]
+name = "common"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+# db:libsql:begin
+# Embeds migrations/sqlite for the libSQL migration runner.
+build = "libsql_build.rs"
+# db:libsql:end
+
+[features]
+default = []
+http = ["dep:axum", "dep:base64", "dep:bytes", "dep:hmac", "dep:jsonwebtoken", "dep:rust-embed", "dep:sha2", "dep:tower-http"]
+db = [
+    "dep:sha2",
+    # db:sqlite,postgres:begin
+    "dep:sqlx",
+    # db:sqlite,postgres:end
+    # db:libsql:begin
+    "dep:libsql",
+    # db:libsql:end
+]
+outbox = ["db"]
+telemetry = ["http", "dep:opentelemetry-otlp", "dep:opentelemetry-prometheus", "dep:opentelemetry_sdk", "dep:prometheus", "dep:tracing-opentelemetry", "dep:tracing-subscriber"]
+email = ["dep:lettre"]
+storage = ["dep:object_store", "dep:bytes"]
+
+[dependencies]
+async-trait.workspace = true
+opentelemetry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+jsonwebtoken = { workspace = true, optional = true }
+lettre = { workspace = true, optional = true }
+# db:libsql:begin
+libsql = { workspace = true, optional = true }
+# db:libsql:end
+object_store = { workspace = true, optional = true }
+opentelemetry-otlp = { workspace = true, optional = true }
+opentelemetry-prometheus = { workspace = true, optional = true }
+opentelemetry_sdk = { workspace = true, optional = true }
+prometheus = { workspace = true, optional = true }
+rust-embed = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+# db:sqlite,postgres:begin
+sqlx = { workspace = true, optional = true }
+# db:sqlite,postgres:end
+tower-http = { workspace = true, optional = true }
+tracing-opentelemetry = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower.workspace = true
+
+# db:libsql:begin
+[[test]]
+name = "libsql_migrate"
+required-features = ["db"]
+# db:libsql:end
+
+[lints]
+workspace = true

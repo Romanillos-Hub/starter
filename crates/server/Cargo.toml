@@ -6,7 +6,7 @@ publish.workspace = true
 build = "build.rs"
 
 [dependencies]
-kit.workspace = true
+common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "email", "storage"] }
 identity.workspace = true
 notes.workspace = true
 files.workspace = true

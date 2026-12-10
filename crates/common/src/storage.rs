@@ -1,4 +1,4 @@
-//! File storage (hub kit): one port, three backends.
+//! File storage (hub common): one port, three backends.
 //!
 //!   S3-compatible  - any provider speaking the S3 protocol (configured with
 //!                    S3_* variables; AWS_* variables are never read)

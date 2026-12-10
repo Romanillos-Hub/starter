@@ -5,7 +5,10 @@ use uuid::Uuid;
 
 use super::event::{NoteDeleted, NoteEdited, NoteEvent, NoteWritten};
 
-pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub use common::{
+    auth::{Actor, Role, UserId},
+    error::{BoxError, DomainError, ErrorKind},
+};
 
 /// One error enum per bounded context. `slug()` is the stable identifier the
 /// frontend translates (listed in `api/openapi/notes.yaml`); `kind()` is all
@@ -29,16 +32,8 @@ pub enum NoteError {
     Infra(#[source] BoxError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorKind {
-    IncorrectInput,
-    Conflict,
-    NotFound,
-    Internal,
-}
-
-impl NoteError {
-    pub fn slug(&self) -> &'static str {
+impl DomainError for NoteError {
+    fn slug(&self) -> &'static str {
         match self {
             Self::TitleRequired => "note-title-required",
             Self::TitleTooLong => "note-title-too-long",
@@ -49,8 +44,7 @@ impl NoteError {
         }
     }
 
-    /// The values the message mentions, for the frontend's translation.
-    pub fn params(&self) -> Vec<(&'static str, i64)> {
+    fn params(&self) -> Vec<(&'static str, i64)> {
         match self {
             Self::TitleTooLong => vec![("max", as_param(Title::MAX_CHARS))],
             Self::BodyTooLong => vec![("max", as_param(Body::MAX_CHARS))],
@@ -58,7 +52,7 @@ impl NoteError {
         }
     }
 
-    pub fn kind(&self) -> ErrorKind {
+    fn kind(&self) -> ErrorKind {
         match self {
             Self::TitleRequired | Self::TitleTooLong | Self::BodyTooLong => {
                 ErrorKind::IncorrectInput
@@ -68,7 +62,9 @@ impl NoteError {
             Self::Infra(_) => ErrorKind::Internal,
         }
     }
+}
 
+impl NoteError {
     pub fn infra(e: impl Into<BoxError>) -> Self {
         Self::Infra(e.into())
     }
@@ -90,19 +86,6 @@ impl NoteId {
     pub fn generate() -> Self {
         Self(Uuid::now_v7())
     }
-    pub fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-    pub fn as_uuid(&self) -> Uuid {
-        self.0
-    }
-}
-
-/// The `sub` of the caller's access token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct UserId(Uuid);
-
-impl UserId {
     pub fn from_uuid(id: Uuid) -> Self {
         Self(id)
     }
@@ -150,22 +133,6 @@ impl Body {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// The roles this context knows. A role name it has never heard of grants
-/// nothing: such a person is a plain member.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Member,
-    Admin,
-}
-
-/// Who is acting. Passed explicitly to every repository call that touches
-/// a note: authorization cannot be forgotten if it is a parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Actor {
-    pub id: UserId,
-    pub role: Role,
 }
 
 // --- Aggregate -----------------------------------------------------------

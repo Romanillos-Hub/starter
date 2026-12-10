@@ -1,4 +1,4 @@
-//! Health endpoints (hub kit).
+//! Health endpoints (hub common).
 //!
 //!   GET /healthz  liveness: the process is up and serving. Checks nothing
 //!                 else, on purpose: a container orchestrator restarts a
@@ -15,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(feature = "http")]
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde::Serialize;
 
@@ -153,6 +154,7 @@ impl Health {
     }
 }
 
+#[cfg(feature = "http")]
 pub fn router(health: Arc<Health>) -> Router {
     Router::new()
         .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
@@ -160,6 +162,7 @@ pub fn router(health: Arc<Health>) -> Router {
         .with_state(health)
 }
 
+#[cfg(feature = "http")]
 async fn serve(State(health): State<Arc<Health>>) -> (StatusCode, Json<Report>) {
     let report = health.report().await;
     let code = if report.status == Status::Down {

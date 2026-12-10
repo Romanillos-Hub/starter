@@ -1,41 +1,48 @@
 //! HTTP port for `api/openapi/notes.yaml` (nested under `/api` by the
 //! server). Handlers translate, call the application, translate back.
-pub mod auth;
 pub mod types;
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
     Json, Router,
     extract::{
-        Path, Request, State,
+        Path, State,
         rejection::{JsonRejection, PathRejection},
     },
-    http::{HeaderValue, StatusCode, header},
-    middleware::{self, Next},
+    http::{StatusCode, header},
+    middleware::{self},
     response::{IntoResponse, Response},
     routing::get,
 };
-use kit::messaging::with_correlation_id;
 use uuid::Uuid;
 
-use self::{
-    auth::{AuthActor, Authenticator},
-    types::{EditNoteBody, ErrorBody, NoteResponse, WriteNoteBody},
-};
+use self::types::{EditNoteBody, NoteResponse, WriteNoteBody};
 use crate::{
     app::{
         Application,
         command::{DeleteNote, EditNote, WriteNote},
         query::{NoteById, NoteView, VisibleNotes},
     },
-    domain::{Body, ErrorKind, NoteError, NoteId, Title},
+    domain::{Body, NoteId, Title},
+};
+
+use common::{
+    auth::{AuthActor, Authenticator},
+    error::ApiError,
+    web::correlation_id,
 };
 
 #[derive(Clone)]
 pub struct HttpState {
     app: Arc<Application>,
     auth: Arc<dyn Authenticator>,
+}
+
+impl axum::extract::FromRef<HttpState> for Arc<dyn Authenticator> {
+    fn from_ref(state: &HttpState) -> Self {
+        state.auth.clone()
+    }
 }
 
 pub fn router(app: Arc<Application>, auth: Arc<dyn Authenticator>) -> Router {
@@ -145,98 +152,4 @@ fn to_wire(note: NoteView) -> NoteResponse {
         created_at: note.created_at,
         updated_at: note.updated_at,
     }
-}
-
-// --- Errors: the ONE place a domain error becomes an HTTP status ----------
-
-pub struct ApiError {
-    status: StatusCode,
-    body: ErrorBody,
-}
-
-impl ApiError {
-    fn plain(status: StatusCode, slug: &str, message: &str) -> Self {
-        Self {
-            status,
-            body: ErrorBody {
-                slug: slug.to_owned(),
-                message: message.to_owned(),
-                params: BTreeMap::default(),
-            },
-        }
-    }
-
-    fn unauthenticated() -> Self {
-        Self::plain(
-            StatusCode::UNAUTHORIZED,
-            "unauthenticated",
-            "authentication required",
-        )
-    }
-
-    /// Malformed JSON, a missing field, a path id that is not a UUID.
-    fn invalid_request(rejection: impl std::fmt::Display) -> Self {
-        tracing::debug!(%rejection, "invalid request");
-        Self::plain(
-            StatusCode::BAD_REQUEST,
-            "invalid-request",
-            "the request is malformed",
-        )
-    }
-}
-
-impl From<NoteError> for ApiError {
-    fn from(err: NoteError) -> Self {
-        let status = match err.kind() {
-            ErrorKind::IncorrectInput => StatusCode::BAD_REQUEST,
-            ErrorKind::NotFound => StatusCode::NOT_FOUND,
-            ErrorKind::Conflict => StatusCode::CONFLICT,
-            ErrorKind::Internal => {
-                // The cause goes to the log, never to the client.
-                tracing::error!(error = ?err, "request failed with an internal error");
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        };
-        if err.kind() == ErrorKind::Internal {
-            return Self::plain(status, err.slug(), "internal error");
-        }
-        Self {
-            status,
-            body: ErrorBody {
-                slug: err.slug().to_owned(),
-                message: err.to_string(),
-                params: err
-                    .params()
-                    .into_iter()
-                    .map(|(name, value)| (name.to_owned(), value.into()))
-                    .collect(),
-            },
-        }
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
-    }
-}
-
-// --- Middleware -----------------------------------------------------------
-
-/// Take the caller's `x-request-id` or mint one, make it the correlation id
-/// for everything this request causes (stored on outbox events, restored
-/// when their handlers run), and echo it back.
-async fn correlation_id(request: Request, next: Next) -> Response {
-    let id = request
-        .headers()
-        .get("x-request-id")
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.is_empty() && v.len() <= 128)
-        .map_or_else(|| Uuid::now_v7().to_string(), str::to_owned);
-
-    let mut response = with_correlation_id(id.clone(), next.run(request)).await;
-    if let Ok(value) = HeaderValue::from_str(&id) {
-        response.headers_mut().insert("x-request-id", value);
-    }
-    response
 }

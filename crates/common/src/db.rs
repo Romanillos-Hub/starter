@@ -203,6 +203,7 @@ pub async fn connect_libsql(
 
 impl Db {
     /// Report this pool's connections on `/metrics`.
+    #[cfg(feature = "telemetry")]
     pub fn observe(&self, telemetry: &crate::telemetry::Telemetry) {
         match self {
             // db:sqlite:begin

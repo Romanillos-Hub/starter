@@ -1,4 +1,4 @@
-//! The libSQL migration runner (`kit::libsql_migrate`). A copy of the
+//! The libSQL migration runner (`common::libsql_migrate`). A copy of the
 //! runner tests in the hub-backend skill's reference crate.
 //!
 //! Cases that need a server run only when `LIBSQL_TEST_URL` is set (plus
@@ -7,7 +7,7 @@
 //! bookkeeping table and creates tables with unique names.
 use std::sync::Arc;
 
-use kit::libsql_migrate::{self, MigrateError, Migration};
+use common::libsql_migrate::{self, MigrateError, Migration};
 use uuid::Uuid;
 
 async fn server() -> Option<libsql::Database> {
