@@ -10,6 +10,11 @@ import 'dev/dev.just'
 
 default: check
 
+# Run `just check` before every push (.githooks/pre-push).
+hooks:
+    git config core.hooksPath .githooks
+    @echo "git hooks enabled: pushing now runs just check"
+
 # Everything that must pass before a change is done.
 check: fmt-check lint features toolchain infra-test web-check
 
