@@ -27,4 +27,4 @@ cargo llvm-cov report --html --output-dir target/coverage/html \
 pnpm --dir web install --frozen-lockfile >/dev/null
 pnpm --dir web coverage
 
-python3 -I scripts/badges.py --coverage target/coverage/rust.json web/coverage/coverage-summary.json
+python3 -I -B scripts/badges.py --coverage target/coverage/rust.json web/coverage/coverage-summary.json

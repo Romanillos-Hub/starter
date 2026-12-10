@@ -13,3 +13,5 @@ web/playwright-report
 /web/coverage
 *.profraw
 lcov.info
+
+__pycache__/

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -59,10 +60,24 @@ class Http:
             with urllib.request.urlopen(req, timeout=30) as res:
                 raw = res.read()
         except urllib.error.HTTPError as e:
-            raise ApiError(f"{method} {url} answered {e.code}: {e.read()[:500].decode(errors='replace')}") from e
+            raise ApiError(f"{method} {url} answered {e.code}{error_message(e.read())}") from e
         except urllib.error.URLError as e:
             raise ApiError(f"{method} {url} failed: {e.reason}") from e
         return json.loads(raw) if raw.strip() else None
+
+
+def error_message(raw: bytes) -> str:
+    """`: <message>` from bunny's error body, or nothing. Never the raw body:
+    it may echo what was sent."""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return ""
+    if isinstance(body, dict):
+        for key in ("Message", "message", "error", "Error"):
+            if isinstance(body.get(key), str):
+                return f": {body[key][:200]}"
+    return ""
 
 
 def items(payload: Any) -> list[dict]:
@@ -99,8 +114,26 @@ def parse_env(text: str) -> dict[str, str]:
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            out[k.strip()] = v.strip()
+            out[k.strip()] = unquote(v.strip())
     return out
+
+
+def unquote(v: str) -> str:
+    """Strip ONE matching pair of surrounding quotes, as dotenv files have."""
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        return v[1:-1]
+    return v
+
+
+NAME = re.compile(r"[A-Za-z0-9-]+")
+
+
+def checked_name(what: str, name: str | None) -> str:
+    """A resource name is only letters, digits and dashes; anything else is
+    refused before it reaches bunny."""
+    if not name or not NAME.fullmatch(name):
+        raise ValueError(f"{what} name {name!r} must match [A-Za-z0-9-]+")
+    return name
 
 
 def value(cfg: dict, env: dict[str, str], key: str, default: str | None = None) -> str | None:
@@ -124,7 +157,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
     plan = Plan()
 
     # --- the app (created by `just ship`) -------------------------------------
-    app_name = f"{env['DEPLOY_SERVICE']}-{env_name}"
+    app_name = f"{checked_name('service', env.get('DEPLOY_SERVICE'))}-{checked_name('environment', env_name)}"
     apps = items(http.request("GET", f"{MC}/apps?perPage=1000"))
     app = next((a for a in apps if a.get("name") == app_name), None)
     if app is None:
@@ -137,7 +170,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
     if zones:
         existing = {z.get("Name") for z in items(http.request("GET", f"{CORE}/storagezone?page=1&perPage=1000"))}
         for z in zones:
-            name = value(z, env, "name")
+            name = checked_name("storage zone", value(z, env, "name"))
             region = z.get("region", "DE")
             if name in existing:
                 plan.add("note", f"storage zone {name}", "exists", changes=False)
@@ -151,7 +184,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
     # --- database ---------------------------------------------------------------
     if "database" in cfg:
         d = cfg["database"]
-        name = value(d, env, "name")
+        name = checked_name("database", value(d, env, "name"))
         region = value(d, env, "region")
         existing = {x.get("name") for x in items(http.request("GET", f"{DB}/databases"))}
         if name in existing:

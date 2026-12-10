@@ -42,7 +42,7 @@ toolchain:
 
 # Every scenario in features/ has a test that points at it.
 features:
-    python3 -I scripts/check-features.py
+    python3 -I -B scripts/check-features.py
 
 # Everything, on memory and every database backend this project keeps:
 # SQLite on temp files, Postgres and libSQL in throwaway containers; file
