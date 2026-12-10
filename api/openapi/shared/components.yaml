@@ -1,0 +1,54 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# Components every hub API shares, defined once (hub-backend,
+# references/openapi.md, "Shared components"). Not an API itself: it has no
+# paths, and the generators only read the specs next to this folder, which
+# point here with
+#   $ref: "./shared/components.yaml#/components/<kind>/<name>"
+openapi: 3.1.0
+info:
+  title: Shared components
+  version: 0.1.0
+paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from `POST /oauth/token` (crates/identity).
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: The resource's id, chosen by the client when it was created.
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: The one error shape of every hub API.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests; `Retry-After` says when to try again.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [slug, message]
+      properties:
+        slug: { type: string, description: Stable identifier; translate this. }
+        message: { type: string, description: English text for developers. }
+        params:
+          type: object
+          additionalProperties: true
+          description: 'Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own.'

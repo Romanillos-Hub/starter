@@ -27,7 +27,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -47,7 +48,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -66,7 +68,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -91,7 +94,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
                 /** @description The signed part of a link from `getFileLinks`. */
                 token: string;
             };
@@ -155,7 +159,7 @@ export interface components {
             slug: string;
             /** @description English text for developers. */
             message: string;
-            /** @description Values to interpolate into the translation, e.g. {"max": 10485760, "maxMb": 10} for file-too-large. */
+            /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
             params?: {
                 [key: string]: unknown;
             };
@@ -174,6 +178,7 @@ export interface components {
         /** @description Too many requests; `Retry-After` says when to try again. */
         RateLimited: {
             headers: {
+                /** @description Seconds to wait before trying again. */
                 "Retry-After"?: number;
                 [name: string]: unknown;
             };
@@ -183,7 +188,8 @@ export interface components {
         };
     };
     parameters: {
-        FileId: string;
+        /** @description The resource's id, chosen by the client when it was created. */
+        Id: string;
     };
     requestBodies: never;
     headers: never;
@@ -237,6 +243,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            /** @description `file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
             413: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -246,7 +253,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -271,7 +279,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -294,7 +303,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -314,6 +324,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            /** @description `file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
             413: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -323,7 +334,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -348,7 +360,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["FileId"];
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
                 /** @description The signed part of a link from `getFileLinks`. */
                 token: string;
             };

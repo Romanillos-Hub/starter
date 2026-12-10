@@ -33,8 +33,8 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Note" }
-        "401": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
     post:
       operationId: writeNote
       tags: [Notes]
@@ -51,16 +51,13 @@ paths:
           headers:
             Location:
               schema: { type: string }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "400": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "409": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
   /notes/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
+      - $ref: "./shared/components.yaml#/components/parameters/Id"
     get:
       operationId: getNote
       tags: [Notes]
@@ -72,9 +69,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Note" }
-        "401": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
     put:
       operationId: editNote
       tags: [Notes]
@@ -87,10 +84,10 @@ paths:
             schema: { $ref: "#/components/schemas/EditNote" }
       responses:
         "204": { description: Edited. }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "400": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
     delete:
       operationId: deleteNote
       tags: [Notes]
@@ -98,31 +95,14 @@ paths:
       x-error-slugs: [note-not-found]
       responses:
         "204": { description: Deleted. }
-        "401": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
 # Slugs any operation can answer.
 x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request]
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  responses:
-    Error:
-      description: The one error shape of every hub API.
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
-    RateLimited:
-      description: Too many requests; `Retry-After` says when to try again.
-      headers:
-        Retry-After:
-          schema: { type: integer }
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+    bearerAuth: { $ref: "./shared/components.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
     Note:
       type: object
@@ -147,13 +127,3 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 120, description: Trimmed by the server. }
         body: { type: string, maxLength: 10000 }
-    Error:
-      type: object
-      required: [slug, message]
-      properties:
-        slug: { type: string, description: Stable identifier; translate this. }
-        message: { type: string, description: English text for developers. }
-        params:
-          type: object
-          additionalProperties: true
-          description: 'Values to interpolate into the translation, e.g. {"max": 120}.'

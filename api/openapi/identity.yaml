@@ -28,29 +28,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
-        "401": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/RateLimited" }
+        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
 x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited]
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  responses:
-    Error:
-      description: The one error shape of every hub API.
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
-    RateLimited:
-      description: Too many requests; `Retry-After` says when to try again.
-      headers:
-        Retry-After:
-          schema: { type: integer }
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+    bearerAuth: { $ref: "./shared/components.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
     Me:
       type: object
@@ -61,12 +44,3 @@ components:
         roles:
           type: array
           items: { type: string }
-    Error:
-      type: object
-      required: [slug, message]
-      properties:
-        slug: { type: string }
-        message: { type: string }
-        params:
-          type: object
-          additionalProperties: true

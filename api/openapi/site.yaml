@@ -27,15 +27,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Site" }
-        "404": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
 x-error-slugs: [not-found]
 components:
-  responses:
-    Error:
-      description: The one error shape of every hub API.
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
   schemas:
     Site:
       type: object
@@ -45,12 +39,3 @@ components:
           type: string
           format: uri
           description: The site's origin, e.g. https://example.org (no trailing slash).
-    Error:
-      type: object
-      required: [slug, message]
-      properties:
-        slug: { type: string }
-        message: { type: string }
-        params:
-          type: object
-          additionalProperties: true
