@@ -12,7 +12,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use common::{
     config::Env, db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig,
 };
-use identity::domain::{Email, Locale, PlainPassword};
+use domain::identity::{Email, Locale, PlainPassword};
 // kind:site:begin
 use site::port::hosts::Hosts;
 // kind:site:end
