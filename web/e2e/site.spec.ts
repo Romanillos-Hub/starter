@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 /**
- * The public site (crates/site), rendered by the real server on its own
+ * The public site (site/ and crates/port/src/site), rendered by the real server on its own
  * host: http://localhost:<port> here, while the app answers on 127.0.0.1.
  * No JavaScript of ours runs on these pages; the browser checks what the
  * server's unit tests cannot: the stylesheet and fonts load under the CSP,

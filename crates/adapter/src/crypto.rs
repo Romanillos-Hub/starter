@@ -34,8 +34,8 @@ impl RandomBytes for OsRandom {
     }
 }
 
-/// The claims every hub API expects (see the reference crate's
-/// `ports/http/auth.rs`, which verifies exactly these).
+/// The claims every hub API expects (`common::auth::JwtAuthenticator`
+/// verifies exactly these).
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AccessClaims {
     pub sub: Uuid,

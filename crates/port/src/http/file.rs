@@ -1,4 +1,4 @@
-//! HTTP port for `api/openapi/files.yaml` (nested under `/api` by the
+//! HTTP port for `api/openapi/file.yaml` (nested under `/api` by the
 //! server). Handlers translate, call the application, translate back.
 //!
 //! Uploads are `multipart/form-data`, read with a size cap (`common::files`).

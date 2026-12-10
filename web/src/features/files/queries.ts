@@ -1,13 +1,13 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { data, filesApi, upload } from "@/api";
-import type { components } from "@/api/files";
+import type { components } from "@/api/file";
 
 export type StoredFile = components["schemas"]["File"];
 export type FileLinks = components["schemas"]["FileLinks"];
 
 /**
  * The upload limit the server enforces by default (`UPLOAD_MAX_BYTES`,
- * api/openapi/files.yaml). The screen checks it first to save a pointless
+ * api/openapi/file.yaml). The screen checks it first to save a pointless
  * upload; the server stays the judge, and its error carries its own limit.
  */
 export const MAX_MB = 10;

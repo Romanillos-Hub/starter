@@ -5,7 +5,7 @@ use super::{Body, Title};
 use crate::{BoxError, DomainError, ErrorKind};
 
 /// One error enum per bounded context. `slug()` is the stable identifier the
-/// frontend translates (listed in `api/openapi/notes.yaml`); `kind()` is all
+/// frontend translates (listed in `api/openapi/note.yaml`); `kind()` is all
 /// a port needs to pick a status code.
 #[derive(Debug, thiserror::Error)]
 pub enum NoteError {

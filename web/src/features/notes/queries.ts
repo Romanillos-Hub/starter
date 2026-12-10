@@ -1,11 +1,11 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { data, notesApi } from "@/api";
-import type { components } from "@/api/notes";
+import type { components } from "@/api/note";
 
 export type Note = components["schemas"]["Note"];
 export type NoteInput = components["schemas"]["EditNote"];
 
-/** The limits the API enforces (api/openapi/notes.yaml). The server stays the judge. */
+/** The limits the API enforces (api/openapi/note.yaml). The server stays the judge. */
 export const TITLE = { max: 120 } as const;
 export const BODY = { max: 10_000 } as const;
 
