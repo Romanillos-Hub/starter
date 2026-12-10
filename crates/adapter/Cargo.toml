@@ -1,0 +1,33 @@
+# OUTPUTS: what the domain and the app reach the world through. Repositories
+# and read models, one implementation per backend (memory, which tests use,
+# plus each database), all held to one contract suite in tests/it.
+[package]
+name = "adapter"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { workspace = true, features = ["db", "outbox"] }
+domain.workspace = true
+app.workspace = true
+async-trait.workspace = true
+# db:libsql:begin
+libsql.workspace = true
+# db:libsql:end
+serde.workspace = true
+serde_json.workspace = true
+# db:sqlite,postgres:begin
+sqlx.workspace = true
+# db:sqlite,postgres:end
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+port.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

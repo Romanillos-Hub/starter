@@ -28,6 +28,22 @@ pub async fn with_correlation_id<F: Future>(id: String, fut: F) -> F::Output {
     CORRELATION_ID.scope(id, fut).await
 }
 
+/// A domain event as the outbox stores it: a stable wire name
+/// (`<context>.<EventName>`, never renamed in production) and a JSON payload.
+pub trait DomainEvent {
+    fn name(&self) -> &'static str;
+    fn payload(&self) -> serde_json::Value;
+}
+
+/// The envelopes for `events`, carrying the current correlation id.
+pub fn to_envelopes<E: DomainEvent>(events: &[E]) -> Vec<Envelope> {
+    let correlation_id = current_correlation_id();
+    events
+        .iter()
+        .map(|e| Envelope::new(e.name(), e.payload(), correlation_id.clone()))
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Envelope {
     /// Unique per event. Handlers use it as their idempotency key.

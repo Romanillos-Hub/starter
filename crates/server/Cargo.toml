@@ -8,7 +8,10 @@ build = "build.rs"
 [dependencies]
 common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "email", "storage"] }
 identity.workspace = true
-notes.workspace = true
+domain.workspace = true
+app.workspace = true
+adapter.workspace = true
+port.workspace = true
 files.workspace = true
 # kind:site:begin
 site.workspace = true

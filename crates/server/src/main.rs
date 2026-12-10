@@ -15,7 +15,9 @@ mod contact;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+use app::{Application, Outputs, query::NoteReadModel};
 use axum::Router;
+use common::clock::SystemClock;
 use common::{
     auth::{Authenticator, JwtAuthenticator},
     db::{self, Db, DbHealth},
@@ -28,6 +30,7 @@ use common::{
     telemetry,
     web::{self, WebConfig},
 };
+use domain::note::NoteRepository;
 use files::{
     app::query::FilesReadModel,
     domain::FileRepository,
@@ -40,12 +43,7 @@ use identity::{
     app::{BootstrapAdmin, Identity, TokenConfig},
     domain::{RefreshStore, UserStore},
 };
-use notes::{
-    adapter::SystemClock,
-    app::{Application, query::NotesReadModel},
-    domain::NoteRepository,
-    port::event::LogNoteActivity,
-};
+use port::event::LogNoteActivity;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
@@ -283,11 +281,11 @@ impl Contexts {
         storage: Arc<dyn storage::FileStorage>,
     ) -> Self {
         Self {
-            notes: Arc::new(Application::new(
-                adapters.notes.clone(),
-                adapters.notes_read.clone(),
-                Arc::new(SystemClock),
-            )),
+            notes: Arc::new(Application::new(Outputs {
+                notes: adapters.notes.clone(),
+                note_read: adapters.notes_read.clone(),
+                clock: Arc::new(SystemClock),
+            })),
             files: Arc::new(files::app::Application::new(
                 adapters.files.clone(),
                 adapters.files_read.clone(),
@@ -310,7 +308,7 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
     let api = Router::new()
         .nest(
             "/api",
-            notes::port::http::router(contexts.notes, auth.authenticator.clone())
+            port::http::router(contexts.notes, auth.authenticator.clone())
                 .merge(files::port::http::router(
                     contexts.files,
                     auth.authenticator,
@@ -342,7 +340,7 @@ struct Adapters {
     users: Arc<dyn UserStore>,
     refresh: Arc<dyn RefreshStore>,
     notes: Arc<dyn NoteRepository>,
-    notes_read: Arc<dyn NotesReadModel>,
+    notes_read: Arc<dyn NoteReadModel>,
     files: Arc<dyn FileRepository>,
     files_read: Arc<dyn FilesReadModel>,
     outbox: Arc<dyn OutboxStore>,
@@ -353,9 +351,9 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
+                use adapter::sqlite::SqliteNotes;
                 use files::adapter::sqlite::SqliteFiles;
                 use identity::adapter::sqlite::SqliteIdentityStore;
-                use notes::adapter::sqlite::SqliteNotes;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(SqliteFiles::new(pool.clone(), wake.clone()));
@@ -372,9 +370,9 @@ impl Adapters {
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
+                use adapter::postgres::PgNotes;
                 use files::adapter::postgres::PgFiles;
                 use identity::adapter::postgres::PgIdentityStore;
-                use notes::adapter::postgres::PgNotes;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(PgFiles::new(pool.clone(), wake.clone()));
@@ -391,9 +389,9 @@ impl Adapters {
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
+                use adapter::libsql::LibsqlNotes;
                 use files::adapter::libsql::LibsqlFiles;
                 use identity::adapter::libsql::LibsqlIdentityStore;
-                use notes::adapter::libsql::LibsqlNotes;
                 // One Database (one HTTP client) for the whole app.
                 let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
                 let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));
