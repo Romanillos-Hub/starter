@@ -116,6 +116,8 @@ fn operations_router(service: &Service, health: Arc<Health>) -> Router {
 async fn app_router(service: &Service, operations: Router) -> anyhow::Result<Router> {
     let config = service.config();
     let auth = service.auth().await?;
+    let app = service.app().await?;
+    service.bootstrap_admin().await?;
     let files = FileHttpConfig::new(
         LinkSigner::derive(&auth.link_secret, "files"),
         config.upload_max_bytes,
@@ -125,17 +127,12 @@ async fn app_router(service: &Service, operations: Router) -> anyhow::Result<Rou
     let api = Router::new()
         .nest(
             "/api",
-            port::http::router(
-                service.app().await?.clone(),
-                auth.identity.clone(),
-                auth.authenticator.clone(),
-                files,
-            ),
+            port::http::router(app.clone(), auth.authenticator.clone(), files),
         )
         .merge(
             config
                 .auth_rate_limit
-                .layer(port::http::identity::oauth_router(auth.identity.clone())),
+                .layer(port::http::identity::oauth_router(app.clone())),
         );
     // The general limit covers the API, not health probes, metrics or the
     // frontend's files (one page load is a couple of dozen requests).
@@ -183,7 +180,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_event_unit_builds_without_identity() {
+    async fn the_event_unit_builds_without_the_router() {
         let Some((service, _dir)) = Service::for_test() else {
             return;
         };

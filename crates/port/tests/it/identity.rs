@@ -11,7 +11,8 @@ use adapter::{
 };
 use app::{
     Application, Clock, Outputs,
-    identity::{AccessTokenSigner, CreateUser, Identity, TokenConfig},
+    command::{CreateUser, PasswordGrant, RefreshGrant, RevokeAll},
+    identity::{AccessTokenSigner, IdentityOutputs, TokenConfig},
 };
 use axum::{
     body::Body,
@@ -46,7 +47,7 @@ impl Clock for TestClock {
 }
 
 struct World {
-    identity: Arc<Identity>,
+    app: Arc<Application>,
     store: Arc<MemoryIdentityStore>,
     clock: Arc<TestClock>,
     public_key_pem: String,
@@ -60,17 +61,24 @@ fn world() -> World {
     let public_key_pem = signer.public_key_pem().to_owned();
     let store = Arc::new(MemoryIdentityStore::default());
     let clock = Arc::new(TestClock(AtomicI64::new(unix_now())));
-    let identity = Arc::new(Identity::new(
-        store.clone(),
-        store.clone(),
-        Arc::new(Argon2Hasher),
-        Arc::new(signer),
-        clock.clone(),
-        Arc::new(OsRandom),
-        TokenConfig::default(),
-    ));
+    let app = Arc::new(Application::new(Outputs {
+        notes: Arc::new(MemoryNotes::default()),
+        note_read: Arc::new(MemoryNotes::default()),
+        files: Arc::new(MemoryFiles::default()),
+        file_read: Arc::new(MemoryFiles::default()),
+        storage: Arc::new(Storage::memory()),
+        clock: clock.clone(),
+        identity: IdentityOutputs {
+            users: store.clone(),
+            refresh: store.clone(),
+            hasher: Arc::new(Argon2Hasher),
+            signer: Arc::new(signer),
+            random: Arc::new(OsRandom),
+            tokens: TokenConfig::default(),
+        },
+    }));
     World {
-        identity,
+        app,
         store,
         clock,
         public_key_pem,
@@ -81,8 +89,10 @@ fn world() -> World {
 async fn ana(world: &World, roles: &[&str]) -> UserId {
     let id = UserId::generate();
     world
-        .identity
-        .create_user(CreateUser {
+        .app
+        .command
+        .create_user
+        .handle(CreateUser {
             id,
             email: Email::parse("ana@example.es").unwrap(),
             locale: Locale::parse("es").unwrap(),
@@ -113,8 +123,13 @@ async fn password_grant_issues_a_verifiable_token_with_roles() {
 
     // Email matching is case-insensitive.
     let pair = w
-        .identity
-        .password_grant("Ana@Example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("Ana@Example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
     let claims = verify(&w, &pair.access_token);
@@ -144,7 +159,15 @@ async fn every_credential_failure_looks_the_same() {
         ("not an email", PASSWORD),
         ("off@example.es", PASSWORD),
     ] {
-        let res = w.identity.password_grant(username, password.into()).await;
+        let res = w
+            .app
+            .command
+            .password_grant
+            .handle(PasswordGrant {
+                username: String::from(username),
+                password: password.into(),
+            })
+            .await;
         assert!(
             matches!(res, Err(IdentityError::InvalidCredentials)),
             "{username}"
@@ -157,24 +180,47 @@ async fn refresh_rotates_and_reuse_logs_the_family_out() {
     let w = world();
     ana(&w, &[]).await;
     let first = w
-        .identity
-        .password_grant("ana@example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("ana@example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
 
     let second = w
-        .identity
-        .refresh_grant(&first.refresh_token)
+        .app
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&first.refresh_token),
+        })
         .await
         .unwrap();
     assert_ne!(first.refresh_token, second.refresh_token);
     verify(&w, &second.access_token);
 
     // The old token is replayed (a thief, or a confused client).
-    let replay = w.identity.refresh_grant(&first.refresh_token).await;
+    let replay = w
+        .app
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&first.refresh_token),
+        })
+        .await;
     assert!(matches!(replay, Err(IdentityError::InvalidRefreshToken)));
     // ...which also kills the token that was legitimately issued after it.
-    let after = w.identity.refresh_grant(&second.refresh_token).await;
+    let after = w
+        .app
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&second.refresh_token),
+        })
+        .await;
     assert!(matches!(after, Err(IdentityError::InvalidRefreshToken)));
 }
 
@@ -183,15 +229,27 @@ async fn refresh_token_expires() {
     let w = world();
     ana(&w, &[]).await;
     let pair = w
-        .identity
-        .password_grant("ana@example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("ana@example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
     w.clock.0.fetch_add(
         TokenConfig::default().refresh_ttl_secs + 1,
         Ordering::SeqCst,
     );
-    let res = w.identity.refresh_grant(&pair.refresh_token).await;
+    let res = w
+        .app
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&pair.refresh_token),
+        })
+        .await;
     assert!(matches!(res, Err(IdentityError::InvalidRefreshToken)));
 }
 
@@ -200,12 +258,29 @@ async fn revoke_all_ends_every_session() {
     let w = world();
     let id = ana(&w, &[]).await;
     let pair = w
-        .identity
-        .password_grant("ana@example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("ana@example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
-    w.identity.revoke_all(id).await.unwrap();
-    let res = w.identity.refresh_grant(&pair.refresh_token).await;
+    w.app
+        .command
+        .revoke_all
+        .handle(RevokeAll { user_id: id })
+        .await
+        .unwrap();
+    let res = w
+        .app
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&pair.refresh_token),
+        })
+        .await;
     assert!(matches!(res, Err(IdentityError::InvalidRefreshToken)));
 }
 
@@ -233,7 +308,7 @@ async fn post_token(w: &World, form: &str) -> (StatusCode, Option<String>, serde
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(form.to_owned()))
         .unwrap();
-    let res = oauth_router(w.identity.clone()).oneshot(req).await.unwrap();
+    let res = oauth_router(w.app.clone()).oneshot(req).await.unwrap();
     let status = res.status();
     let cache = res
         .headers()
@@ -298,7 +373,7 @@ async fn post_form(w: &World, path: &str, form: &str) -> (StatusCode, Option<Str
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(form.to_owned()))
         .unwrap();
-    let res = oauth_router(w.identity.clone()).oneshot(req).await.unwrap();
+    let res = oauth_router(w.app.clone()).oneshot(req).await.unwrap();
     let status = res.status();
     let cache = res
         .headers()
@@ -390,19 +465,8 @@ async fn revoke_endpoint_rejects_a_malformed_request() {
 async fn get_me(w: &World, authorization: Option<&str>) -> (StatusCode, serde_json::Value) {
     // The real JSON API router, as the server nests it, over memory adapters.
     let auth = JwtAuthenticator::new(w.public_key_pem.as_bytes(), ISSUER, AUDIENCE).unwrap();
-    let application = Arc::new(Application::new(Outputs {
-        notes: Arc::new(MemoryNotes::default()),
-        note_read: Arc::new(MemoryNotes::default()),
-        files: Arc::new(MemoryFiles::default()),
-        file_read: Arc::new(MemoryFiles::default()),
-        storage: Arc::new(Storage::memory()),
-        clock: Arc::new(common::clock::SystemClock),
-    }));
     let files = FileHttpConfig::new(LinkSigner::derive(b"k", "files"), DEFAULT_MAX_UPLOAD_BYTES);
-    let app = axum::Router::new().nest(
-        "/api",
-        router(application, w.identity.clone(), Arc::new(auth), files),
-    );
+    let app = axum::Router::new().nest("/api", router(w.app.clone(), Arc::new(auth), files));
     let mut req = Request::builder().uri("/api/me");
     if let Some(value) = authorization {
         req = req.header(header::AUTHORIZATION, value);
@@ -418,8 +482,13 @@ async fn me_returns_the_caller() {
     let w = world();
     let id = ana(&w, &["member", "admin"]).await;
     let pair = w
-        .identity
-        .password_grant("ana@example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("ana@example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
     let (status, body) = get_me(&w, Some(&format!("Bearer {}", pair.access_token))).await;
@@ -439,8 +508,13 @@ async fn me_without_a_valid_token_is_401() {
     let w = world();
     ana(&w, &[]).await;
     let pair = w
-        .identity
-        .password_grant("ana@example.es", PASSWORD.into())
+        .app
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from("ana@example.es"),
+            password: PASSWORD.into(),
+        })
         .await
         .unwrap();
     // A token from another project (another key, same claims).

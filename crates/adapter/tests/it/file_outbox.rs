@@ -73,6 +73,7 @@ async fn unused_content_is_removed_after_delivery(
         file_read: read.clone(),
         storage: storage.clone(),
         clock: Arc::new(SystemClock),
+        identity: crate::unused_identity(),
     }));
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),
@@ -142,6 +143,7 @@ async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
         file_read: files.clone(),
         storage: storage.clone(),
         clock: Arc::new(SystemClock),
+        identity: crate::unused_identity(),
     }));
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),

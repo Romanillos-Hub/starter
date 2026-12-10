@@ -1,9 +1,10 @@
 //! The starter's composition root. In order:
 //!
 //!   config -> telemetry -> the units `SERVE` names (default both):
-//!     event: database (runs migrations) -> application -> outbox dispatchers
-//!     http:  database -> identity (+ the bootstrap admin) -> application ->
-//!            router (the app; with `--kind site`, also the public site,
+//!     event: database (runs migrations) -> token keys -> application ->
+//!            outbox dispatchers
+//!     http:  database -> token keys -> application (+ the bootstrap admin)
+//!            -> router (the app; with `--kind site`, also the public site,
 //!            each on its own host) -> serve
 //!   -> graceful shutdown.
 //!

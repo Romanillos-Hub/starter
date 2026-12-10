@@ -1,4 +1,5 @@
 //! `GET /me` (under `/api`): the caller, as stored now.
+use app::query::CurrentUser;
 use axum::{Json, extract::State, http::StatusCode};
 use common::{auth::AuthActor, error::ApiError};
 use serde::Serialize;
@@ -18,7 +19,13 @@ pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
 ) -> Result<Json<MeResponse>, ApiError> {
-    match state.identity.me(actor.id).await {
+    match state
+        .app
+        .query
+        .current_user
+        .handle(CurrentUser { user_id: actor.id })
+        .await
+    {
         Ok(Some(me)) => Ok(Json(MeResponse {
             id: me.id.as_uuid(),
             email: me.email.as_str().to_owned(),

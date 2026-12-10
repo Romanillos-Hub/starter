@@ -15,7 +15,7 @@ mod token;
 
 use std::sync::Arc;
 
-use app::identity::Identity;
+use app::Application;
 use axum::{
     Json, Router,
     http::{StatusCode, header},
@@ -26,11 +26,11 @@ use serde::Serialize;
 
 use super::HttpState;
 
-pub fn oauth_router(identity: Arc<Identity>) -> Router {
+pub fn oauth_router(app: Arc<Application>) -> Router {
     Router::new()
         .route("/oauth/token", post(token::handle))
         .route("/oauth/revoke", post(revoke::handle))
-        .with_state(identity)
+        .with_state(app)
 }
 
 /// `GET /me` (nested under `/api` with the rest of the JSON API).

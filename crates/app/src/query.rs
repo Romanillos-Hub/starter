@@ -2,12 +2,14 @@
 //! `crate::dto` (public fields; not domain entities, not `OpenAPI` types)
 //! from a read-model trait declared here, by its consumer, and implemented
 //! by an adapter with whatever SQL is fastest.
+mod current_user;
 mod file_by_id;
 mod file_content;
 mod note_by_id;
 mod visible_files;
 mod visible_notes;
 
+pub use current_user::{CurrentUser, CurrentUserHandler};
 pub use file_by_id::{FileById, FileByIdHandler};
 pub use file_content::{FileBytes, FileContent, FileContentHandler};
 pub use note_by_id::{NoteById, NoteByIdHandler};
