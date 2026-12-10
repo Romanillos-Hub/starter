@@ -8,12 +8,16 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
-use adapter::memory::MemoryNotes;
+use adapter::memory::{MemoryFiles, MemoryNotes};
 use app::{Application, Clock, Outputs};
 use axum::{
     Router,
     body::Body,
     http::{Method, Request, StatusCode, header},
+};
+use common::{
+    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
+    storage::Storage,
 };
 use domain::note::NoteEvent;
 use http_body_util::BodyExt;
@@ -25,7 +29,7 @@ use identity::{
     app::{CreateUser, Identity, TokenConfig},
     domain::{Email, Locale, PlainPassword, RoleName, UserId},
 };
-use port::http::router;
+use port::http::{file::FileHttpConfig, router};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
@@ -74,9 +78,16 @@ impl World {
         let application = Arc::new(Application::new(Outputs {
             notes: notes.clone(),
             note_read: notes.clone(),
+            files: Arc::new(MemoryFiles::default()),
+            file_read: Arc::new(MemoryFiles::default()),
+            storage: Arc::new(Storage::memory()),
             clock: clock.clone(),
         }));
-        let app = Router::new().nest("/api", router(application, Arc::new(auth)));
+        let files = FileHttpConfig::new(
+            LinkSigner::derive(b"test signing key", "files"),
+            DEFAULT_MAX_UPLOAD_BYTES,
+        );
+        let app = Router::new().nest("/api", router(application, Arc::new(auth), files));
         Self {
             app,
             notes,
