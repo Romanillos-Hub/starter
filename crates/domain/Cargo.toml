@@ -1,0 +1,21 @@
+# The business rules: aggregates, value objects, events and the repository
+# traits they are stored through. No I/O: Cargo.toml is the dependency rule,
+# so this crate cannot reach the app, adapter or port crates, a database or
+# a web framework (common's default features are pure).
+[package]
+name = "domain"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+common.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

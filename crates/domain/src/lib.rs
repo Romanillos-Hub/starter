@@ -1,0 +1,10 @@
+//! The business rules, one module per aggregate (`note.rs` + `note/`):
+//! entities and value objects with private fields and constructors
+//! (`Note::write` for the business, `Note::rehydrate` for repositories),
+//! events, errors, and the repository trait each is stored through. No I/O.
+pub mod note;
+
+pub use common::{
+    auth::{Actor, Role, UserId},
+    error::{BoxError, DomainError, ErrorKind},
+};
