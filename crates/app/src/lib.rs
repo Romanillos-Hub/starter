@@ -16,6 +16,7 @@ pub use blob::blob_key;
 pub use common::clock::Clock;
 use common::storage::FileStorage;
 use domain::{file::FileRepository, note::NoteRepository};
+use identity::{IdentityOutputs, TokenIssuer};
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {
@@ -31,6 +32,12 @@ pub struct Commands {
     pub replace_file: command::ReplaceFileHandler,
     pub delete_file: command::DeleteFileHandler,
     pub remove_blob: command::RemoveBlobHandler,
+    pub create_user: command::CreateUserHandler,
+    pub bootstrap_admin: command::BootstrapAdminHandler,
+    pub password_grant: command::PasswordGrantHandler,
+    pub refresh_grant: command::RefreshGrantHandler,
+    pub revoke: command::RevokeHandler,
+    pub revoke_all: command::RevokeAllHandler,
 }
 
 pub struct Queries {
@@ -39,6 +46,7 @@ pub struct Queries {
     pub visible_files: query::VisibleFilesHandler,
     pub file_by_id: query::FileByIdHandler,
     pub file_content: query::FileContentHandler,
+    pub current_user: query::CurrentUserHandler,
 }
 
 /// What the application is built over: the outputs the adapters provide.
@@ -50,6 +58,7 @@ pub struct Outputs {
     /// Where file bytes live (S3 or a local folder; memory in tests).
     pub storage: Arc<dyn FileStorage>,
     pub clock: Arc<dyn Clock>,
+    pub identity: IdentityOutputs,
 }
 
 impl Application {
@@ -61,7 +70,24 @@ impl Application {
             file_read,
             storage,
             clock,
+            identity,
         } = out;
+        let IdentityOutputs {
+            users,
+            refresh,
+            hasher,
+            signer,
+            random,
+            tokens,
+        } = identity;
+        let issuer = Arc::new(TokenIssuer {
+            refresh: refresh.clone(),
+            signer,
+            clock: clock.clone(),
+            random,
+            config: tokens,
+        });
+        let create_user = command::CreateUserHandler::new(users.clone(), hasher.clone());
         Self {
             command: Commands {
                 write_note: command::WriteNoteHandler::new(notes.clone(), clock.clone()),
@@ -75,10 +101,28 @@ impl Application {
                 replace_file: command::ReplaceFileHandler::new(
                     files.clone(),
                     storage.clone(),
-                    clock,
+                    clock.clone(),
                 ),
                 delete_file: command::DeleteFileHandler::new(files),
                 remove_blob: command::RemoveBlobHandler::new(storage.clone()),
+                bootstrap_admin: command::BootstrapAdminHandler::new(
+                    users.clone(),
+                    create_user.clone(),
+                ),
+                create_user,
+                password_grant: command::PasswordGrantHandler::new(
+                    users.clone(),
+                    hasher,
+                    issuer.clone(),
+                ),
+                refresh_grant: command::RefreshGrantHandler::new(
+                    users.clone(),
+                    refresh.clone(),
+                    clock,
+                    issuer,
+                ),
+                revoke: command::RevokeHandler::new(refresh.clone()),
+                revoke_all: command::RevokeAllHandler::new(refresh),
             },
             query: Queries {
                 visible_notes: query::VisibleNotesHandler::new(note_read.clone()),
@@ -86,6 +130,7 @@ impl Application {
                 visible_files: query::VisibleFilesHandler::new(file_read.clone()),
                 file_by_id: query::FileByIdHandler::new(file_read.clone()),
                 file_content: query::FileContentHandler::new(file_read, storage),
+                current_user: query::CurrentUserHandler::new(users),
             },
         }
     }

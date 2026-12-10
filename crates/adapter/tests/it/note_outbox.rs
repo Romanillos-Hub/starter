@@ -69,6 +69,7 @@ async fn note_events_reach_the_handler_once(
         file_read: Arc::new(MemoryFiles::default()),
         storage: Arc::new(Storage::memory()),
         clock: Arc::new(SystemClock),
+        identity: crate::unused_identity(),
     });
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),

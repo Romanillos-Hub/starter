@@ -1,7 +1,10 @@
 //! `POST /oauth/token` (RFC 6749): the password and `refresh_token` grants.
 use std::sync::Arc;
 
-use app::identity::Identity;
+use app::{
+    Application,
+    command::{PasswordGrant, RefreshGrant},
+};
 use axum::{
     Form, Json,
     extract::{State, rejection::FormRejection},
@@ -30,7 +33,7 @@ pub(super) struct TokenResponse {
 }
 
 pub(super) async fn handle(
-    State(identity): State<Arc<Identity>>,
+    State(app): State<Arc<Application>>,
     form: Result<Form<TokenRequest>, FormRejection>,
 ) -> Response {
     let Ok(Form(req)) = form else {
@@ -47,10 +50,16 @@ pub(super) async fn handle(
         req.refresh_token,
     ) {
         ("password", Some(username), Some(password), _) => {
-            identity.password_grant(&username, password).await
+            app.command
+                .password_grant
+                .handle(PasswordGrant { username, password })
+                .await
         }
         ("refresh_token", _, _, Some(refresh_token)) => {
-            identity.refresh_grant(&refresh_token).await
+            app.command
+                .refresh_grant
+                .handle(RefreshGrant { refresh_token })
+                .await
         }
         ("password" | "refresh_token", ..) => {
             return error(

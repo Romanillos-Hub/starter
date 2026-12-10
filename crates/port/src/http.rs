@@ -8,14 +8,13 @@ pub mod note;
 
 use std::sync::Arc;
 
-use app::{Application, identity::Identity};
+use app::Application;
 use axum::{Router, extract::FromRef, middleware};
 use common::{auth::Authenticator, web::correlation_id};
 
 #[derive(Clone)]
 pub struct HttpState {
     pub(crate) app: Arc<Application>,
-    pub(crate) identity: Arc<Identity>,
     pub(crate) auth: Arc<dyn Authenticator>,
     pub(crate) file: file::FileHttpConfig,
 }
@@ -28,7 +27,6 @@ impl FromRef<HttpState> for Arc<dyn Authenticator> {
 
 pub fn router(
     app: Arc<Application>,
-    identity: Arc<Identity>,
     auth: Arc<dyn Authenticator>,
     file: file::FileHttpConfig,
 ) -> Router {
@@ -37,10 +35,5 @@ pub fn router(
         .merge(file::router(&file))
         .merge(identity::router())
         .layer(middleware::from_fn(correlation_id))
-        .with_state(HttpState {
-            app,
-            identity,
-            auth,
-            file,
-        })
+        .with_state(HttpState { app, auth, file })
 }

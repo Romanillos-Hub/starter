@@ -1,22 +1,14 @@
-//! Identity's use cases, behind one facade (`Identity`): they RETURN data
-//! (tokens), which is why they are not commands. One file per operation
-//! (`identity/<operation>.rs`). The dependencies that involve secrets or time are traits so
-//! tests can control them and so the algorithms can be replaced in one place.
+//! What identity's commands and query share: the outputs they need (the
+//! dependencies that involve secrets or time are traits, so tests can
+//! control them and the algorithms can be replaced in one place), the token
+//! settings, and the token issuer both grants use. The operations
+//! themselves live one per file in `command/` and `query/`.
 use std::sync::Arc;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-mod bootstrap_admin;
-mod create_user;
-mod me;
-mod password_grant;
-mod refresh_grant;
-mod revoke;
-mod revoke_all;
-
-pub use self::{bootstrap_admin::BootstrapAdmin, create_user::CreateUser, me::Me};
 use common::clock::Clock;
 use domain::{
     BoxError,
@@ -65,43 +57,32 @@ pub struct TokenPair {
 /// decision; by hub convention `admin` may see and change everything.
 pub const ADMIN_ROLE: &str = "admin";
 
-pub struct Identity {
-    users: Arc<dyn UserStore>,
-    refresh: Arc<dyn RefreshStore>,
-    hasher: Arc<dyn PasswordHasher>,
-    signer: Arc<dyn AccessTokenSigner>,
-    clock: Arc<dyn Clock>,
-    random: Arc<dyn RandomBytes>,
-    config: TokenConfig,
-    /// Hash of a throwaway password, verified against when the email is
-    /// unknown so that "no such user" takes as long as "wrong password".
-    decoy_hash: String,
+/// What identity is built over (part of `crate::Outputs`).
+pub struct IdentityOutputs {
+    pub users: Arc<dyn UserStore>,
+    pub refresh: Arc<dyn RefreshStore>,
+    pub hasher: Arc<dyn PasswordHasher>,
+    pub signer: Arc<dyn AccessTokenSigner>,
+    pub random: Arc<dyn RandomBytes>,
+    pub tokens: TokenConfig,
 }
 
-impl Identity {
-    pub fn new(
-        users: Arc<dyn UserStore>,
-        refresh: Arc<dyn RefreshStore>,
-        hasher: Arc<dyn PasswordHasher>,
-        signer: Arc<dyn AccessTokenSigner>,
-        clock: Arc<dyn Clock>,
-        random: Arc<dyn RandomBytes>,
-        config: TokenConfig,
-    ) -> Self {
-        let decoy_hash = hasher.hash("decoy password, never a real credential");
-        Self {
-            users,
-            refresh,
-            hasher,
-            signer,
-            clock,
-            random,
-            config,
-            decoy_hash,
-        }
-    }
+/// Mints a token pair and stores the refresh token's hash. Shared by the
+/// password and refresh grants.
+pub(crate) struct TokenIssuer {
+    pub(crate) refresh: Arc<dyn RefreshStore>,
+    pub(crate) signer: Arc<dyn AccessTokenSigner>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) random: Arc<dyn RandomBytes>,
+    pub(crate) config: TokenConfig,
+}
 
-    async fn issue(&self, user: &User, family: Uuid) -> Result<TokenPair, IdentityError> {
+impl TokenIssuer {
+    pub(crate) async fn issue(
+        &self,
+        user: &User,
+        family: Uuid,
+    ) -> Result<TokenPair, IdentityError> {
         let now = self.clock.now().unix_timestamp();
         let mut raw = [0u8; 32];
         self.random.fill(&mut raw);
@@ -125,25 +106,28 @@ impl Identity {
             expires_in: self.config.access_ttl_secs,
         })
     }
+}
 
-    // Password hashing is CPU-heavy by design; keep it off the async workers.
-    async fn hash_off_thread(&self, password: PlainPassword) -> Result<String, IdentityError> {
-        let hasher = self.hasher.clone();
-        tokio::task::spawn_blocking(move || hasher.hash(password.expose()))
-            .await
-            .map_err(IdentityError::infra)
-    }
+/// Password hashing is CPU-heavy by design; keep it off the async workers.
+pub(crate) async fn hash_off_thread(
+    hasher: &Arc<dyn PasswordHasher>,
+    password: PlainPassword,
+) -> Result<String, IdentityError> {
+    let hasher = hasher.clone();
+    tokio::task::spawn_blocking(move || hasher.hash(password.expose()))
+        .await
+        .map_err(IdentityError::infra)
+}
 
-    async fn verify_off_thread(
-        &self,
-        password: String,
-        hash: String,
-    ) -> Result<bool, IdentityError> {
-        let hasher = self.hasher.clone();
-        tokio::task::spawn_blocking(move || hasher.verify(&password, &hash))
-            .await
-            .map_err(IdentityError::infra)
-    }
+pub(crate) async fn verify_off_thread(
+    hasher: &Arc<dyn PasswordHasher>,
+    password: String,
+    hash: String,
+) -> Result<bool, IdentityError> {
+    let hasher = hasher.clone();
+    tokio::task::spawn_blocking(move || hasher.verify(&password, &hash))
+        .await
+        .map_err(IdentityError::infra)
 }
 
 /// Refresh tokens are 256 random bits, so a plain SHA-256 is enough to store
