@@ -24,7 +24,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use common::{
-    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
+    file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
     storage::Storage,
 };
 use domain::note::NoteEvent;

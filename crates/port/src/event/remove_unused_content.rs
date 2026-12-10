@@ -5,7 +5,7 @@ use common::messaging::{Envelope, EventHandler, HandlerError};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use app::{Application, command::RemoveBlob};
+use app::command::{RemoveBlob, RemoveBlobHandler};
 use domain::{
     DomainError, ErrorKind,
     file::{BlobId, FileEvent, FileId},
@@ -16,12 +16,14 @@ use domain::{
 /// runs afterwards, at least once, retried while storage is unreachable. A
 /// redelivered event removes nothing twice: removing is idempotent.
 pub struct RemoveUnusedContent {
-    app: Arc<Application>,
+    remove_blob: Arc<RemoveBlobHandler>,
 }
 
 impl RemoveUnusedContent {
-    pub fn new(app: Arc<Application>) -> Self {
-        Self { app }
+    /// Takes only the command it runs, so the event unit needs no
+    /// `Application` (and with it no token keys).
+    pub fn new(remove_blob: Arc<RemoveBlobHandler>) -> Self {
+        Self { remove_blob }
     }
 }
 
@@ -60,9 +62,7 @@ impl EventHandler for RemoveUnusedContent {
             file_id: FileId::from_uuid(unused.file),
             blob: BlobId::from_uuid(blob),
         };
-        self.app
-            .command
-            .remove_blob
+        self.remove_blob
             .handle(cmd)
             .await
             .map_err(|e| match e.kind() {

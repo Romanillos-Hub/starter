@@ -17,7 +17,7 @@ use adapter::{
 };
 use app::{
     Application, Outputs, blob_key,
-    command::{CreateUser, PasswordGrant},
+    command::{CreateUser, PasswordGrant, RemoveBlobHandler},
     identity::{IdentityOutputs, TokenConfig},
 };
 use axum::{
@@ -27,7 +27,7 @@ use axum::{
 };
 use common::clock::SystemClock;
 use common::{
-    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner, OCTET_STREAM, TEXT_PLAIN},
+    file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner, OCTET_STREAM, TEXT_PLAIN},
     messaging::EventHandler,
     storage::{FileStorage, S3Config, Storage, StorageError},
 };
@@ -301,7 +301,8 @@ impl World {
     /// What the outbox dispatcher does in the server: hand every event to
     /// the event port (twice: delivery is at-least-once).
     async fn deliver_events(&self) {
-        let handler = RemoveUnusedContent::new(self.application.clone());
+        let handler =
+            RemoveUnusedContent::new(Arc::new(RemoveBlobHandler::new(self.storage.clone())));
         for envelope in self.files.outbox() {
             if handler.events().contains(&envelope.name.as_str()) {
                 handler.handle(&envelope).await.unwrap();

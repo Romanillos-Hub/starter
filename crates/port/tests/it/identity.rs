@@ -20,7 +20,7 @@ use axum::{
 };
 use common::{
     auth::JwtAuthenticator,
-    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
+    file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
     storage::Storage,
 };
 use domain::{UserId, identity::*};

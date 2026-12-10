@@ -15,7 +15,7 @@ use std::sync::Arc;
 use adapter::memory::MemoryNotes;
 use app::{
     Application, Outputs, blob_key,
-    command::{DeleteFile, ReplaceFile, UploadFile},
+    command::{DeleteFile, RemoveBlobHandler, ReplaceFile, UploadFile},
     query::FileReadModel,
 };
 use bytes::Bytes;
@@ -110,7 +110,7 @@ async fn unused_content_is_removed_after_delivery(
 
     let handler = Named {
         name: Box::leak(format!("test.remove_unused_{}", Uuid::now_v7().simple()).into_boxed_str()),
-        inner: RemoveUnusedContent::new(app.clone()),
+        inner: RemoveUnusedContent::new(Arc::new(RemoveBlobHandler::new(storage.clone()))),
     };
     let policy = RetryPolicy::default();
     dispatch_pending(outbox, &handler, &policy).await.unwrap();
@@ -165,7 +165,7 @@ async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
         .handle(DeleteFile { file_id, actor })
         .await
         .unwrap();
-    let handler = RemoveUnusedContent::new(app);
+    let handler = RemoveUnusedContent::new(Arc::new(RemoveBlobHandler::new(storage.clone())));
     for envelope in files.outbox() {
         if handler.events().contains(&envelope.name.as_str()) {
             // Delivery is at-least-once: the same envelope twice must be fine.

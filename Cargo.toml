@@ -26,7 +26,7 @@ base64 = "0.23"
 bytes = "1"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
 getrandom = "0.4"
-# Signed links (common::files) and the site's form token.
+# Signed links (common::file) and the site's form token.
 hmac = "0.13"
 # db:libsql:begin
 # libSQL over HTTP only (Bunny Database, libsql-server): no bundled C SQLite,

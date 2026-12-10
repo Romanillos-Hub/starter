@@ -7,7 +7,7 @@ use axum::{
 };
 use common::{
     error::ApiError,
-    files::{self, LinkError},
+    file::{self, LinkError},
 };
 use domain::file::{FileError, FileId};
 use uuid::Uuid;
@@ -44,7 +44,7 @@ pub(super) async fn handle(
                 actor: claims.actor,
             })
             .await?;
-        Ok::<_, FileError>(files::file_response(
+        Ok::<_, FileError>(file::file_response(
             found.bytes,
             &found.file.content_type,
             &found.file.name,
