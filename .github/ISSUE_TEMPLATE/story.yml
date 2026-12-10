@@ -1,0 +1,30 @@
+name: Story
+description: A user story with acceptance criteria written as Gherkin
+labels: ["story"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Story
+      description: Who needs what, and why.
+      placeholder: As a <role>, I want <goal>, so that <benefit>.
+    validations:
+      required: true
+  - type: textarea
+    id: gherkin
+    attributes:
+      label: Acceptance criteria (Gherkin)
+      description: One scenario per rule. They are copied into features/*.feature and each gets a test.
+      render: gherkin
+      placeholder: |
+        Scenario: A reader sees only their own notes
+          Given a reader with 2 notes and another reader with 3
+          When the first reader lists notes
+          Then they see 2 notes
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes and non-goals
+      description: Anything out of scope, designs, links.
