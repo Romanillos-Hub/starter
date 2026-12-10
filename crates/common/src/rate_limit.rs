@@ -1,4 +1,4 @@
-//! Rate limiting for any axum router (hub kit). On by default; configured
+//! Rate limiting for any axum router (hub common). On by default; configured
 //! per router with a requests-per-minute number where zero or a negative
 //! value turns it off.
 //!

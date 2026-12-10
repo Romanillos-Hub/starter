@@ -13,6 +13,11 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
+use common::{
+    messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
+    outbox::{OutboxStore, dispatch_pending},
+    storage::{FileStorage, Storage, StorageError},
+};
 use files::{
     adapter::SystemClock,
     app::{
@@ -22,11 +27,6 @@ use files::{
     },
     domain::{Actor, BlobId, FileId, FileName, FileRepository, Role, UserId},
     port::event::RemoveUnusedContent,
-};
-use kit::{
-    messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
-    outbox::{OutboxStore, dispatch_pending},
-    storage::{FileStorage, Storage, StorageError},
 };
 use uuid::Uuid;
 
@@ -171,14 +171,14 @@ async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
 #[tokio::test]
 async fn sqlite_unused_content_is_removed_after_delivery() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = kit::db::connect_sqlite_file(&dir.path().join("events.db"))
+    let pool = common::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
     let repo = Arc::new(files::adapter::sqlite::SqliteFiles::new(
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::SqliteOutbox(pool);
+    let outbox = common::outbox::SqliteOutbox(pool);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:sqlite:end
@@ -190,12 +190,12 @@ async fn postgres_unused_content_is_removed_after_delivery() {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres outbox test");
         return;
     };
-    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let pool = common::db::connect_postgres(&url).await.unwrap();
     let repo = Arc::new(files::adapter::postgres::PgFiles::new(
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::PgOutbox(pool);
+    let outbox = common::outbox::PgOutbox(pool);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:postgres:end
@@ -208,14 +208,14 @@ async fn libsql_unused_content_is_removed_after_delivery() {
         return;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = kit::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
     let repo = Arc::new(files::adapter::libsql::LibsqlFiles::new(
         db.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::LibsqlOutbox(db);
+    let outbox = common::outbox::LibsqlOutbox(db);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:libsql:end

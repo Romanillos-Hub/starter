@@ -4,6 +4,7 @@
 //! local folder, and S3 when `TEST_S3_BUCKET` is set, for the round trip),
 //! a controllable clock for links. Each test that covers a scenario of
 //! `features/files.feature` says so.
+use common::auth::JwtAuthenticator;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -14,13 +15,18 @@ use axum::{
     body::Body,
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
+use common::{
+    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner, OCTET_STREAM, TEXT_PLAIN},
+    messaging::EventHandler,
+    storage::{FileStorage, S3Config, Storage, StorageError},
+};
 use files::{
     adapter::{SystemClock, memory::MemoryFiles},
     app::{Application, blob_key},
     domain::{BlobId, FileEvent, FileId},
     port::{
         event::RemoveUnusedContent,
-        http::{FilesHttpConfig, auth::JwtAuthenticator, router},
+        http::{FilesHttpConfig, router},
     },
 };
 use http_body_util::BodyExt;
@@ -31,11 +37,6 @@ use identity::{
     },
     app::{CreateUser, Identity, TokenConfig},
     domain::{Email, Locale, PlainPassword, RoleName, UserId},
-};
-use kit::{
-    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner, OCTET_STREAM, TEXT_PLAIN},
-    messaging::EventHandler,
-    storage::{FileStorage, S3Config, Storage, StorageError},
 };
 use serde_json::Value;
 use tower::ServiceExt;

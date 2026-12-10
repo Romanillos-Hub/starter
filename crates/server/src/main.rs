@@ -16,6 +16,18 @@ mod contact;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::Router;
+use common::{
+    auth::{Authenticator, JwtAuthenticator},
+    db::{self, Db, DbHealth},
+    email::{self, MailerHealth},
+    files::LinkSigner,
+    health::{self, Health},
+    messaging::{EventHandler, RetryPolicy},
+    outbox::{self, OutboxStore},
+    storage::{self, StorageHealth},
+    telemetry,
+    web::{self, WebConfig},
+};
 use files::{
     app::query::FilesReadModel,
     domain::FileRepository,
@@ -28,22 +40,11 @@ use identity::{
     app::{BootstrapAdmin, Identity, TokenConfig},
     domain::{RefreshStore, UserStore},
 };
-use kit::{
-    db::{self, Db, DbHealth},
-    email::{self, MailerHealth},
-    files::LinkSigner,
-    health::{self, Health},
-    messaging::{EventHandler, RetryPolicy},
-    outbox::{self, OutboxStore},
-    storage::{self, StorageHealth},
-    telemetry,
-    web::{self, WebConfig},
-};
 use notes::{
     adapter::SystemClock,
     app::{Application, query::NotesReadModel},
     domain::NoteRepository,
-    port::{event::LogNoteActivity, http::auth::JwtAuthenticator},
+    port::event::LogNoteActivity,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -185,10 +186,8 @@ async fn main() -> anyhow::Result<()> {
 /// The identity context and the two token checkers built from its key.
 struct Auth {
     identity: Arc<Identity>,
-    /// For the contexts' HTTP ports. Each context has its own copy of the
-    /// extractor (contexts share no code); one public key serves both.
-    authenticator: JwtAuthenticator,
-    files_authenticator: files::port::http::auth::JwtAuthenticator,
+    /// For the contexts' HTTP ports: one verifier of the public key, shared.
+    authenticator: Arc<dyn Authenticator>,
     /// For identity's own `GET /api/me`.
     verifier: EdDsaVerifier,
     /// The token-signing key's bytes, from which other signing keys are
@@ -220,16 +219,11 @@ async fn build_identity(
         None => std::fs::read(&config.default_key_file)?,
     };
     // APIs get the PUBLIC key only: they verify tokens, never mint them.
-    let authenticator = JwtAuthenticator::new(
+    let authenticator: Arc<dyn Authenticator> = Arc::new(JwtAuthenticator::new(
         signer.public_key_pem().as_bytes(),
         &config.auth_issuer,
         &config.auth_audience,
-    )?;
-    let files_authenticator = files::port::http::auth::JwtAuthenticator::new(
-        signer.public_key_pem().as_bytes(),
-        &config.auth_issuer,
-        &config.auth_audience,
-    )?;
+    )?);
     let verifier = signer.verifier().map_err(anyhow::Error::from_boxed)?;
     let identity = Arc::new(Identity::new(
         adapters.users.clone(),
@@ -252,7 +246,6 @@ async fn build_identity(
     Ok(Auth {
         identity,
         authenticator,
-        files_authenticator,
         verifier,
         link_secret,
     })
@@ -317,10 +310,10 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
     let api = Router::new()
         .nest(
             "/api",
-            notes::port::http::router(contexts.notes, Arc::new(auth.authenticator))
+            notes::port::http::router(contexts.notes, auth.authenticator.clone())
                 .merge(files::port::http::router(
                     contexts.files,
-                    Arc::new(auth.files_authenticator),
+                    auth.authenticator,
                     contexts.files_http,
                 ))
                 .merge(identity::port::http::api_router(

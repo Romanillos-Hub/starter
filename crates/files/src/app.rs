@@ -7,19 +7,13 @@ pub mod query;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use kit::storage::{FileStorage, ObjectKey, StorageError};
-use time::OffsetDateTime;
+use common::storage::{FileStorage, ObjectKey, StorageError};
 
 use crate::domain::{
     BlobId, ByteSize, Content, ContentType, FileError, FileId, FileName, FileRepository,
 };
 
-/// Where "now" comes from, so tests can control it.
-pub trait Clock: Send + Sync {
-    /// UTC, truncated to whole microseconds: the precision every database
-    /// stores, so a file reads back exactly as it was written.
-    fn now(&self) -> OffsetDateTime;
-}
+pub use common::clock::Clock;
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {
@@ -97,7 +91,7 @@ async fn store(
     bytes: Bytes,
 ) -> Result<(Content, ObjectKey), FileError> {
     let size = ByteSize::new(bytes.len() as u64)?;
-    let content_type = ContentType::new(kit::files::sniff(&bytes))?;
+    let content_type = ContentType::new(common::files::sniff(&bytes))?;
     let blob = BlobId::generate();
     let key = blob_key(file, blob)?;
     storage

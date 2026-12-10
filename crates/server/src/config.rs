@@ -9,8 +9,10 @@
 //! variable. Every variable is listed in `.env.example`.
 use std::{net::SocketAddr, path::PathBuf};
 
+use common::{
+    config::Env, db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig,
+};
 use identity::domain::{Email, Locale, PlainPassword};
-use kit::{db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig};
 // kind:site:begin
 use site::port::hosts::Hosts;
 // kind:site:end
@@ -68,27 +70,12 @@ impl Config {
     /// `lookup` is `std::env::var` in `main` and a map in tests.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         // Blank counts as unset, so `FOO=` in a .env file means "default".
-        let get = |name: &str| {
-            lookup(name)
-                .map(|v| v.trim().to_owned())
-                .filter(|v| !v.is_empty())
-        };
+        let env = Env::new(&lookup);
+        let get = |name: &str| env.get(name);
 
-        let http_addr: SocketAddr = get("HTTP_ADDR")
-            .as_deref()
-            .unwrap_or("0.0.0.0:8080")
-            .parse()
-            .map_err(|e| format!("HTTP_ADDR must be an address like 0.0.0.0:8080: {e}"))?;
-
-        let metrics_enabled = match get("METRICS_ENABLED").as_deref() {
-            None | Some("true" | "1") => true,
-            Some("false" | "0") => false,
-            Some(other) => {
-                return Err(format!(
-                    "METRICS_ENABLED must be true or false, got {other:?}"
-                ));
-            }
-        };
+        let http_addr: SocketAddr =
+            env.parse("HTTP_ADDR", "0.0.0.0:8080", "an address like 0.0.0.0:8080")?;
+        let metrics_enabled = env.bool("METRICS_ENABLED", true)?;
 
         let client_ip_header = get("CLIENT_IP_HEADER");
         let rate_limit = RateLimit::from_env_value(
@@ -104,12 +91,11 @@ impl Config {
             client_ip_header.as_deref(),
         )?;
 
-        let upload_max_bytes = match get("UPLOAD_MAX_BYTES") {
-            None => kit::files::DEFAULT_MAX_UPLOAD_BYTES,
-            Some(raw) => raw.parse::<usize>().ok().filter(|n| *n > 0).ok_or(format!(
-                "UPLOAD_MAX_BYTES must be a positive number of bytes, got {raw:?}"
-            ))?,
-        };
+        let upload_max_bytes = env.positive(
+            "UPLOAD_MAX_BYTES",
+            common::files::DEFAULT_MAX_UPLOAD_BYTES,
+            "bytes",
+        )?;
 
         let auth_issuer = get("AUTH_ISSUER");
         // kind:site:begin
@@ -172,7 +158,7 @@ impl Config {
             default_key_file: PathBuf::from(format!("./data/{SERVICE}.auth.key")),
             bootstrap_admin: bootstrap_admin(
                 get("BOOTSTRAP_ADMIN_EMAIL"),
-                lookup("BOOTSTRAP_ADMIN_PASSWORD").filter(|v| !v.is_empty()),
+                env.raw("BOOTSTRAP_ADMIN_PASSWORD"),
             )?,
             default_locale,
             s3: S3Config::from_lookup(&lookup)?,
@@ -202,7 +188,7 @@ fn site_config(
     };
     let contact_to = get("CONTACT_TO");
     if let Some(to) = &contact_to
-        && kit::email::EmailAddress::parse(to).is_err()
+        && common::email::EmailAddress::parse(to).is_err()
     {
         return Err("CONTACT_TO must be an email address".into());
     }

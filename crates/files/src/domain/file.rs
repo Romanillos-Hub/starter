@@ -7,7 +7,10 @@ use uuid::Uuid;
 
 use super::event::{FileDeleted, FileEvent, FileReplaced, FileUploaded};
 
-pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub use common::{
+    auth::{Actor, Role, UserId},
+    error::{BoxError, DomainError, ErrorKind},
+};
 
 /// One error enum per bounded context. `slug()` is the stable identifier the
 /// frontend translates (listed in `api/openapi/files.yaml`); `kind()` is all
@@ -40,18 +43,8 @@ pub enum FileError {
     Infra(#[source] BoxError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorKind {
-    IncorrectInput,
-    TooLarge,
-    Conflict,
-    NotFound,
-    Forbidden,
-    Internal,
-}
-
-impl FileError {
-    pub fn slug(&self) -> &'static str {
+impl DomainError for FileError {
+    fn slug(&self) -> &'static str {
         match self {
             Self::NameRequired => "file-name-required",
             Self::NameTooLong => "file-name-too-long",
@@ -65,8 +58,7 @@ impl FileError {
         }
     }
 
-    /// The values the message mentions, for the frontend's translation.
-    pub fn params(&self) -> Vec<(&'static str, i64)> {
+    fn params(&self) -> Vec<(&'static str, i64)> {
         match self {
             Self::NameTooLong => vec![("max", as_param(FileName::MAX_CHARS as u64))],
             // Bytes, and whole megabytes for a sentence a person reads.
@@ -78,7 +70,7 @@ impl FileError {
         }
     }
 
-    pub fn kind(&self) -> ErrorKind {
+    fn kind(&self) -> ErrorKind {
         match self {
             Self::NameRequired | Self::NameTooLong | Self::Empty | Self::Missing => {
                 ErrorKind::IncorrectInput
@@ -90,7 +82,9 @@ impl FileError {
             Self::Infra(_) => ErrorKind::Internal,
         }
     }
+}
 
+impl FileError {
     pub fn infra(e: impl Into<BoxError>) -> Self {
         Self::Infra(e.into())
     }
@@ -130,19 +124,6 @@ impl BlobId {
     pub fn generate() -> Self {
         Self(Uuid::now_v7())
     }
-    pub fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-    pub fn as_uuid(&self) -> Uuid {
-        self.0
-    }
-}
-
-/// The `sub` of the caller's access token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct UserId(Uuid);
-
-impl UserId {
     pub fn from_uuid(id: Uuid) -> Self {
         Self(id)
     }
@@ -223,22 +204,6 @@ pub struct Content {
     pub content_type: ContentType,
     pub size: ByteSize,
     pub blob: BlobId,
-}
-
-/// The roles this context knows. A role name it has never heard of grants
-/// nothing: such a person is a plain member.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Member,
-    Admin,
-}
-
-/// Who is acting. Passed explicitly to every repository call that touches
-/// a file: authorization cannot be forgotten if it is a parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Actor {
-    pub id: UserId,
-    pub role: Role,
 }
 
 // --- Aggregate -----------------------------------------------------------

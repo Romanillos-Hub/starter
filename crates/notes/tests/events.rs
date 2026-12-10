@@ -14,7 +14,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use kit::{
+use common::{
     messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
     outbox::{OutboxStore, dispatch_pending},
 };
@@ -112,14 +112,14 @@ async fn note_events_reach_the_handler_once(
 #[tokio::test]
 async fn sqlite_note_events_reach_the_handler_once() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = kit::db::connect_sqlite_file(&dir.path().join("events.db"))
+    let pool = common::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
     let repo = Arc::new(notes::adapter::sqlite::SqliteNotes::new(
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::SqliteOutbox(pool);
+    let outbox = common::outbox::SqliteOutbox(pool);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:sqlite:end
@@ -131,12 +131,12 @@ async fn postgres_note_events_reach_the_handler_once() {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres outbox test");
         return;
     };
-    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let pool = common::db::connect_postgres(&url).await.unwrap();
     let repo = Arc::new(notes::adapter::postgres::PgNotes::new(
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::PgOutbox(pool);
+    let outbox = common::outbox::PgOutbox(pool);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:postgres:end
@@ -149,21 +149,21 @@ async fn libsql_note_events_reach_the_handler_once() {
         return;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = kit::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
     let repo = Arc::new(notes::adapter::libsql::LibsqlNotes::new(
         db.clone(),
         Arc::default(),
     ));
-    let outbox = kit::outbox::LibsqlOutbox(db);
+    let outbox = common::outbox::LibsqlOutbox(db);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:libsql:end
 
 #[tokio::test]
 async fn the_handler_accepts_every_note_event_twice() {
-    use kit::messaging::EventHandler;
+    use common::messaging::EventHandler;
     let notes = MemoryNotes::default();
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),

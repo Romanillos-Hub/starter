@@ -5,8 +5,6 @@
 //! Wire types hold primitives and derive serde. They are converted to and
 //! from domain types in the handlers and go no further inward than this
 //! module.
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -39,17 +37,4 @@ pub struct NoteResponse {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
-}
-
-/// The one error shape of every hub API.
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
-pub struct ErrorBody {
-    /// Stable identifier; the frontend translates this.
-    pub slug: String,
-    /// English text for developers; never shown to users, never parsed.
-    pub message: String,
-    /// Values for the frontend to interpolate (`{"max": 120}`). Absent when
-    /// there are none.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, serde_json::Value>,
 }

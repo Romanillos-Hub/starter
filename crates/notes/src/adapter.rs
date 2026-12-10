@@ -15,10 +15,9 @@ pub mod postgres;
 pub mod sqlite;
 // db:sqlite:end
 
-use kit::messaging::{Envelope, current_correlation_id};
-use time::OffsetDateTime;
+use common::messaging::{Envelope, current_correlation_id};
 
-use crate::{app::Clock, domain::NoteEvent};
+use crate::domain::NoteEvent;
 
 fn to_envelopes(events: &[NoteEvent]) -> Vec<Envelope> {
     let correlation_id = current_correlation_id();
@@ -28,17 +27,4 @@ fn to_envelopes(events: &[NoteEvent]) -> Vec<Envelope> {
         .collect()
 }
 
-/// The real clock, truncated to microseconds (what Postgres `timestamptz`
-/// and the SQLite text format both keep).
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now(&self) -> OffsetDateTime {
-        truncate_to_micros(OffsetDateTime::now_utc())
-    }
-}
-
-pub fn truncate_to_micros(t: OffsetDateTime) -> OffsetDateTime {
-    t.replace_nanosecond(t.nanosecond() / 1_000 * 1_000)
-        .expect("a smaller nanosecond value is always valid")
-}
+pub use common::clock::{SystemClock, truncate_to_micros};

@@ -12,7 +12,7 @@ pub struct SqliteIdentityStore {
 
 /// In this project the path points at the project's own `migrations/sqlite`
 /// (one sequence per deployable), so this applies the whole sequence. The
-/// server migrates through `kit::db::connect`; this exists for the crate's
+/// server migrates through `common::db::connect`; this exists for the crate's
 /// tests.
 pub async fn migrate(pool: &SqlitePool) -> Result<(), sqlx::migrate::MigrateError> {
     sqlx::migrate!("../../migrations/sqlite").run(pool).await

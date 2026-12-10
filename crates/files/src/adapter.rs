@@ -3,7 +3,7 @@
 //! and a contract test suite (`tests/repository_contract.rs`), never SQL.
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
 //! one backend: `scripts/prune.sh` deletes the backends a project does
-//! not keep. Storage is not here: it is the kit's `FileStorage`, chosen in
+//! not keep. Storage is not here: it is common's `FileStorage`, chosen in
 //! `main`.
 // db:libsql:begin
 pub mod libsql;
@@ -16,11 +16,10 @@ pub mod postgres;
 pub mod sqlite;
 // db:sqlite:end
 
-use kit::messaging::{Envelope, current_correlation_id};
-use time::OffsetDateTime;
+use common::messaging::{Envelope, current_correlation_id};
 
 use crate::{
-    app::{Clock, query::FileView},
+    app::query::FileView,
     domain::{FileEvent, StoredFile},
 };
 
@@ -46,17 +45,4 @@ fn view(file: &StoredFile) -> FileView {
     }
 }
 
-/// The real clock, truncated to microseconds (what Postgres `timestamptz`
-/// and the SQLite text format both keep).
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now(&self) -> OffsetDateTime {
-        truncate_to_micros(OffsetDateTime::now_utc())
-    }
-}
-
-pub fn truncate_to_micros(t: OffsetDateTime) -> OffsetDateTime {
-    t.replace_nanosecond(t.nanosecond() / 1_000 * 1_000)
-        .expect("a smaller nanosecond value is always valid")
-}
+pub use common::clock::{SystemClock, truncate_to_micros};

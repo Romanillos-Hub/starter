@@ -4,7 +4,7 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use async_trait::async_trait;
-use kit::messaging::Envelope;
+use common::messaging::Envelope;
 
 use super::to_envelopes;
 use crate::{

@@ -2,6 +2,7 @@
 //! `/api` the way the server does it, real tokens from the identity
 //! context, the in-memory repository, a controllable clock. Each test that
 //! covers a scenario of `features/notes.feature` says so.
+use common::auth::JwtAuthenticator;
 use std::sync::{
     Arc,
     atomic::{AtomicI64, Ordering},
@@ -25,7 +26,7 @@ use notes::{
     adapter::memory::MemoryNotes,
     app::{Application, Clock},
     domain::NoteEvent,
-    port::http::{auth::JwtAuthenticator, router},
+    port::http::router,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;

@@ -1,4 +1,4 @@
-//! Uploading and serving people's files over HTTP (hub kit): the pieces
+//! Uploading and serving people's files over HTTP (hub common): the pieces
 //! every context that owns files needs around `storage`.
 //!
 //!   `read_upload`    - a multipart form with one file, read with a size cap

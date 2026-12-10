@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use kit::storage::FileStorage;
+use common::storage::FileStorage;
 
 use super::{FileView, FilesReadModel};
 use crate::{
