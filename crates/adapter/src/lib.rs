@@ -5,6 +5,9 @@
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
 //! one backend: `scripts/prune.sh` deletes the backends a project does
 //! not keep (and every file or folder named after them).
+// kind:site:begin
+pub mod contact; // where contact-form messages go
+// kind:site:end
 pub mod crypto; // password hashing, token signing, randomness
 // db:libsql:begin
 pub mod libsql;

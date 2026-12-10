@@ -12,7 +12,6 @@ app.workspace = true
 adapter.workspace = true
 port.workspace = true
 # kind:site:begin
-site.workspace = true
 async-trait.workspace = true
 # kind:site:end
 anyhow.workspace = true

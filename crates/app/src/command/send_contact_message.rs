@@ -11,7 +11,7 @@
 //! "email from an event handler" on purpose.
 use std::sync::Arc;
 
-use crate::domain::ContactMessage;
+use domain::contact::ContactMessage;
 
 #[derive(Debug, thiserror::Error)]
 #[error("the contact message could not be delivered")]

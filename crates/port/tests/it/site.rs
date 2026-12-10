@@ -3,6 +3,8 @@
 //! host, and the contact form with its bot checks.
 use std::{sync::Arc, time::Duration};
 
+use adapter::contact::MemoryContactSender;
+use app::command::SendContactMessage;
 use axum::{
     Router,
     body::Body,
@@ -11,18 +13,14 @@ use axum::{
     routing::get,
 };
 use http_body_util::BodyExt as _;
-use site::{
-    adapter::MemoryContactSender,
-    app::SendContactMessage,
-    port::{
-        hosts::{Hosts, by_host},
-        http::{SiteConfig, app_robots, routers, site_api, stylesheet_from_vite},
-    },
+use port::site::{
+    host::{Hosts, by_host},
+    page::{SiteConfig, app_robots, routers, site_api, stylesheet_from_vite},
 };
 use tower::ServiceExt as _;
 
 #[derive(rust_embed::RustEmbed)]
-#[folder = "fixture"]
+#[folder = "tests/it/fixture/site"]
 struct Assets;
 
 const SITE: &str = "example.org";

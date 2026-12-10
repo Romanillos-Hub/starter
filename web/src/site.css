@@ -1,5 +1,5 @@
 /*
- * The PUBLIC SITE's stylesheet (crates/site, rendered by the server; hub-backend
+ * The PUBLIC SITE's stylesheet (site/ and crates/port/src/site, rendered by the server; hub-backend
  * references/public-site.md). A second Vite input: the server finds its hashed
  * name in dist/.vite/manifest.json.
  *
@@ -23,7 +23,7 @@
 @import "@fontsource/bricolage-grotesque/latin-ext-700.css";
 
 /* Tailwind scans only the site's templates: the classes the server renders. */
-@source "../../crates/site/templates";
+@source "../../site/templates";
 
 @layer base {
   html {

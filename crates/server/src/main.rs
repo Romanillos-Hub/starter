@@ -9,9 +9,6 @@
 //! Constructor injection, nothing clever: every adapter is chosen here, once,
 //! and nothing below `main` knows which database is running.
 mod config;
-// kind:site:begin
-mod contact;
-// kind:site:end
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -46,13 +43,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::{BootstrapAdminConfig, Config, SERVICE};
 // kind:site:begin
-use site::{
-    adapter::LogContactSender,
-    app::{ContactSender, SendContactMessage},
-    port::{
-        hosts::by_host,
-        http::{SiteConfig, app_robots, routers as site_routers, site_api, stylesheet_from_vite},
-    },
+use adapter::contact::{LogContactSender, MailContactSender};
+use app::command::{ContactSender, SendContactMessage};
+use port::site::{
+    host::by_host,
+    page::{SiteConfig, app_robots, routers as site_routers, site_api, stylesheet_from_vite},
 };
 // kind:site:end
 
@@ -123,7 +118,7 @@ async fn main() -> anyhow::Result<()> {
     // kind:site:begin
     let router = if let Some(hosts) = &config.hosts {
         let sender: Arc<dyn ContactSender> = match &config.contact_to {
-            Some(to) => Arc::new(contact::MailContactSender::new(mailer, to)?),
+            Some(to) => Arc::new(MailContactSender::new(mailer, to)?),
             None => Arc::new(LogContactSender::new()),
         };
         let site = site_routers::<WebAssets>(

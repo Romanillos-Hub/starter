@@ -1,5 +1,5 @@
 //! The site's content: who it belongs to and its pages. THE FILE A PROJECT
-//! EDITS (with `content/*.md` and `templates/`).
+//! EDITS (with `site/content/*.md` and `site/templates/` at the project root).
 //!
 //! Every page is a Markdown file with a short front matter:
 //!
@@ -50,32 +50,32 @@ pub const PAGES: &[Source] = &[
     Source {
         slug: "",
         place: Place::Home,
-        markdown: include_str!("../content/inicio.md"),
+        markdown: include_str!("../../../../site/content/inicio.md"),
     },
     Source {
         slug: "sobre",
         place: Place::Menu,
-        markdown: include_str!("../content/sobre.md"),
+        markdown: include_str!("../../../../site/content/sobre.md"),
     },
     Source {
         slug: "aviso-legal",
         place: Place::Footer,
-        markdown: include_str!("../content/aviso-legal.md"),
+        markdown: include_str!("../../../../site/content/aviso-legal.md"),
     },
     Source {
         slug: "privacidad",
         place: Place::Footer,
-        markdown: include_str!("../content/privacidad.md"),
+        markdown: include_str!("../../../../site/content/privacidad.md"),
     },
     Source {
         slug: "cookies",
         place: Place::Footer,
-        markdown: include_str!("../content/cookies.md"),
+        markdown: include_str!("../../../../site/content/cookies.md"),
     },
     Source {
         slug: "accesibilidad",
         place: Place::Footer,
-        markdown: include_str!("../content/accesibilidad.md"),
+        markdown: include_str!("../../../../site/content/accesibilidad.md"),
     },
 ];
 

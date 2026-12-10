@@ -6,3 +6,6 @@
 //! database driver (see Cargo.toml).
 pub mod event;
 pub mod http;
+// kind:site:begin
+pub mod site;
+// kind:site:end

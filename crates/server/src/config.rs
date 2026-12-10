@@ -14,7 +14,7 @@ use common::{
 };
 use domain::identity::{Email, Locale, PlainPassword};
 // kind:site:begin
-use site::port::hosts::Hosts;
+use port::site::host::Hosts;
 // kind:site:end
 
 pub const SERVICE: &str = "starter";
