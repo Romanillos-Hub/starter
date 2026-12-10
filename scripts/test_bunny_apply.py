@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Offline tests of scripts/bunny-apply.py: a fake HTTP layer stands in for bunny.
+
+Run: python3 -I scripts/test_bunny_apply.py
+"""
+
+import importlib.util
+import io
+import contextlib
+import tempfile
+import sys
+import tomllib
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("bunny_apply", HERE / "bunny-apply.py")
+ba = importlib.util.module_from_spec(spec)
+sys.modules["bunny_apply"] = ba
+spec.loader.exec_module(ba)
+
+CONFIG = """
+[app]
+region_env = "DEPLOY_BUNNY_REGION"
+[database]
+name_env = "DEPLOY_SERVICE"
+region_env = "DEPLOY_BUNNY_REGION"
+[[storage_zone]]
+name_env = "S3_BUCKET"
+region = "DE"
+s3 = true
+[hostnames]
+from_env = ["APP_URL", "SITE_URL"]
+forward_host_header = true
+vary_cache_by_hostname = true
+"""
+
+ENV = {
+    "DEPLOY_SERVICE": "demo", "DEPLOY_BUNNY_REGION": "ES", "DEPLOY_BUNNY_API_KEY": "k",
+    "S3_BUCKET": "demo-files", "APP_URL": "https://app.demo.org", "SITE_URL": "https://demo.org/",
+}
+
+
+class FakeBunny:
+    """Just enough of bunny's API to be asked and changed; records every call."""
+
+    def __init__(self, app=True, zones=(), databases=(), hostnames=("demo-1.bunny.run",), vary=False):
+        self.calls = []
+        self.app = app
+        self.zones = list(zones)
+        self.databases = list(databases)
+        self.pull = {"Id": 7, "Hostnames": [{"Value": h} for h in hostnames], "AddHostHeader": True, "EnableHostnameVary": vary}
+
+    def request(self, method, url, body=None):
+        self.calls.append((method, url.replace("https://api.bunny.net", ""), body))
+        path = url.replace("https://api.bunny.net", "")
+        if method == "GET" and path.startswith("/mc/apps?"):
+            return {"items": [{"id": "a1", "name": "demo-production"}] if self.app else []}
+        if method == "GET" and path == "/mc/apps/a1":
+            return {"containerTemplates": [{"endpoints": [{"type": "cdn", "publicHost": "demo-1.bunny.run"}]}]}
+        if method == "GET" and path.startswith("/storagezone"):
+            return [{"Name": n} for n in self.zones]
+        if method == "POST" and path == "/storagezone":
+            self.zones.append(body["Name"])
+            return {}
+        if method == "GET" and path == "/database/v2/databases":
+            return {"databases": [], "items": [{"name": n} for n in self.databases]}
+        if method == "POST" and path == "/database/v2/databases":
+            self.databases.append(body["name"])
+            return {}
+        if method == "GET" and path.startswith("/pullzone?"):
+            return {"Items": [self.pull]}
+        if method == "POST" and path == "/pullzone/7/addHostname":
+            self.pull["Hostnames"].append({"Value": body["Hostname"]})
+            return None
+        if method == "POST" and path == "/pullzone/7":
+            self.pull.update(body)
+            return None
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def writes(self):
+        return [c for c in self.calls if c[0] != "GET"]
+
+
+def plan(fake):
+    return ba.plan_infra(fake, tomllib.loads(CONFIG), ENV, "production")
+
+
+class PlanTests(unittest.TestCase):
+    def test_empty_account_wants_everything_that_can_be_created(self):
+        p = plan(FakeBunny())
+        what = [a.what for a in p.pending]
+        self.assertIn("storage zone demo-files", what)
+        self.assertIn("database demo", what)
+        self.assertIn("hostname app.demo.org", what)
+        self.assertIn("hostname demo.org", what)  # path and slash stripped
+        self.assertIn("pull zone 7 settings", what)  # vary cache is off: drift
+        self.assertEqual(plan(FakeBunny()).pending[0].kind, "create")
+
+    def test_plan_never_writes(self):
+        f = FakeBunny()
+        plan(f)
+        self.assertEqual(f.writes(), [])
+
+    def test_missing_app_is_a_note_not_a_creation(self):
+        p = plan(FakeBunny(app=False))
+        self.assertTrue(any("just ship" in a.detail for a in p.actions))
+        self.assertFalse([a for a in p.pending if "hostname" in a.what])
+
+    def test_apply_is_idempotent(self):
+        f = FakeBunny()
+        ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
+        self.assertEqual(plan(f).pending, [])
+        before = len(f.writes())
+        ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
+        self.assertEqual(len(f.writes()), before)
+
+    def test_apply_creates_only_what_is_missing(self):
+        f = FakeBunny(zones=["demo-files"], databases=["demo"], hostnames=["demo-1.bunny.run", "demo.org"], vary=True)
+        ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
+        self.assertEqual(f.writes(), [("POST", "/pullzone/7/addHostname", {"Hostname": "app.demo.org"})])
+
+    def test_drift_needs_the_flag(self):
+        f = FakeBunny(zones=["demo-files"], databases=["demo"], hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"])
+        ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
+        self.assertEqual(f.writes(), [])
+        ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
+        self.assertEqual(f.writes(), [("POST", "/pullzone/7", {"EnableHostnameVary": True})])
+
+    def test_s3_zone_is_created_with_s3_on(self):
+        f = FakeBunny()
+        ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
+        zone = [c for c in f.writes() if c[1] == "/storagezone"][0][2]
+        self.assertEqual((zone["Name"], zone["Region"], zone["IsS3Enabled"]), ("demo-files", "DE", True))
+
+    def test_missing_env_variable_names_it(self):
+        with self.assertRaisesRegex(ValueError, "S3_BUCKET"):
+            ba.plan_infra(FakeBunny(), tomllib.loads(CONFIG), {**ENV, "S3_BUCKET": ""}, "production")
+
+
+class CliTests(unittest.TestCase):
+    def project(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "deploy").mkdir()
+        (d / "deploy" / "bunny.toml").write_text(CONFIG)
+        plain = "\n".join(f"{k}={v}" for k, v in ENV.items() if k != "DEPLOY_BUNNY_API_KEY")
+        (d / "deploy" / "production.env").write_text(plain)
+        (d / "secrets").write_text("DEPLOY_BUNNY_API_KEY=k\n")
+        return d
+
+    def run_cli(self, *args, fake):
+        d = self.project()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ba.main([*args, "--root", str(d), "--env-file", str(d / "secrets")], http_factory=lambda key: fake)
+        return code, out.getvalue()
+
+    def test_plan_exits_2_when_changes_are_pending_and_writes_nothing(self):
+        f = FakeBunny()
+        code, out = self.run_cli("--plan", fake=f)
+        self.assertEqual(code, 2)
+        self.assertIn("+ storage zone demo-files", out)
+        self.assertEqual(f.writes(), [])
+
+    def test_apply_then_plan_is_clean(self):
+        f = FakeBunny()
+        self.run_cli("--apply", "--fix-drift", fake=f)
+        code, out = self.run_cli("--plan", fake=f)
+        self.assertEqual(code, 0)
+        self.assertIn("matches", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

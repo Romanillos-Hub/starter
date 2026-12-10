@@ -94,6 +94,15 @@ else
   docker push "$image:$tag"
 fi
 
+# --- infrastructure drift (read-only, never blocks) -------------------------
+# deploy/bunny.toml is the desired state of the bunny.net account. Planning
+# changes nothing; `just infra-apply` is the only thing that creates.
+if [ "$target" = bunny ] && [ -f deploy/bunny.toml ]; then
+  say "Infrastructure plan (deploy/bunny.toml)"
+  python3 -I scripts/bunny-apply.py --plan --env "$env_name" --env-file "$work/all.env" \
+    || printf 'ship: WARNING: infrastructure differs from deploy/bunny.toml, or could not be read (just infra-apply)\n' >&2
+fi
+
 # --- deploy ----------------------------------------------------------------
 say "Deploying to $env_name ($target)"
 export SHIP_ENV=$env_name SHIP_SERVICE=$service SHIP_IMAGE=$image SHIP_TAG=$tag \

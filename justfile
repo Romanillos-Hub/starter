@@ -16,7 +16,7 @@ import 'dev/dev.just'
 default: check
 
 # Everything that must pass before a change is done.
-check: fmt-check lint features toolchain web-check
+check: fmt-check lint features toolchain infra-test web-check
 
 fmt-check:
     cargo fmt --all --check

@@ -1,0 +1,47 @@
+# deploy/bunny.toml: the desired state of the bunny.net infrastructure this
+# project uses. `just infra-plan` shows what differs from the account;
+# `just infra-apply` creates what is missing (it never deletes or resizes
+# anything). The Magic Containers app itself is created and updated by
+# `just ship` (deploy/targets/bunny.sh): here it is only checked.
+#
+# Names, regions and domains are not repeated here: `*_env` keys name the
+# variable of deploy/<env>.env that holds the value, so the two files cannot
+# disagree and a project made from this template needs no renaming.
+# The API key (DEPLOY_BUNNY_API_KEY) comes from deploy/<env>.secrets.env.
+
+# Magic Containers app "<DEPLOY_SERVICE>-<env>" (created by `just ship`).
+[app]
+region_env = "DEPLOY_BUNNY_REGION"
+
+# db:libsql:begin
+# Bunny Database (libSQL). DATABASE_URL and DATABASE_AUTH_TOKEN, from its
+# Connect tab, go in the secrets file. Same region as the app.
+[database]
+name_env = "DEPLOY_SERVICE"
+region_env = "DEPLOY_BUNNY_REGION"
+# db:libsql:end
+
+# File uploads. S3 compatibility can only be switched on when a zone is
+# created, so apply creates it with it on. Region: main storage region code.
+[[storage_zone]]
+name_env = "S3_BUCKET"
+region = "DE"
+s3 = true
+
+# db:sqlite:begin
+# Litestream backups of SQLite (BACKUP_S3_*).
+[[storage_zone]]
+name_env = "BACKUP_S3_BUCKET"
+region = "DE"
+s3 = true
+# db:sqlite:end
+
+# Custom hostnames of the app's endpoint (its pull zone), taken from the
+# host part of these variables. DNS is yours (CNAME to the endpoint's
+# address); free certificates are requested once DNS points at it.
+[hostnames]
+from_env = ["APP_URL", "SITE_URL"]
+# Pull zone settings the service needs: the container must see the visitor's
+# Host, and the cache must keep one entry per host (hub-devops bunny.md).
+forward_host_header = true
+vary_cache_by_hostname = true
