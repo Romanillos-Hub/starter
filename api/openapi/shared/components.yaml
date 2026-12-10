@@ -18,7 +18,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: An access token from `POST /oauth/token` (crates/identity).
+      description: An access token from `POST /oauth/token` (crates/port/src/http/identity.rs).
   parameters:
     Id:
       name: id

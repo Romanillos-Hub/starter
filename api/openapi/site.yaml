@@ -1,4 +1,4 @@
-# OWNERSHIP: backend (hub-backend skill, crates/site; references/public-site.md).
+# OWNERSHIP: backend (hub-backend skill, crates/port/src/site; references/public-site.md).
 # The frontend only reads it.
 #
 # What the app needs to know about the project's public site. Public: the
