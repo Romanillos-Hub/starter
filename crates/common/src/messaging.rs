@@ -1,4 +1,4 @@
-//! Messaging kit: the envelope, the handler contract, retry, and a lossy
+//! Messaging: the envelope, the handler contract, retry, and a lossy
 //! in-process bus on tokio channels. The durable path is the SQL outbox
 //! (adapters/outbox.rs); both feed the same `EventHandler`s, so a handler
 //! never knows which transport delivered its event.
@@ -49,7 +49,7 @@ impl Envelope {
             name: name.to_owned(),
             payload,
             correlation_id,
-            traceparent: crate::telemetry::current_traceparent(),
+            traceparent: obs::current_traceparent(),
         }
     }
 
@@ -112,7 +112,7 @@ pub async fn deliver(
     envelope: &Envelope,
     policy: &RetryPolicy,
 ) -> Result<(), String> {
-    let span = crate::telemetry::event_span(
+    let span = obs::event_span(
         handler.name(),
         &envelope.name,
         envelope.traceparent.as_deref(),
@@ -120,12 +120,7 @@ pub async fn deliver(
     let started = std::time::Instant::now();
     let result = attempt(handler, envelope, policy).instrument(span).await;
     let outcome = if result.is_ok() { "done" } else { "dead" };
-    crate::telemetry::record_event_handled(
-        handler.name(),
-        outcome,
-        started.elapsed(),
-        envelope.age(),
-    );
+    obs::record_event_handled(handler.name(), outcome, started.elapsed(), envelope.age());
     result
 }
 
@@ -147,7 +142,7 @@ async fn attempt(
                 return Err(format!("gave up after {attempt} attempts: {e}"));
             }
             Err(HandlerError::Transient(e)) => {
-                crate::telemetry::record_event_retry(handler.name());
+                obs::record_event_retry(handler.name());
                 tracing::warn!(
                     handler = handler.name(), event = %envelope.name, event_id = %envelope.id,
                     correlation_id = ?envelope.correlation_id, attempt, error = %e,
@@ -230,4 +225,35 @@ impl InMemoryBus {
             self.tracker.wait().await;
         }
     }
+}
+
+/// Telemetry when the `telemetry` feature is on; nothing otherwise, so the
+/// envelope and the handler contract stay usable from pure crates.
+mod obs {
+    #[cfg(feature = "telemetry")]
+    pub use crate::telemetry::{
+        current_traceparent, event_span, record_event_handled, record_event_retry,
+    };
+
+    #[cfg(not(feature = "telemetry"))]
+    pub fn current_traceparent() -> Option<String> {
+        None
+    }
+
+    #[cfg(not(feature = "telemetry"))]
+    pub fn event_span(handler: &str, event: &str, _traceparent: Option<&str>) -> tracing::Span {
+        tracing::info_span!("event.handle", handler, event)
+    }
+
+    #[cfg(not(feature = "telemetry"))]
+    pub fn record_event_handled(
+        _handler: &'static str,
+        _outcome: &'static str,
+        _took: std::time::Duration,
+        _lag: Option<std::time::Duration>,
+    ) {
+    }
+
+    #[cfg(not(feature = "telemetry"))]
+    pub fn record_event_retry(_handler: &'static str) {}
 }
