@@ -1,0 +1,31 @@
+# INPUTS: every way a request enters. HTTP (the OpenAPI specs in
+# api/openapi) and event handlers. A port translates and calls the app; it
+# never sees an adapter or a database.
+[package]
+name = "port"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { workspace = true, features = ["http"] }
+domain.workspace = true
+app.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+adapter.workspace = true
+identity.workspace = true
+http-body-util.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
