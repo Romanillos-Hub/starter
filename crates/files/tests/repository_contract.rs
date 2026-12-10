@@ -13,7 +13,7 @@
 use std::{any::Any, sync::Arc};
 
 use files::{
-    adapters::{memory::MemoryFiles, truncate_to_micros},
+    adapter::{memory::MemoryFiles, truncate_to_micros},
     app::query::FilesReadModel,
     domain::{
         Actor, BlobId, ByteSize, Content, ContentType, FileError, FileEvent, FileId, FileName,
@@ -111,7 +111,7 @@ async fn sqlite() -> Option<Backend> {
     let pool = kit::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
-    let files = Arc::new(files::adapters::sqlite::SqliteFiles::new(
+    let files = Arc::new(files::adapter::sqlite::SqliteFiles::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -131,7 +131,7 @@ async fn postgres() -> Option<Backend> {
         return None;
     };
     let pool = kit::db::connect_postgres(&url).await.unwrap();
-    let files = Arc::new(files::adapters::postgres::PgFiles::new(
+    let files = Arc::new(files::adapter::postgres::PgFiles::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -154,7 +154,7 @@ async fn libsql() -> Option<Backend> {
     let db = kit::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let files = Arc::new(files::adapters::libsql::LibsqlFiles::new(
+    let files = Arc::new(files::adapter::libsql::LibsqlFiles::new(
         db.clone(),
         Arc::new(Notify::new()),
     ));

@@ -4,5 +4,5 @@
 //! which is where bad input is rejected), call `Application`, turn the
 //! result or error into the transport's output. Ports never import
 //! `adapters` or `sqlx`.
-pub mod events;
+pub mod event;
 pub mod http;

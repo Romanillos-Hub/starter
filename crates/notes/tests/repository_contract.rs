@@ -13,7 +13,7 @@
 use std::{any::Any, sync::Arc};
 
 use notes::{
-    adapters::{memory::MemoryNotes, truncate_to_micros},
+    adapter::{memory::MemoryNotes, truncate_to_micros},
     app::query::NotesReadModel,
     domain::{
         Actor, Body, Note, NoteError, NoteEvent, NoteId, NoteRepository, Role, Title, UserId,
@@ -110,7 +110,7 @@ async fn sqlite() -> Option<Backend> {
     let pool = kit::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
-    let notes = Arc::new(notes::adapters::sqlite::SqliteNotes::new(
+    let notes = Arc::new(notes::adapter::sqlite::SqliteNotes::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -130,7 +130,7 @@ async fn postgres() -> Option<Backend> {
         return None;
     };
     let pool = kit::db::connect_postgres(&url).await.unwrap();
-    let notes = Arc::new(notes::adapters::postgres::PgNotes::new(
+    let notes = Arc::new(notes::adapter::postgres::PgNotes::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -153,7 +153,7 @@ async fn libsql() -> Option<Backend> {
     let db = kit::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let notes = Arc::new(notes::adapters::libsql::LibsqlNotes::new(
+    let notes = Arc::new(notes::adapter::libsql::LibsqlNotes::new(
         db.clone(),
         Arc::new(Notify::new()),
     ));
