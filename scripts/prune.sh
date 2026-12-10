@@ -12,13 +12,14 @@
 # Two groups of markers, same rules: `db:` (backends) and `kind:` (app, site).
 # For each value V of a group that is NOT kept:
 #   1. Files.
-#      db:   every file under crates/ whose name starts with V (V.rs and
-#            V_*.rs: adapters, outbox stores, the libSQL runner, build script
-#            and tests). Convention: a file that belongs to one backend is
-#            named after it.
+#      db:   every file or folder under crates/ named after V (V.rs, V_*.rs
+#            and V/: each backend's adapters in crates/adapter/src/V.rs +
+#            V/, outbox stores, the libSQL runner and build script).
+#            Convention: what belongs to one backend is named after it.
 #      kind: the paths listed in KIND_PATHS below (kind=app deletes the
-#            public site: its crate, its stylesheet, the dev proxy...;
-#            kind=site deletes the app's own front page).
+#            public site: site/, its port, the contact message in domain,
+#            app and adapter, its stylesheet, the dev proxy...; kind=site
+#            deletes the app's own front page).
 #   2. Regions, in every text file of the project (skipping .git, target,
 #      node_modules, dist, brand, product): the lines from a marker line
 #        // db:V:begin     (Rust, TS)    # db:V:begin    (TOML, YAML, env, just, shell, Caddyfile)
@@ -61,8 +62,15 @@ case "$kind" in app | site) ;; *) usage ;; esac
 
 # What only the public site needs (kind=site); deleted for kind=app.
 KIND_PATHS_site=(
-  crates/site
-  crates/server/src/contact.rs
+  site
+  crates/port/src/site
+  crates/port/src/site.rs
+  crates/port/askama.toml
+  crates/port/tests/it/site.rs
+  crates/port/tests/it/fixture/site
+  crates/domain/src/contact.rs
+  crates/app/src/command/send_contact_message.rs
+  crates/adapter/src/contact.rs
   web/src/site.css
   web/e2e/site.spec.ts
   dev/Caddyfile
@@ -92,18 +100,20 @@ if [ ! -e "crates/common/src/outbox/$db.rs" ]; then
   echo "prune: database '$db' is not in this project (already pruned?)" >&2
   exit 1
 fi
-if [ "$kind" = site ] && [ ! -d crates/site ]; then
+if [ "$kind" = site ] && [ ! -d crates/port/src/site ]; then
   echo "prune: kind 'site' is not in this project (already pruned?)" >&2
   exit 1
 fi
 
 backends=(sqlite libsql postgres)
 
-# 1. Files named after a removed backend; paths of a removed kind.
+# 1. Files and folders named after a removed backend; paths of a removed kind.
 for b in "${backends[@]}"; do
   [ "$b" = "$db" ] && continue
-  find crates -type f \( -name "$b.rs" -o -name "${b}_*.rs" \) -print -delete \
-    | sed 's/^/prune: deleted /'
+  find crates -path '*/target' -prune -o -type d -name "$b" -print \
+    | while IFS= read -r dir; do rm -rf "$dir"; echo "prune: deleted $dir"; done
+  find crates -path '*/target' -prune -o -type f \( -name "$b.rs" -o -name "${b}_*.rs" \) -print \
+    | while IFS= read -r file; do rm -f "$file"; echo "prune: deleted $file"; done
 done
 if [ "$kind" = app ]; then removed=("${KIND_PATHS_site[@]}"); else removed=("${KIND_PATHS_app[@]}"); fi
 for path in "${removed[@]}"; do

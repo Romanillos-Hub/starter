@@ -1,7 +1,7 @@
 # Frontend recipes. In the project's justfile:
 #
 #   import 'web/web.just'
-#   check: fmt-check lint layers openapi-check web-check
+#   check: fmt-check lint openapi-check web-check
 #   test:  (the backend tests) web-test
 #
 # `just ship` runs `just check && just test` and nothing else stands between
