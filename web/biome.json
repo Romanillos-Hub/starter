@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!dist",
+      "!coverage",
       "!public",
       "!src/routeTree.gen.ts",
       "!src/api/*.d.ts",
