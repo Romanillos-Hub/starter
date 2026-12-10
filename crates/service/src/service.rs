@@ -1,8 +1,12 @@
-//! `Service`: everything the units need, each piece built once, on first
-//! use, by a lazy getter. A process that serves only `event` never builds
-//! the routers or creates the bootstrap admin; one that serves only `http` never starts a
-//! dispatcher. Constructor injection, nothing clever: every adapter is
-//! chosen here, and nothing below knows which database is running.
+//! `Service`: everything the units need, each piece built once, by a getter
+//! that builds it on first use. What a unit asks for, it builds: the `event`
+//! unit asks only for the database and storage (never the application or
+//! the token keys, so it cannot write a key file), and the `http` unit asks
+//! for everything. The getters are lazy, but `http` calls the database,
+//! storage and mailer getters while building its health checks, so a bad
+//! `DATABASE_URL`, storage or mail setting fails the start (fail-fast), not
+//! the first request. Constructor injection, nothing clever: every adapter
+//! is chosen here, and nothing below knows which database is running.
 use std::sync::{Arc, Mutex};
 
 use app::Application;
@@ -122,8 +126,10 @@ impl Service {
     /// Create the bootstrap admin, if configured; only the first call does
     /// anything.
     pub async fn bootstrap_admin(&self) -> anyhow::Result<()> {
+        // Build the application first: if that fails, the config stays for a retry.
+        let app = self.app().await?;
         let bootstrap = self.bootstrap_admin.lock().expect("lock").take();
-        crate::app::bootstrap_admin(&self.config, self.app().await?, bootstrap).await
+        crate::app::bootstrap_admin(&self.config, app, bootstrap).await
     }
 
     pub async fn app(&self) -> anyhow::Result<&Arc<Application>> {

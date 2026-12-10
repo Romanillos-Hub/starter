@@ -1,11 +1,13 @@
 //! The starter's composition root. In order:
 //!
 //!   config -> telemetry -> the units `SERVE` names (default both):
-//!     event: database (runs migrations) -> token keys -> application ->
-//!            outbox dispatchers
-//!     http:  database -> token keys -> application (+ the bootstrap admin)
-//!            -> router (the app; with `--kind site`, also the public site,
-//!            each on its own host) -> serve
+//!     event: database (runs migrations) + file storage -> outbox
+//!            dispatchers. No application, no token keys: it never reads or
+//!            writes the signing key file.
+//!     http:  database, storage and mailer (health checks; a bad setting
+//!            fails the start) -> token keys -> application (+ the
+//!            bootstrap admin) -> router (the app; with `--kind site`, also
+//!            the public site, each on its own host) -> serve
 //!   -> graceful shutdown.
 //!
 //! Each unit asks `Service` for what it needs; `Service` builds every piece
