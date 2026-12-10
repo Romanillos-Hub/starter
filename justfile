@@ -16,21 +16,19 @@ import 'dev/dev.just'
 default: check
 
 # Everything that must pass before a change is done.
-check: fmt-check lint layers features toolchain web-check
+check: fmt-check lint features toolchain web-check
 
 fmt-check:
     cargo fmt --all --check
 
+# Also the dependency rule (domain <- app <- adapter/port <- service): each
+# layer is a crate, so a forbidden import does not compile.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
 # Every Dockerfile builds with exactly the Rust of rust-toolchain.toml.
 toolchain:
     ./scripts/check-toolchain.sh
-
-# The dependency rule: domain <- app <- ports/adapters.
-layers:
-    ./scripts/check-layers.sh
 
 # Every scenario in features/ has a test that points at it.
 features:

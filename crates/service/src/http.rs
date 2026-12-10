@@ -51,7 +51,6 @@ pub async fn serve(
 
 /// Every route this process answers.
 pub async fn router(service: &Service) -> anyhow::Result<Router> {
-    let config = service.config();
     let health = Arc::new(Health::new(
         SERVICE,
         env!("CARGO_PKG_VERSION"),
@@ -64,6 +63,7 @@ pub async fn router(service: &Service) -> anyhow::Result<Router> {
     let operations = operations_router(service, health.clone());
     let router = app_router(service, operations.clone()).await?;
     // kind:site:begin
+    let config = service.config();
     let router = if let Some(hosts) = &config.hosts {
         let mailer = service.mailer().await?.clone();
         let sender: Arc<dyn ContactSender> = match &config.contact_to {
