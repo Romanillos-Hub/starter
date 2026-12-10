@@ -131,6 +131,7 @@ impl Service {
             .get_or_try_init(|| async {
                 let storage = self.storage().await?.clone();
                 Ok(Arc::new(crate::app::application(
+                    &self.config,
                     self.adapters().await?,
                     storage,
                     self.auth().await?,
