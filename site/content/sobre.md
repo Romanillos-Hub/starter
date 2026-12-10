@@ -6,7 +6,7 @@ Esta web es el punto de partida de un proyecto de RomanillosHub. Antes de contar
 
 ## Páginas que cualquiera puede encontrar
 
-Cada página llega como HTML desde el servidor, sin esperar a JavaScript, así que la leen Google, Bing, las vistas previas de las redes y los agentes de IA. Cada página es un archivo Markdown en `crates/site/content/` con su título y su descripción, que es lo que se ve en un buscador.
+Cada página llega como HTML desde el servidor, sin esperar a JavaScript, así que la leen Google, Bing, las vistas previas de las redes y los agentes de IA. Cada página es un archivo Markdown en `site/content/` con su título y su descripción, que es lo que se ve en un buscador.
 
 - [El mapa del sitio](/sitemap.xml), para los buscadores.
 - [El índice para agentes de IA](/llms.txt), con [la copia en Markdown](/sobre.md) de cada página.

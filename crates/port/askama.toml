@@ -1,0 +1,4 @@
+# The public site's templates live at the project root (site/templates),
+# next to its Markdown content, not inside this crate.
+[general]
+dirs = ["../../site/templates"]
