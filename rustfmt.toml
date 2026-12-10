@@ -1,0 +1,6 @@
+# Stable rustfmt options only: `cargo fmt` on the pinned toolchain must work
+# without nightly (no `imports_granularity`, `group_imports` and the like).
+edition = "2024"
+newline_style = "Unix"
+use_field_init_shorthand = true
+use_try_shorthand = true

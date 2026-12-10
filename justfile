@@ -16,7 +16,7 @@ hooks:
     @echo "git hooks enabled: pushing now runs just check"
 
 # Everything that must pass before a change is done.
-check: fmt-check lint features toolchain infra-test web-check
+check: fmt-check lint deny features toolchain infra-test web-check
 
 fmt-check:
     cargo fmt --all --check
@@ -25,6 +25,16 @@ fmt-check:
 # layer is a crate, so a forbidden import does not compile.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+
+# Licences, advisories, bans and sources of the dependencies (deny.toml).
+deny:
+    #!/usr/bin/env bash
+    if cargo deny --version >/dev/null 2>&1; then
+        cargo deny check
+    else
+        echo "deny: cargo-deny is not installed, so licences and advisories were NOT checked."
+        echo "deny: install it with: cargo install cargo-deny --locked"
+    fi
 
 # Every Dockerfile builds with exactly the Rust of rust-toolchain.toml.
 toolchain:
