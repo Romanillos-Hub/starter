@@ -9,7 +9,6 @@ publish = false
 
 [workspace.dependencies]
 common = { path = "crates/common" }
-identity = { path = "crates/identity" }
 domain = { path = "crates/domain" }
 app = { path = "crates/app" }
 adapter = { path = "crates/adapter" }

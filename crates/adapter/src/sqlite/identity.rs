@@ -1,37 +1,32 @@
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use crate::domain::{
-    Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User, UserId,
-    UserStore,
+use domain::{
+    UserId,
+    identity::{
+        Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User,
+        UserStore,
+    },
 };
 
-pub struct PgIdentityStore {
-    pool: PgPool,
+pub struct SqliteIdentityStore {
+    pool: SqlitePool,
 }
 
-/// In this project the path points at the project's own `migrations/postgres`
-/// (one sequence per deployable), so this applies the whole sequence. The
-/// server migrates through `common::db::connect`; this exists for the crate's
-/// tests.
-pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    sqlx::migrate!("../../migrations/postgres").run(pool).await
-}
-
-impl PgIdentityStore {
-    pub fn new(pool: PgPool) -> Self {
+impl SqliteIdentityStore {
+    pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 
     async fn load(
         &self,
-        row: Option<(Uuid, String, String, String, bool)>,
+        row: Option<(Uuid, String, String, String, i64)>,
     ) -> Result<Option<User>, IdentityError> {
         let Some((id, email, locale, hash, disabled)) = row else {
             return Ok(None);
         };
         let roles: Vec<(String,)> =
-            sqlx::query_as("SELECT role FROM identity_user_roles WHERE user_id = $1")
+            sqlx::query_as("SELECT role FROM identity_user_roles WHERE user_id = ?")
                 .bind(id)
                 .fetch_all(&self.pool)
                 .await
@@ -46,24 +41,28 @@ impl PgIdentityStore {
             Locale::parse(&locale).map_err(IdentityError::infra)?,
             hash,
             roles.map_err(IdentityError::infra)?,
-            disabled,
+            disabled != 0,
         )))
     }
 }
 
 #[async_trait::async_trait]
-impl UserStore for PgIdentityStore {
+impl UserStore for SqliteIdentityStore {
     async fn create(&self, user: &User) -> Result<(), IdentityError> {
-        let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(IdentityError::infra)?;
         sqlx::query(
             "INSERT INTO identity_users (id, email, locale, password_hash, disabled)
-             VALUES ($1, $2, $3, $4, $5)",
+             VALUES (?, ?, ?, ?, ?)",
         )
         .bind(user.id().as_uuid())
         .bind(user.email().as_str())
         .bind(user.locale().as_str())
         .bind(user.password_hash())
-        .bind(user.is_disabled())
+        .bind(i64::from(user.is_disabled()))
         .execute(&mut *tx)
         .await
         .map_err(|e| match e.as_database_error() {
@@ -71,12 +70,12 @@ impl UserStore for PgIdentityStore {
             _ => IdentityError::infra(e),
         })?;
         for role in user.roles() {
-            sqlx::query("INSERT INTO identity_roles (name) VALUES ($1) ON CONFLICT DO NOTHING")
+            sqlx::query("INSERT INTO identity_roles (name) VALUES (?) ON CONFLICT DO NOTHING")
                 .bind(role.as_str())
                 .execute(&mut *tx)
                 .await
                 .map_err(IdentityError::infra)?;
-            sqlx::query("INSERT INTO identity_user_roles (user_id, role) VALUES ($1, $2)")
+            sqlx::query("INSERT INTO identity_user_roles (user_id, role) VALUES (?, ?)")
                 .bind(user.id().as_uuid())
                 .bind(role.as_str())
                 .execute(&mut *tx)
@@ -88,7 +87,7 @@ impl UserStore for PgIdentityStore {
 
     async fn by_email(&self, email: &Email) -> Result<Option<User>, IdentityError> {
         let row = sqlx::query_as(
-            "SELECT id, email, locale, password_hash, disabled FROM identity_users WHERE email = $1",
+            "SELECT id, email, locale, password_hash, disabled FROM identity_users WHERE email = ?",
         )
         .bind(email.as_str())
         .fetch_optional(&self.pool)
@@ -99,7 +98,7 @@ impl UserStore for PgIdentityStore {
 
     async fn by_id(&self, id: UserId) -> Result<Option<User>, IdentityError> {
         let row = sqlx::query_as(
-            "SELECT id, email, locale, password_hash, disabled FROM identity_users WHERE id = $1",
+            "SELECT id, email, locale, password_hash, disabled FROM identity_users WHERE id = ?",
         )
         .bind(id.as_uuid())
         .fetch_optional(&self.pool)
@@ -110,11 +109,11 @@ impl UserStore for PgIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl RefreshStore for PgIdentityStore {
+impl RefreshStore for SqliteIdentityStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
         sqlx::query(
             "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
-             VALUES ($1, $2, $3, $4)",
+             VALUES (?, ?, ?, ?)",
         )
         .bind(&record.token_hash)
         .bind(record.family)
@@ -127,12 +126,16 @@ impl RefreshStore for PgIdentityStore {
     }
 
     async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError> {
-        // FOR UPDATE locks the row, so two refreshes with the same token
-        // cannot both see it as unused.
-        let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
+        // The write lock is taken before reading, so two refreshes with the
+        // same token cannot both see it as unused.
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(IdentityError::infra)?;
         let row: Option<(Uuid, Uuid, i64, Option<i64>)> = sqlx::query_as(
             "SELECT family, user_id, expires_at, used_at FROM identity_refresh_tokens
-              WHERE token_hash = $1 FOR UPDATE",
+              WHERE token_hash = ?",
         )
         .bind(token_hash)
         .fetch_optional(&mut *tx)
@@ -142,7 +145,7 @@ impl RefreshStore for PgIdentityStore {
         let outcome = match row {
             None => Consumed::Unknown,
             Some((family, _, _, Some(_))) => {
-                sqlx::query("DELETE FROM identity_refresh_tokens WHERE family = $1")
+                sqlx::query("DELETE FROM identity_refresh_tokens WHERE family = ?")
                     .bind(family)
                     .execute(&mut *tx)
                     .await
@@ -151,14 +154,12 @@ impl RefreshStore for PgIdentityStore {
             }
             Some((_, _, expires_at, None)) if expires_at <= now => Consumed::Unknown,
             Some((family, user_id, _, None)) => {
-                sqlx::query(
-                    "UPDATE identity_refresh_tokens SET used_at = $1 WHERE token_hash = $2",
-                )
-                .bind(now)
-                .bind(token_hash)
-                .execute(&mut *tx)
-                .await
-                .map_err(IdentityError::infra)?;
+                sqlx::query("UPDATE identity_refresh_tokens SET used_at = ? WHERE token_hash = ?")
+                    .bind(now)
+                    .bind(token_hash)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(IdentityError::infra)?;
                 Consumed::Rotated {
                     user_id: UserId::from_uuid(user_id),
                     family,
@@ -170,7 +171,7 @@ impl RefreshStore for PgIdentityStore {
     }
 
     async fn revoke_user(&self, user_id: UserId) -> Result<(), IdentityError> {
-        sqlx::query("DELETE FROM identity_refresh_tokens WHERE user_id = $1")
+        sqlx::query("DELETE FROM identity_refresh_tokens WHERE user_id = ?")
             .bind(user_id.as_uuid())
             .execute(&self.pool)
             .await
@@ -183,7 +184,7 @@ impl RefreshStore for PgIdentityStore {
         // that `consume` runs when it detects reuse.
         sqlx::query(
             "DELETE FROM identity_refresh_tokens WHERE family IN
-               (SELECT family FROM identity_refresh_tokens WHERE token_hash = $1)",
+               (SELECT family FROM identity_refresh_tokens WHERE token_hash = ?)",
         )
         .bind(token_hash)
         .execute(&self.pool)

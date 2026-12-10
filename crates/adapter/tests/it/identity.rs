@@ -5,15 +5,13 @@
 //! shared by every test: each test uses its own ids and emails.
 use std::{any::Any, sync::Arc};
 
-use identity::{
-    adapter::{
-        self,
-        crypto::{Argon2Hasher, EdDsaSigner, OsRandom, SystemClock},
-        memory::MemoryIdentityStore,
-    },
-    app::{BootstrapAdmin, CreateUser, Identity, TokenConfig},
-    domain::*,
+use adapter::{
+    crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
+    memory::MemoryIdentityStore,
 };
+use app::identity::{BootstrapAdmin, CreateUser, Identity, TokenConfig};
+use common::clock::SystemClock;
+use domain::{UserId, identity::*};
 use uuid::Uuid;
 
 trait Store: UserStore + RefreshStore {}
@@ -31,19 +29,10 @@ async fn memory() -> Fixture {
 
 // db:sqlite:begin
 async fn sqlite() -> Fixture {
-    use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
     let dir = tempfile::tempdir().unwrap();
-    let options = SqliteConnectOptions::new()
-        .filename(dir.path().join("test.db"))
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true)
-        .busy_timeout(std::time::Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
-        .connect_with(options)
+    let pool = common::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
-    adapter::sqlite::migrate(&pool).await.unwrap();
     Some((
         Arc::new(adapter::sqlite::SqliteIdentityStore::new(pool)),
         Box::new(dir),
@@ -57,11 +46,7 @@ async fn postgres() -> Fixture {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres contract test");
         return None;
     };
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .connect(&url)
-        .await
-        .unwrap();
-    adapter::postgres::migrate(&pool).await.unwrap();
+    let pool = common::db::connect_postgres(&url).await.unwrap();
     Some((
         Arc::new(adapter::postgres::PgIdentityStore::new(pool)),
         Box::new(()),
@@ -75,14 +60,12 @@ async fn libsql() -> Fixture {
         eprintln!("LIBSQL_TEST_URL not set: skipping libSQL contract test");
         return None;
     };
-    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").unwrap_or_default();
-    let db = ::libsql::Builder::new_remote(url, token)
-        .build()
+    let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
+    let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    adapter::libsql::migrate(&db).await.unwrap();
     Some((
-        Arc::new(adapter::libsql::LibsqlIdentityStore::new(Arc::new(db))),
+        Arc::new(adapter::libsql::LibsqlIdentityStore::new(db)),
         Box::new(()),
     ))
 }
