@@ -11,13 +11,13 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use identity::{
-    adapters::{
+    adapter::{
         crypto::{AccessClaims, Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock},
         memory::MemoryIdentityStore,
     },
     app::{Clock, CreateUser, Identity, TokenConfig},
     domain::*,
-    ports::http::router,
+    port::http::router,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use tower::ServiceExt;
@@ -380,7 +380,7 @@ async fn get_me(w: &World, authorization: Option<&str>) -> (StatusCode, serde_js
     let verifier = EdDsaVerifier::new(&w.public_key_pem, ISSUER, AUDIENCE).unwrap();
     let app = axum::Router::new().nest(
         "/api",
-        identity::ports::http::api_router(w.identity.clone(), Arc::new(verifier)),
+        identity::port::http::api_router(w.identity.clone(), Arc::new(verifier)),
     );
     let mut req = Request::builder().uri("/api/me");
     if let Some(value) = authorization {

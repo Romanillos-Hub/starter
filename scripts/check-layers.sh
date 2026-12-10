@@ -45,17 +45,17 @@ check() {
 
 for root in "${roots[@]}"; do
   check "$root" domain \
-    '\bcrate::(app|ports|adapters)\b|\b(sqlx|libsql|axum|tower|tower_http|reqwest|tokio|hyper)::' \
+    '\bcrate::(app|port|adapter)\b|\b(sqlx|libsql|axum|tower|tower_http|reqwest|tokio|hyper)::' \
     'domain is pure business logic: no outer layers, no I/O or framework crates'
   check "$root" app \
-    '\bcrate::(ports|adapters)\b|\b(sqlx|libsql|axum|tower_http|reqwest|hyper)::' \
-    'app orchestrates through traits: no ports, adapters, database or HTTP crates'
-  check "$root" ports \
-    '\bcrate::adapters\b|\b(sqlx|libsql)::' \
-    'ports call the app layer; they never reach adapters or the database'
-  check "$root" adapters \
-    '\bcrate::ports\b|\baxum::' \
-    'adapters implement app/domain traits; they never depend on ports'
+    '\bcrate::(port|adapter)\b|\b(sqlx|libsql|axum|tower_http|reqwest|hyper)::' \
+    'app orchestrates through traits: no port, adapter, database or HTTP crates'
+  check "$root" port \
+    '\bcrate::adapter\b|\b(sqlx|libsql)::' \
+    'port call the app layer; they never reach adapter or the database'
+  check "$root" adapter \
+    '\bcrate::port\b|\baxum::' \
+    'adapter implement app/domain traits; they never depend on port'
 done
 
 [ "$status" -eq 0 ] && echo "check-layers: ok (${#roots[@]} module tree(s))"

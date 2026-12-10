@@ -15,17 +15,17 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use files::{
-    adapters::{SystemClock, memory::MemoryFiles},
+    adapter::{SystemClock, memory::MemoryFiles},
     app::{Application, blob_key},
     domain::{BlobId, FileEvent, FileId},
-    ports::{
-        events::RemoveUnusedContent,
+    port::{
+        event::RemoveUnusedContent,
         http::{FilesHttpConfig, auth::JwtAuthenticator, router},
     },
 };
 use http_body_util::BodyExt;
 use identity::{
-    adapters::{
+    adapter::{
         crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
         memory::MemoryIdentityStore,
     },
@@ -95,7 +95,7 @@ impl World {
             store,
             Arc::new(Argon2Hasher),
             Arc::new(signer),
-            Arc::new(identity::adapters::crypto::SystemClock),
+            Arc::new(identity::adapter::crypto::SystemClock),
             Arc::new(OsRandom),
             TokenConfig::default(),
         ));

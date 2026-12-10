@@ -5,7 +5,7 @@
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::events::{FileDeleted, FileEvent, FileReplaced, FileUploaded};
+use super::event::{FileDeleted, FileEvent, FileReplaced, FileUploaded};
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 

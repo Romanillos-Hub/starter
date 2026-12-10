@@ -95,6 +95,8 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 must_use_candidate = "allow"
 module_name_repetitions = "allow"
+# One file per module: `foo.rs` + `foo/`, never `foo/mod.rs`.
+mod_module_files = "warn"
 
 # Fast debug loop (cargo watch / cargo run in the dev container): Argon2 is
 # deliberately expensive and unoptimised it makes every login take seconds.

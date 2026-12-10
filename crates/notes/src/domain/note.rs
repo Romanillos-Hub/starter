@@ -3,7 +3,7 @@
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::events::{NoteDeleted, NoteEdited, NoteEvent, NoteWritten};
+use super::event::{NoteDeleted, NoteEdited, NoteEvent, NoteWritten};
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 

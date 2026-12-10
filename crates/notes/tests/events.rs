@@ -19,14 +19,14 @@ use kit::{
     outbox::{OutboxStore, dispatch_pending},
 };
 use notes::{
-    adapters::{SystemClock, memory::MemoryNotes},
+    adapter::{SystemClock, memory::MemoryNotes},
     app::{
         Application,
         command::{DeleteNote, EditNote, WriteNote},
         query::NotesReadModel,
     },
     domain::{Actor, Body, NoteId, NoteRepository, Role, Title, UserId},
-    ports::events::LogNoteActivity,
+    port::event::LogNoteActivity,
 };
 use uuid::Uuid;
 
@@ -115,7 +115,7 @@ async fn sqlite_note_events_reach_the_handler_once() {
     let pool = kit::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
-    let repo = Arc::new(notes::adapters::sqlite::SqliteNotes::new(
+    let repo = Arc::new(notes::adapter::sqlite::SqliteNotes::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -132,7 +132,7 @@ async fn postgres_note_events_reach_the_handler_once() {
         return;
     };
     let pool = kit::db::connect_postgres(&url).await.unwrap();
-    let repo = Arc::new(notes::adapters::postgres::PgNotes::new(
+    let repo = Arc::new(notes::adapter::postgres::PgNotes::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -152,7 +152,7 @@ async fn libsql_note_events_reach_the_handler_once() {
     let db = kit::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let repo = Arc::new(notes::adapters::libsql::LibsqlNotes::new(
+    let repo = Arc::new(notes::adapter::libsql::LibsqlNotes::new(
         db.clone(),
         Arc::default(),
     ));

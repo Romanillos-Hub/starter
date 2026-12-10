@@ -19,10 +19,10 @@ use axum::Router;
 use files::{
     app::query::FilesReadModel,
     domain::FileRepository,
-    ports::{events::RemoveUnusedContent, http::FilesHttpConfig},
+    port::{event::RemoveUnusedContent, http::FilesHttpConfig},
 };
 use identity::{
-    adapters::crypto::{
+    adapter::crypto::{
         Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
     },
     app::{BootstrapAdmin, Identity, TokenConfig},
@@ -40,10 +40,10 @@ use kit::{
     web::{self, WebConfig},
 };
 use notes::{
-    adapters::SystemClock,
+    adapter::SystemClock,
     app::{Application, query::NotesReadModel},
     domain::NoteRepository,
-    ports::{events::LogNoteActivity, http::auth::JwtAuthenticator},
+    port::{event::LogNoteActivity, http::auth::JwtAuthenticator},
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -51,9 +51,9 @@ use tokio_util::sync::CancellationToken;
 use crate::config::{BootstrapAdminConfig, Config, SERVICE};
 // kind:site:begin
 use site::{
-    adapters::LogContactSender,
+    adapter::LogContactSender,
     app::{ContactSender, SendContactMessage},
-    ports::{
+    port::{
         hosts::by_host,
         http::{SiteConfig, app_robots, routers as site_routers, site_api, stylesheet_from_vite},
     },
@@ -188,7 +188,7 @@ struct Auth {
     /// For the contexts' HTTP ports. Each context has its own copy of the
     /// extractor (contexts share no code); one public key serves both.
     authenticator: JwtAuthenticator,
-    files_authenticator: files::ports::http::auth::JwtAuthenticator,
+    files_authenticator: files::port::http::auth::JwtAuthenticator,
     /// For identity's own `GET /api/me`.
     verifier: EdDsaVerifier,
     /// The token-signing key's bytes, from which other signing keys are
@@ -225,7 +225,7 @@ async fn build_identity(
         &config.auth_issuer,
         &config.auth_audience,
     )?;
-    let files_authenticator = files::ports::http::auth::JwtAuthenticator::new(
+    let files_authenticator = files::port::http::auth::JwtAuthenticator::new(
         signer.public_key_pem().as_bytes(),
         &config.auth_issuer,
         &config.auth_audience,
@@ -299,7 +299,7 @@ impl Contexts {
                 adapters.files.clone(),
                 adapters.files_read.clone(),
                 storage,
-                Arc::new(files::adapters::SystemClock),
+                Arc::new(files::adapter::SystemClock),
             )),
             files_http: FilesHttpConfig::new(
                 LinkSigner::derive(&auth.link_secret, "files"),
@@ -317,13 +317,13 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
     let api = Router::new()
         .nest(
             "/api",
-            notes::ports::http::router(contexts.notes, Arc::new(auth.authenticator))
-                .merge(files::ports::http::router(
+            notes::port::http::router(contexts.notes, Arc::new(auth.authenticator))
+                .merge(files::port::http::router(
                     contexts.files,
                     Arc::new(auth.files_authenticator),
                     contexts.files_http,
                 ))
-                .merge(identity::ports::http::api_router(
+                .merge(identity::port::http::api_router(
                     auth.identity.clone(),
                     Arc::new(auth.verifier),
                 )),
@@ -331,7 +331,7 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
         .merge(
             config
                 .auth_rate_limit
-                .layer(identity::ports::http::router(auth.identity)),
+                .layer(identity::port::http::router(auth.identity)),
         );
     // The general limit covers the API, not health probes, metrics or the
     // frontend's files (one page load is a couple of dozen requests).
@@ -360,9 +360,9 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
-                use files::adapters::sqlite::SqliteFiles;
-                use identity::adapters::sqlite::SqliteIdentityStore;
-                use notes::adapters::sqlite::SqliteNotes;
+                use files::adapter::sqlite::SqliteFiles;
+                use identity::adapter::sqlite::SqliteIdentityStore;
+                use notes::adapter::sqlite::SqliteNotes;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(SqliteFiles::new(pool.clone(), wake.clone()));
@@ -379,9 +379,9 @@ impl Adapters {
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
-                use files::adapters::postgres::PgFiles;
-                use identity::adapters::postgres::PgIdentityStore;
-                use notes::adapters::postgres::PgNotes;
+                use files::adapter::postgres::PgFiles;
+                use identity::adapter::postgres::PgIdentityStore;
+                use notes::adapter::postgres::PgNotes;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(PgFiles::new(pool.clone(), wake.clone()));
@@ -398,9 +398,9 @@ impl Adapters {
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
-                use files::adapters::libsql::LibsqlFiles;
-                use identity::adapters::libsql::LibsqlIdentityStore;
-                use notes::adapters::libsql::LibsqlNotes;
+                use files::adapter::libsql::LibsqlFiles;
+                use identity::adapter::libsql::LibsqlIdentityStore;
+                use notes::adapter::libsql::LibsqlNotes;
                 // One Database (one HTTP client) for the whole app.
                 let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
                 let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));

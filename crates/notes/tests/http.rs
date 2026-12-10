@@ -14,7 +14,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use identity::{
-    adapters::{
+    adapter::{
         crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
         memory::MemoryIdentityStore,
     },
@@ -22,10 +22,10 @@ use identity::{
     domain::{Email, Locale, PlainPassword, RoleName, UserId},
 };
 use notes::{
-    adapters::memory::MemoryNotes,
+    adapter::memory::MemoryNotes,
     app::{Application, Clock},
     domain::NoteEvent,
-    ports::http::{auth::JwtAuthenticator, router},
+    port::http::{auth::JwtAuthenticator, router},
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -66,7 +66,7 @@ impl World {
             store,
             Arc::new(Argon2Hasher),
             Arc::new(signer),
-            Arc::new(identity::adapters::crypto::SystemClock),
+            Arc::new(identity::adapter::crypto::SystemClock),
             Arc::new(OsRandom),
             TokenConfig::default(),
         ));
