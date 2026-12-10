@@ -145,4 +145,11 @@ if git rev-parse -q --verify "$tag^{commit}" >/dev/null 2>&1; then
     git push -q origin "$git_tag" || printf 'ship: WARNING: could not push tag %s\n' "$git_tag" >&2
   fi
 fi
+# Refresh the README badges (docs/badges). The image is already built from the
+# commit, so a failure here only warns; the changed SVGs are for the next commit.
+if [ -z "$existing_tag" ]; then
+  say "Refreshing coverage badges"
+  just coverage || printf 'ship: WARNING: coverage badges not refreshed (just coverage)\n' >&2
+  git diff --quiet -- docs/badges || printf 'ship: docs/badges changed: commit them\n'
+fi
 say "Shipped $image:$tag to $env_name ($url, health: $status)"
