@@ -1,7 +1,7 @@
 //! HTTP port for `api/openapi/file.yaml` (nested under `/api` by the
 //! service). Handlers translate, call the application, translate back.
 //!
-//! Uploads are `multipart/form-data`, read with a size cap (`common::files`).
+//! Uploads are `multipart/form-data`, read with a size cap (`common::file`).
 //! The bytes are never served by the authenticated API itself: `GET
 //! /files/{id}/links` checks access and signs two short-lived paths
 //! (download, and view for types a browser can show safely), and `GET
@@ -30,7 +30,7 @@ use axum::{
 };
 use common::{
     error::ApiError,
-    files::{self, Disposition, LinkSigner, UploadError, UploadForm},
+    file::{self, Disposition, LinkSigner, UploadError, UploadForm},
 };
 use domain::{Actor, Role, UserId, file::FileError};
 use uuid::Uuid;
@@ -105,7 +105,7 @@ async fn read_form(
     max_bytes: usize,
 ) -> Result<UploadForm, ApiError> {
     let mut multipart = multipart.map_err(ApiError::invalid_request)?;
-    files::read_upload(&mut multipart, "file", max_bytes)
+    file::read_upload(&mut multipart, "file", max_bytes)
         .await
         .map_err(|e| match e {
             UploadError::TooLarge { max } => FileError::TooLarge { max: max as u64 }.into(),
@@ -169,7 +169,7 @@ impl LinkClaims {
 fn to_wire(file: FileView) -> FileResponse {
     FileResponse {
         id: file.id,
-        previewable: files::can_show_inline(&file.content_type),
+        previewable: file::can_show_inline(&file.content_type),
         name: file.name,
         content_type: file.content_type,
         size: file.size,

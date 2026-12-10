@@ -6,7 +6,7 @@ use axum::Router;
 use common::{
     db::DbHealth,
     email::MailerHealth,
-    files::LinkSigner,
+    file::LinkSigner,
     health::{self, Health},
     storage::StorageHealth,
     telemetry,
