@@ -83,6 +83,11 @@ pub struct Config {
     pub auth_signing_key_pem: Option<String>,
     pub default_key_file: PathBuf,
     pub bootstrap_admin: Option<BootstrapAdminConfig>,
+    /// `TEST_ACCESS_TOKEN_TTL_SECS`, for tests only (the browser tests'
+    /// refresh server): access tokens that expire in a few seconds, so the
+    /// refresh flow runs for real. Unset: identity's default (10 minutes).
+    /// Never set it in a deployment.
+    pub test_access_token_ttl_secs: Option<i64>,
     pub default_locale: Locale,
     pub s3: Option<S3Config>,
     pub default_files_dir: PathBuf,
@@ -137,6 +142,14 @@ impl Config {
             common::files::DEFAULT_MAX_UPLOAD_BYTES,
             "bytes",
         )?;
+
+        let test_access_token_ttl_secs = match get("TEST_ACCESS_TOKEN_TTL_SECS") {
+            None => None,
+            Some(_) => Some(
+                i64::try_from(env.positive("TEST_ACCESS_TOKEN_TTL_SECS", 1, "seconds")?)
+                    .map_err(|_| "TEST_ACCESS_TOKEN_TTL_SECS is too large".to_owned())?,
+            ),
+        };
 
         let auth_issuer = get("AUTH_ISSUER");
         // kind:site:begin
@@ -202,6 +215,7 @@ impl Config {
                 get("BOOTSTRAP_ADMIN_EMAIL"),
                 env.raw("BOOTSTRAP_ADMIN_PASSWORD"),
             )?,
+            test_access_token_ttl_secs,
             default_locale,
             s3: S3Config::from_lookup(&lookup)?,
             default_files_dir: PathBuf::from("./data/files"),
@@ -306,6 +320,19 @@ mod tests {
         assert_eq!(c.default_locale.as_str(), "es");
         assert!(c.s3.is_none());
         assert_eq!(c.upload_max_bytes, 10 * 1024 * 1024);
+        assert_eq!(c.test_access_token_ttl_secs, None);
+    }
+
+    #[test]
+    fn a_short_access_token_lifetime_is_a_positive_number_of_seconds() {
+        let c = config(&[("TEST_ACCESS_TOKEN_TTL_SECS", "4")]).unwrap();
+        assert_eq!(c.test_access_token_ttl_secs, Some(4));
+        for bad in ["0", "-1", "4s"] {
+            assert!(
+                error(&[("TEST_ACCESS_TOKEN_TTL_SECS", bad)])
+                    .contains("TEST_ACCESS_TOKEN_TTL_SECS")
+            );
+        }
     }
 
     #[test]
