@@ -54,6 +54,13 @@ if [ "$(get METRICS_ENABLED)" != false ] && [ -z "$(get METRICS_TOKEN)" ]; then
   die "METRICS_TOKEN is missing: put the hub metrics token in $secrets (or set METRICS_ENABLED=false)"
 fi
 
+# Test-only knobs must never reach a deployment (the server also rejects
+# values above the default access lifetime, but not shipping them at all is
+# the rule).
+if [ -n "$(get TEST_ACCESS_TOKEN_TTL_SECS)" ]; then
+  die "TEST_ACCESS_TOKEN_TTL_SECS is for tests only: remove it from $plain and $secrets"
+fi
+
 case $backup in
   litestream)
     for v in BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_PATH \
@@ -99,7 +106,7 @@ fi
 # changes nothing; `just infra-apply` is the only thing that creates.
 if [ "$target" = bunny ] && [ -f deploy/bunny.toml ]; then
   say "Infrastructure plan (deploy/bunny.toml)"
-  python3 -I scripts/bunny-apply.py --plan --env "$env_name" --env-file "$work/all.env" \
+  python3 -I -B scripts/bunny-apply.py --plan --env "$env_name" --env-file "$work/all.env" \
     || printf 'ship: WARNING: infrastructure differs from deploy/bunny.toml, or could not be read (just infra-apply)\n' >&2
 fi
 

@@ -139,17 +139,12 @@ impl Config {
 
         let upload_max_bytes = env.positive(
             "UPLOAD_MAX_BYTES",
-            common::files::DEFAULT_MAX_UPLOAD_BYTES,
+            common::file::DEFAULT_MAX_UPLOAD_BYTES,
             "bytes",
         )?;
 
-        let test_access_token_ttl_secs = match get("TEST_ACCESS_TOKEN_TTL_SECS") {
-            None => None,
-            Some(_) => Some(
-                i64::try_from(env.positive("TEST_ACCESS_TOKEN_TTL_SECS", 1, "seconds")?)
-                    .map_err(|_| "TEST_ACCESS_TOKEN_TTL_SECS is too large".to_owned())?,
-            ),
-        };
+        let test_access_token_ttl_secs =
+            test_access_token_ttl(&env, get("TEST_ACCESS_TOKEN_TTL_SECS").is_some())?;
 
         let auth_issuer = get("AUTH_ISSUER");
         // kind:site:begin
@@ -279,6 +274,26 @@ fn bootstrap_admin(
     }
 }
 
+/// `TEST_ACCESS_TOKEN_TTL_SECS`: only ever shorter than the default, since a
+/// longer lifetime is not a test tool but a weaker production.
+fn test_access_token_ttl<L: Fn(&str) -> Option<String>>(
+    env: &Env<L>,
+    set: bool,
+) -> Result<Option<i64>, String> {
+    let max_ttl = app::identity::TokenConfig::default().access_ttl_secs;
+    if !set {
+        return Ok(None);
+    }
+    let secs = i64::try_from(env.positive("TEST_ACCESS_TOKEN_TTL_SECS", 1, "seconds")?)
+        .map_err(|_| "TEST_ACCESS_TOKEN_TTL_SECS is too large".to_owned())?;
+    if secs > max_ttl {
+        return Err(format!(
+            "TEST_ACCESS_TOKEN_TTL_SECS must be at most {max_ttl} (the default access lifetime): it is for tests only"
+        ));
+    }
+    Ok(Some(secs))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -327,7 +342,13 @@ mod tests {
     fn a_short_access_token_lifetime_is_a_positive_number_of_seconds() {
         let c = config(&[("TEST_ACCESS_TOKEN_TTL_SECS", "4")]).unwrap();
         assert_eq!(c.test_access_token_ttl_secs, Some(4));
-        for bad in ["0", "-1", "4s"] {
+        assert_eq!(
+            config(&[("TEST_ACCESS_TOKEN_TTL_SECS", "600")])
+                .unwrap()
+                .test_access_token_ttl_secs,
+            Some(600)
+        );
+        for bad in ["0", "-1", "4s", "601", "86400"] {
             assert!(
                 error(&[("TEST_ACCESS_TOKEN_TTL_SECS", bad)])
                     .contains("TEST_ACCESS_TOKEN_TTL_SECS")
