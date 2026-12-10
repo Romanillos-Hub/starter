@@ -4,7 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// The server the dev proxy forwards to (`cargo run -p server`, or `just dev`).
+// The server the dev proxy forwards to (`cargo run -p service`, or `just dev`).
 const backend = process.env.BACKEND_URL ?? "http://127.0.0.1:8080";
 
 export default defineConfig({

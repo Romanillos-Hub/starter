@@ -1,9 +1,17 @@
+# The composition root: reads the configuration, builds each adapter once
+# (lazily, only what the units it serves need) and runs the units SERVE
+# names: `http` (the API, OAuth, the frontend and, with `--kind site`, the
+# public site) and `event` (the outbox dispatchers). The binary is `server`.
 [package]
-name = "server"
+name = "service"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 build = "build.rs"
+
+[[bin]]
+name = "server"
+path = "src/main.rs"
 
 [dependencies]
 common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "email", "storage"] }
@@ -11,15 +19,17 @@ domain.workspace = true
 app.workspace = true
 adapter.workspace = true
 port.workspace = true
-# kind:site:begin
-async-trait.workspace = true
-# kind:site:end
 anyhow.workspace = true
 axum.workspace = true
 rust-embed.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tempfile.workspace = true
+tower.workspace = true
 
 [lints]
 workspace = true

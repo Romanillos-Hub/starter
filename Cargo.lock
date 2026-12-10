@@ -3321,20 +3321,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "server"
+name = "service"
 version = "0.1.0"
 dependencies = [
  "adapter",
  "anyhow",
  "app",
- "async-trait",
  "axum",
  "common",
  "domain",
+ "http-body-util",
  "port",
  "rust-embed",
+ "tempfile",
  "tokio",
  "tokio-util",
+ "tower 0.5.3",
  "tracing",
 ]
 

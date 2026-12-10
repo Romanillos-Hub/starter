@@ -43,7 +43,7 @@ services:
       watchexec --restart --stop-signal SIGTERM --stop-timeout 10s
       --watch /src/crates --watch /src/migrations --watch /src/Cargo.toml --watch /src/Cargo.lock
       --exts rs,toml,sql,lock,html,md
-      -- cargo run --manifest-path /src/Cargo.toml -p server
+      -- cargo run --manifest-path /src/Cargo.toml -p service
     environment:
       LOG_LEVEL: info,server=debug
       LOG_FORMAT: pretty
