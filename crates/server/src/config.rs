@@ -12,7 +12,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use identity::domain::{Email, Locale, PlainPassword};
 use kit::{db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig};
 // kind:site:begin
-use site::ports::hosts::Hosts;
+use site::port::hosts::Hosts;
 // kind:site:end
 
 pub const SERVICE: &str = "starter";

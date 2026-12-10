@@ -6,7 +6,7 @@
 use std::{any::Any, sync::Arc};
 
 use identity::{
-    adapters::{
+    adapter::{
         self,
         crypto::{Argon2Hasher, EdDsaSigner, OsRandom, SystemClock},
         memory::MemoryIdentityStore,
@@ -43,9 +43,9 @@ async fn sqlite() -> Fixture {
         .connect_with(options)
         .await
         .unwrap();
-    adapters::sqlite::migrate(&pool).await.unwrap();
+    adapter::sqlite::migrate(&pool).await.unwrap();
     Some((
-        Arc::new(adapters::sqlite::SqliteIdentityStore::new(pool)),
+        Arc::new(adapter::sqlite::SqliteIdentityStore::new(pool)),
         Box::new(dir),
     ))
 }
@@ -61,9 +61,9 @@ async fn postgres() -> Fixture {
         .connect(&url)
         .await
         .unwrap();
-    adapters::postgres::migrate(&pool).await.unwrap();
+    adapter::postgres::migrate(&pool).await.unwrap();
     Some((
-        Arc::new(adapters::postgres::PgIdentityStore::new(pool)),
+        Arc::new(adapter::postgres::PgIdentityStore::new(pool)),
         Box::new(()),
     ))
 }
@@ -80,9 +80,9 @@ async fn libsql() -> Fixture {
         .build()
         .await
         .unwrap();
-    adapters::libsql::migrate(&db).await.unwrap();
+    adapter::libsql::migrate(&db).await.unwrap();
     Some((
-        Arc::new(adapters::libsql::LibsqlIdentityStore::new(Arc::new(db))),
+        Arc::new(adapter::libsql::LibsqlIdentityStore::new(Arc::new(db))),
         Box::new(()),
     ))
 }
