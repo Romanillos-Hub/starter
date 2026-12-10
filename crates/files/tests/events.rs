@@ -14,14 +14,14 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use files::{
-    adapters::SystemClock,
+    adapter::SystemClock,
     app::{
         Application, blob_key,
         command::{DeleteFile, ReplaceFile, UploadFile},
         query::FilesReadModel,
     },
     domain::{Actor, BlobId, FileId, FileName, FileRepository, Role, UserId},
-    ports::events::RemoveUnusedContent,
+    port::event::RemoveUnusedContent,
 };
 use kit::{
     messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
@@ -129,7 +129,7 @@ async fn unused_content_is_removed_after_delivery(
 
 #[tokio::test]
 async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
-    let files = Arc::new(files::adapters::memory::MemoryFiles::default());
+    let files = Arc::new(files::adapter::memory::MemoryFiles::default());
     let storage: Arc<dyn FileStorage> = Arc::new(Storage::memory());
     let app = Arc::new(Application::new(
         files.clone(),
@@ -174,7 +174,7 @@ async fn sqlite_unused_content_is_removed_after_delivery() {
     let pool = kit::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
-    let repo = Arc::new(files::adapters::sqlite::SqliteFiles::new(
+    let repo = Arc::new(files::adapter::sqlite::SqliteFiles::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -191,7 +191,7 @@ async fn postgres_unused_content_is_removed_after_delivery() {
         return;
     };
     let pool = kit::db::connect_postgres(&url).await.unwrap();
-    let repo = Arc::new(files::adapters::postgres::PgFiles::new(
+    let repo = Arc::new(files::adapter::postgres::PgFiles::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -211,7 +211,7 @@ async fn libsql_unused_content_is_removed_after_delivery() {
     let db = kit::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let repo = Arc::new(files::adapters::libsql::LibsqlFiles::new(
+    let repo = Arc::new(files::adapter::libsql::LibsqlFiles::new(
         db.clone(),
         Arc::default(),
     ));

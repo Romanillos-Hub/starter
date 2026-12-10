@@ -12,9 +12,9 @@ use axum::{
 };
 use http_body_util::BodyExt as _;
 use site::{
-    adapters::MemoryContactSender,
+    adapter::MemoryContactSender,
     app::SendContactMessage,
-    ports::{
+    port::{
         hosts::{Hosts, by_host},
         http::{SiteConfig, app_robots, routers, site_api, stylesheet_from_vite},
     },

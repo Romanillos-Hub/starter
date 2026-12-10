@@ -3,7 +3,7 @@
 //! read, and the contact form. No JavaScript is needed for any of it.
 //!
 //! ```ignore
-//! let site = site::ports::http::routers::<WebAssets>(config, send_contact)?;
+//! let site = site::port::http::routers::<WebAssets>(config, send_contact)?;
 //! let site_router = site.pages.merge(rate_limit.layer(site.forms)).merge(health);
 //! ```
 use std::{
