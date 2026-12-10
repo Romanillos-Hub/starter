@@ -20,6 +20,7 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "check": "pnpm gen:check && pnpm lint && pnpm typecheck && pnpm check:rules && pnpm check:i18n",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "ui:add": "node scripts/ui-add.mjs"
   },
@@ -59,6 +60,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "openapi-typescript": "^7.13.0",
     "shadcn": "^4.23.1",

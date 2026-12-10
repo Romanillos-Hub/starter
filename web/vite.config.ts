@@ -55,5 +55,13 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     setupFiles: ["src/test-setup.ts"],
     restoreMocks: true,
+    // `just coverage`: the summary feeds the README badge (docs/badges).
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.gen.ts", "src/test-setup.ts"],
+      reporter: ["json-summary", "text-summary", "html"],
+      reportsDirectory: "coverage",
+    },
   },
 });

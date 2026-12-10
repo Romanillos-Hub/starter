@@ -8,3 +8,8 @@ web/dist
 web/test-results
 web/playwright-report
 .pnpm-store
+
+# raw coverage reports; only docs/badges/*.svg is committed
+/web/coverage
+*.profraw
+lcov.info
