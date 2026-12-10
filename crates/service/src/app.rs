@@ -18,7 +18,17 @@ use crate::{
     config::{BootstrapAdminConfig, Config},
 };
 
-pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>, auth: &Auth) -> Application {
+pub fn application(
+    config: &Config,
+    adapters: &Adapters,
+    storage: Arc<dyn FileStorage>,
+    auth: &Auth,
+) -> Application {
+    let mut tokens = TokenConfig::default();
+    if let Some(secs) = config.test_access_token_ttl_secs {
+        tracing::warn!(secs, "TEST_ACCESS_TOKEN_TTL_SECS is set: for tests only");
+        tokens.access_ttl_secs = secs;
+    }
     Application::new(Outputs {
         notes: adapters.notes.clone(),
         note_read: adapters.notes_read.clone(),
@@ -32,7 +42,7 @@ pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>, auth: &Au
             hasher: Arc::new(Argon2Hasher),
             signer: auth.signer.clone(),
             random: Arc::new(OsRandom),
-            tokens: TokenConfig::default(),
+            tokens,
         },
     })
 }
