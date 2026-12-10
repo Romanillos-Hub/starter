@@ -2,6 +2,7 @@
 //! entities and value objects with private fields and constructors
 //! (`Note::write` for the business, `Note::rehydrate` for repositories),
 //! events, errors, and the repository trait each is stored through. No I/O.
+pub mod file;
 pub mod note;
 
 pub use common::{

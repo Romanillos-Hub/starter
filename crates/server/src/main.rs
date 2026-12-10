@@ -15,7 +15,10 @@ mod contact;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use app::{Application, Outputs, query::NoteReadModel};
+use app::{
+    Application, Outputs,
+    query::{FileReadModel, NoteReadModel},
+};
 use axum::Router;
 use common::clock::SystemClock;
 use common::{
@@ -30,12 +33,7 @@ use common::{
     telemetry,
     web::{self, WebConfig},
 };
-use domain::note::NoteRepository;
-use files::{
-    app::query::FilesReadModel,
-    domain::FileRepository,
-    port::{event::RemoveUnusedContent, http::FilesHttpConfig},
-};
+use domain::{file::FileRepository, note::NoteRepository};
 use identity::{
     adapter::crypto::{
         Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
@@ -43,7 +41,10 @@ use identity::{
     app::{BootstrapAdmin, Identity, TokenConfig},
     domain::{RefreshStore, UserStore},
 };
-use port::event::LogNoteActivity;
+use port::{
+    event::{LogNoteActivity, RemoveUnusedContent},
+    http::file::FileHttpConfig,
+};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
@@ -96,7 +97,7 @@ async fn main() -> anyhow::Result<()> {
     // --- Event handlers: durable delivery from the outbox ---------------------
     let handlers: Vec<Arc<dyn EventHandler>> = vec![
         Arc::new(LogNoteActivity),
-        Arc::new(RemoveUnusedContent::new(contexts.files.clone())),
+        Arc::new(RemoveUnusedContent::new(contexts.app.clone())),
     ];
     let cancel = CancellationToken::new();
     let dispatchers = outbox::spawn_dispatchers(
@@ -266,11 +267,10 @@ fn operations_router(
     router
 }
 
-/// The contexts' applications, and what their HTTP ports need besides.
+/// The application, and what the HTTP port needs besides.
 struct Contexts {
-    notes: Arc<Application>,
-    files: Arc<files::app::Application>,
-    files_http: FilesHttpConfig,
+    app: Arc<Application>,
+    file_http: FileHttpConfig,
 }
 
 impl Contexts {
@@ -281,18 +281,15 @@ impl Contexts {
         storage: Arc<dyn storage::FileStorage>,
     ) -> Self {
         Self {
-            notes: Arc::new(Application::new(Outputs {
+            app: Arc::new(Application::new(Outputs {
                 notes: adapters.notes.clone(),
                 note_read: adapters.notes_read.clone(),
+                files: adapters.files.clone(),
+                file_read: adapters.files_read.clone(),
+                storage,
                 clock: Arc::new(SystemClock),
             })),
-            files: Arc::new(files::app::Application::new(
-                adapters.files.clone(),
-                adapters.files_read.clone(),
-                storage,
-                Arc::new(files::adapter::SystemClock),
-            )),
-            files_http: FilesHttpConfig::new(
+            file_http: FileHttpConfig::new(
                 LinkSigner::derive(&auth.link_secret, "files"),
                 config.upload_max_bytes,
             ),
@@ -308,16 +305,9 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
     let api = Router::new()
         .nest(
             "/api",
-            port::http::router(contexts.notes, auth.authenticator.clone())
-                .merge(files::port::http::router(
-                    contexts.files,
-                    auth.authenticator,
-                    contexts.files_http,
-                ))
-                .merge(identity::port::http::api_router(
-                    auth.identity.clone(),
-                    Arc::new(auth.verifier),
-                )),
+            port::http::router(contexts.app, auth.authenticator, contexts.file_http).merge(
+                identity::port::http::api_router(auth.identity.clone(), Arc::new(auth.verifier)),
+            ),
         )
         .merge(
             config
@@ -342,7 +332,7 @@ struct Adapters {
     notes: Arc<dyn NoteRepository>,
     notes_read: Arc<dyn NoteReadModel>,
     files: Arc<dyn FileRepository>,
-    files_read: Arc<dyn FilesReadModel>,
+    files_read: Arc<dyn FileReadModel>,
     outbox: Arc<dyn OutboxStore>,
 }
 
@@ -351,8 +341,8 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
+                use adapter::sqlite::SqliteFiles;
                 use adapter::sqlite::SqliteNotes;
-                use files::adapter::sqlite::SqliteFiles;
                 use identity::adapter::sqlite::SqliteIdentityStore;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
@@ -370,8 +360,8 @@ impl Adapters {
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
+                use adapter::postgres::PgFiles;
                 use adapter::postgres::PgNotes;
-                use files::adapter::postgres::PgFiles;
                 use identity::adapter::postgres::PgIdentityStore;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
@@ -389,8 +379,8 @@ impl Adapters {
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
+                use adapter::libsql::LibsqlFiles;
                 use adapter::libsql::LibsqlNotes;
-                use files::adapter::libsql::LibsqlFiles;
                 use identity::adapter::libsql::LibsqlIdentityStore;
                 // One Database (one HTTP client) for the whole app.
                 let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
