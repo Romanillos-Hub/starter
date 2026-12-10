@@ -1,6 +1,6 @@
 //! `Service`: everything the units need, each piece built once, on first
 //! use, by a lazy getter. A process that serves only `event` never builds
-//! identity or the routers; one that serves only `http` never starts a
+//! the routers or creates the bootstrap admin; one that serves only `http` never starts a
 //! dispatcher. Constructor injection, nothing clever: every adapter is
 //! chosen here, and nothing below knows which database is running.
 use std::sync::{Arc, Mutex};
@@ -24,7 +24,7 @@ pub struct Service {
     config: Config,
     /// `None` in tests: telemetry is process-global.
     telemetry: Option<Arc<Telemetry>>,
-    /// Taken by the first `auth()`.
+    /// Taken by the first `bootstrap_admin()`.
     bootstrap_admin: Mutex<Option<BootstrapAdminConfig>>,
     /// Pinged by the repositories after each commit, so a dispatcher in this
     /// process delivers at once instead of at its next poll.
@@ -112,15 +112,18 @@ impl Service {
             .await
     }
 
-    /// Identity (with the bootstrap admin, the first time) and the token
-    /// checker.
+    /// The token signer and checker.
     pub async fn auth(&self) -> anyhow::Result<&Auth> {
         self.auth
-            .get_or_try_init(|| async {
-                let bootstrap = self.bootstrap_admin.lock().expect("lock").take();
-                crate::app::identity(&self.config, self.adapters().await?, bootstrap).await
-            })
+            .get_or_try_init(|| async { crate::app::auth(&self.config) })
             .await
+    }
+
+    /// Create the bootstrap admin, if configured; only the first call does
+    /// anything.
+    pub async fn bootstrap_admin(&self) -> anyhow::Result<()> {
+        let bootstrap = self.bootstrap_admin.lock().expect("lock").take();
+        crate::app::bootstrap_admin(&self.config, self.app().await?, bootstrap).await
     }
 
     pub async fn app(&self) -> anyhow::Result<&Arc<Application>> {
@@ -130,6 +133,7 @@ impl Service {
                 Ok(Arc::new(crate::app::application(
                     self.adapters().await?,
                     storage,
+                    self.auth().await?,
                 )))
             })
             .await

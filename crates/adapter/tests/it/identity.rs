@@ -7,10 +7,16 @@ use std::{any::Any, sync::Arc};
 
 use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::MemoryIdentityStore,
+    memory::{MemoryFiles, MemoryIdentityStore, MemoryNotes},
 };
-use app::identity::{BootstrapAdmin, CreateUser, Identity, TokenConfig};
+use app::{
+    Application, Outputs,
+    command::{BootstrapAdmin, CreateUser, PasswordGrant, RefreshGrant, Revoke},
+    identity::{IdentityOutputs, TokenConfig},
+    query::CurrentUser,
+};
 use common::clock::SystemClock;
+use common::storage::Storage;
 use domain::{UserId, identity::*};
 use uuid::Uuid;
 
@@ -254,17 +260,24 @@ async fn revoke_family_of_unknown_token_is_a_no_op(store: Arc<dyn Store>) {
 
 // --- Use cases on every backend: bootstrap, me, revoke -------------------
 
-fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Identity {
+fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application {
     let signer = EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
-    Identity::new(
-        store.clone(),
-        store.clone(),
-        Arc::new(Argon2Hasher),
-        Arc::new(signer),
-        Arc::new(SystemClock),
-        Arc::new(OsRandom),
-        TokenConfig::default(),
-    )
+    Application::new(Outputs {
+        notes: Arc::new(MemoryNotes::default()),
+        note_read: Arc::new(MemoryNotes::default()),
+        files: Arc::new(MemoryFiles::default()),
+        file_read: Arc::new(MemoryFiles::default()),
+        storage: Arc::new(Storage::memory()),
+        clock: Arc::new(SystemClock),
+        identity: IdentityOutputs {
+            users: store.clone(),
+            refresh: store.clone(),
+            hasher: Arc::new(Argon2Hasher),
+            signer: Arc::new(signer),
+            random: Arc::new(OsRandom),
+            tokens: TokenConfig::default(),
+        },
+    })
 }
 
 fn bootstrap(email: &str, password: &str) -> BootstrapAdmin {
@@ -282,7 +295,9 @@ async fn bootstrap_admin_creates_once_and_never_resets(store: Arc<dyn Store>) {
 
     assert!(
         identity
-            .bootstrap_admin(bootstrap(&email, "first password here"))
+            .command
+            .bootstrap_admin
+            .handle(bootstrap(&email, "first password here"))
             .await
             .unwrap()
     );
@@ -297,19 +312,31 @@ async fn bootstrap_admin_creates_once_and_never_resets(store: Arc<dyn Store>) {
     // changes, and the original password still works.
     assert!(
         !identity
-            .bootstrap_admin(bootstrap(&email, "another password!!"))
+            .command
+            .bootstrap_admin
+            .handle(bootstrap(&email, "another password!!"))
             .await
             .unwrap()
     );
     assert!(
         identity
-            .password_grant(&email, "first password here".into())
+            .command
+            .password_grant
+            .handle(PasswordGrant {
+                username: String::from(&email),
+                password: "first password here".into()
+            })
             .await
             .is_ok()
     );
     assert!(matches!(
         identity
-            .password_grant(&email, "another password!!".into())
+            .command
+            .password_grant
+            .handle(PasswordGrant {
+                username: String::from(&email),
+                password: "another password!!".into()
+            })
             .await,
         Err(IdentityError::InvalidCredentials)
     ));
@@ -322,7 +349,9 @@ async fn bootstrap_admin_leaves_an_existing_user_alone(store: Arc<dyn Store>) {
     store.create(&existing).await.unwrap();
     assert!(
         !identity
-            .bootstrap_admin(bootstrap(existing.email().as_str(), "whatever password"))
+            .command
+            .bootstrap_admin
+            .handle(bootstrap(existing.email().as_str(), "whatever password"))
             .await
             .unwrap()
     );
@@ -335,7 +364,15 @@ async fn me_shows_stored_roles_and_hides_disabled_users(store: Arc<dyn Store>) {
     let identity = identity_over(&store, &dir);
     let active = user(&["member", "admin"]);
     store.create(&active).await.unwrap();
-    let me = identity.me(active.id()).await.unwrap().unwrap();
+    let me = identity
+        .query
+        .current_user
+        .handle(CurrentUser {
+            user_id: active.id(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(me.id, active.id());
     assert_eq!(&me.email, active.email());
     assert_eq!(me.roles, active.roles());
@@ -349,8 +386,26 @@ async fn me_shows_stored_roles_and_hides_disabled_users(store: Arc<dyn Store>) {
         true,
     );
     store.create(&off).await.unwrap();
-    assert_eq!(identity.me(off.id()).await.unwrap(), None);
-    assert_eq!(identity.me(UserId::generate()).await.unwrap(), None);
+    assert_eq!(
+        identity
+            .query
+            .current_user
+            .handle(CurrentUser { user_id: off.id() })
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        identity
+            .query
+            .current_user
+            .handle(CurrentUser {
+                user_id: UserId::generate()
+            })
+            .await
+            .unwrap(),
+        None
+    );
 }
 
 async fn revoke_signs_out_the_login(store: Arc<dyn Store>) {
@@ -358,7 +413,9 @@ async fn revoke_signs_out_the_login(store: Arc<dyn Store>) {
     let identity = identity_over(&store, &dir);
     let email = format!("ana-{}@example.es", Uuid::now_v7());
     identity
-        .create_user(CreateUser {
+        .command
+        .create_user
+        .handle(CreateUser {
             id: UserId::generate(),
             email: Email::parse(&email).unwrap(),
             locale: Locale::parse("es").unwrap(),
@@ -368,23 +425,76 @@ async fn revoke_signs_out_the_login(store: Arc<dyn Store>) {
         .await
         .unwrap();
     let laptop = identity
-        .password_grant(&email, "correct horse battery".into())
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from(&email),
+            password: "correct horse battery".into(),
+        })
         .await
         .unwrap();
     let phone = identity
-        .password_grant(&email, "correct horse battery".into())
+        .command
+        .password_grant
+        .handle(PasswordGrant {
+            username: String::from(&email),
+            password: "correct horse battery".into(),
+        })
         .await
         .unwrap();
-    let rotated = identity.refresh_grant(&laptop.refresh_token).await.unwrap();
+    let rotated = identity
+        .command
+        .refresh_grant
+        .handle(RefreshGrant {
+            refresh_token: String::from(&laptop.refresh_token),
+        })
+        .await
+        .unwrap();
 
-    identity.revoke(&laptop.refresh_token).await.unwrap();
-    identity.revoke(&laptop.refresh_token).await.unwrap(); // twice: fine
-    identity.revoke("not a token at all").await.unwrap();
+    identity
+        .command
+        .revoke
+        .handle(Revoke {
+            refresh_token: String::from(&laptop.refresh_token),
+        })
+        .await
+        .unwrap();
+    identity
+        .command
+        .revoke
+        .handle(Revoke {
+            refresh_token: String::from(&laptop.refresh_token),
+        })
+        .await
+        .unwrap(); // twice: fine
+    identity
+        .command
+        .revoke
+        .handle(Revoke {
+            refresh_token: String::from("not a token at all"),
+        })
+        .await
+        .unwrap();
     assert!(matches!(
-        identity.refresh_grant(&rotated.refresh_token).await,
+        identity
+            .command
+            .refresh_grant
+            .handle(RefreshGrant {
+                refresh_token: String::from(&rotated.refresh_token)
+            })
+            .await,
         Err(IdentityError::InvalidRefreshToken)
     ));
-    assert!(identity.refresh_grant(&phone.refresh_token).await.is_ok());
+    assert!(
+        identity
+            .command
+            .refresh_grant
+            .handle(RefreshGrant {
+                refresh_token: String::from(&phone.refresh_token)
+            })
+            .await
+            .is_ok()
+    );
 }
 
 macro_rules! contract_suite {

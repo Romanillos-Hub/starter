@@ -1,7 +1,7 @@
 //! `POST /oauth/revoke` (RFC 7009): sign-out.
 use std::sync::Arc;
 
-use app::identity::Identity;
+use app::{Application, command::Revoke};
 use axum::{
     Form,
     extract::{State, rejection::FormRejection},
@@ -24,7 +24,7 @@ pub(super) struct RevokeRequest {
 /// RFC 7009: 200 with an empty body whether or not the token existed, so the
 /// endpoint cannot be used to test tokens. 400 only for a malformed request.
 pub(super) async fn handle(
-    State(identity): State<Arc<Identity>>,
+    State(app): State<Arc<Application>>,
     form: Result<Form<RevokeRequest>, FormRejection>,
 ) -> Response {
     let Ok(Form(req)) = form else {
@@ -34,7 +34,14 @@ pub(super) async fn handle(
             "the form must carry `token`",
         );
     };
-    match identity.revoke(&req.token).await {
+    match app
+        .command
+        .revoke
+        .handle(Revoke {
+            refresh_token: req.token,
+        })
+        .await
+    {
         Ok(()) => no_store(StatusCode::OK),
         Err(e) => {
             tracing::error!(error = ?e, "revoke endpoint failed");
