@@ -19,3 +19,15 @@ image:
 # prove the backup of an environment can be restored (touches nothing live)
 restore-drill env="production":
     deploy/restore-drill.sh {{env}}
+
+# what differs between deploy/bunny.toml and the bunny.net account (changes nothing)
+infra-plan env="production":
+    python3 -I scripts/bunny-apply.py --plan --env {{env}}
+
+# create what deploy/bunny.toml declares and the account lacks (never deletes)
+infra-apply env="production":
+    python3 -I scripts/bunny-apply.py --apply --env {{env}}
+
+# offline tests of the infra tooling
+infra-test:
+    python3 -I scripts/test_bunny_apply.py
