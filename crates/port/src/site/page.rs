@@ -3,7 +3,7 @@
 //! read, and the contact form. No JavaScript is needed for any of it.
 //!
 //! ```ignore
-//! let site = site::port::http::routers::<WebAssets>(config, send_contact)?;
+//! let site = port::site::page::routers::<WebAssets>(config, send_contact)?;
 //! let site_router = site.pages.merge(rate_limit.layer(site.forms)).merge(health);
 //! ```
 use std::{
@@ -28,11 +28,12 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use sha2::Sha256;
 
-use super::hosts::Hosts;
-use crate::{
-    app::SendContactMessage,
+use app::command::SendContactMessage;
+use domain::contact::{ContactError, ContactMessage};
+
+use super::{
     content::{self, Page, Place},
-    domain::{ContactError, ContactMessage},
+    host::Hosts,
 };
 
 /// The contact form's path. Spanish, like the content; rename it with it.

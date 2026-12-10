@@ -8,7 +8,13 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-common = { workspace = true, features = ["db", "outbox"] }
+common = { workspace = true, features = [
+    "db",
+    "outbox",
+    # kind:site:begin
+    "email",
+    # kind:site:end
+] }
 domain.workspace = true
 app.workspace = true
 async-trait.workspace = true

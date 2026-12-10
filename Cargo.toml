@@ -13,9 +13,6 @@ domain = { path = "crates/domain" }
 app = { path = "crates/app" }
 adapter = { path = "crates/adapter" }
 port = { path = "crates/port" }
-# kind:site:begin
-site = { path = "crates/site" }
-# kind:site:end
 
 anyhow = "1"
 # kind:site:begin
