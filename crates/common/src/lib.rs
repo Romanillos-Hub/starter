@@ -19,7 +19,7 @@ pub mod db; // DATABASE_URL rule, SQLite pragmas, migrations, DbHealth
 #[cfg(feature = "email")]
 pub mod email; // outbound email port + SMTP / log / memory mailers
 #[cfg(feature = "http")]
-pub mod files; // uploads, content sniffing, signed links, safe file responses
+pub mod file; // uploads, content sniffing, signed links, safe file responses
 // db:libsql:begin
 #[cfg(feature = "db")]
 pub mod libsql_migrate; // migrations/sqlite applied over HTTP to libSQL

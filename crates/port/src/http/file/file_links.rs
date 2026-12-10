@@ -9,7 +9,7 @@ use axum::{
 use common::{
     auth::AuthActor,
     error::ApiError,
-    files::{self, Disposition},
+    file::{self, Disposition},
 };
 use domain::file::{FileError, FileId};
 use time::OffsetDateTime;
@@ -47,7 +47,7 @@ pub(super) async fn handle(
     };
     let body = FileLinksResponse {
         download: link(Disposition::Attachment),
-        view: files::can_show_inline(&file.content_type).then(|| link(Disposition::Inline)),
+        view: file::can_show_inline(&file.content_type).then(|| link(Disposition::Inline)),
         expires_at: OffsetDateTime::from_unix_timestamp(i64::try_from(expires).unwrap_or(i64::MAX))
             .map_err(FileError::infra)?,
     };
