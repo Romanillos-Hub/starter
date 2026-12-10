@@ -11,7 +11,11 @@ dependencies = [
  "bytes",
  "common",
  "domain",
+ "ed25519-dalek 2.2.0",
+ "getrandom 0.4.3",
+ "jsonwebtoken",
  "libsql-remote-pooled",
+ "password-auth",
  "port",
  "serde",
  "serde_json",
@@ -79,10 +83,13 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.23.1",
  "bytes",
  "common",
  "domain",
+ "sha2 0.11.3",
  "time",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -1658,31 +1665,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "identity"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "ed25519-dalek 2.2.0",
- "getrandom 0.4.3",
- "http-body-util",
- "jsonwebtoken",
- "libsql-remote-pooled",
- "password-auth",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sqlx",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tower 0.5.3",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2540,7 +2522,7 @@ dependencies = [
  "common",
  "domain",
  "http-body-util",
- "identity",
+ "jsonwebtoken",
  "serde",
  "serde_json",
  "tempfile",
@@ -3340,7 +3322,6 @@ dependencies = [
  "axum",
  "common",
  "domain",
- "identity",
  "port",
  "rust-embed",
  "site",

@@ -1,23 +1,17 @@
 //! The security-sensitive primitives, each a thin wrapper over a vetted
 //! crate. Nothing here is hand-rolled cryptography.
-use std::{
-    io::Write,
-    path::Path,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{io::Write, path::Path};
 
 use ed25519_dalek::{
     SigningKey,
     pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey, spki::der::pem::LineEnding},
 };
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    app::{AccessTokenSigner, AccessTokenVerifier, Clock, PasswordHasher, RandomBytes},
-    domain::{BoxError, User, UserId},
-};
+use app::identity::{AccessTokenSigner, PasswordHasher, RandomBytes};
+use domain::{BoxError, identity::User};
 
 /// Argon2id with the `password-auth` crate's recommended parameters.
 pub struct Argon2Hasher;
@@ -28,17 +22,6 @@ impl PasswordHasher for Argon2Hasher {
     }
     fn verify(&self, password: &str, hash: &str) -> bool {
         password_auth::verify_password(password, hash).is_ok()
-    }
-}
-
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now(&self) -> i64 {
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        i64::try_from(secs).unwrap_or(i64::MAX)
     }
 }
 
@@ -112,46 +95,6 @@ impl EdDsaSigner {
 
     pub fn public_key_pem(&self) -> &str {
         &self.public_key_pem
-    }
-
-    /// A verifier for the tokens this signer issues (public key only).
-    pub fn verifier(&self) -> Result<EdDsaVerifier, BoxError> {
-        EdDsaVerifier::new(&self.public_key_pem, &self.issuer, &self.audience)
-    }
-}
-
-/// Verifies access tokens with the PUBLIC key, exactly like the other
-/// contexts' HTTP ports do: one pinned algorithm, `exp`, `iss`, `aud` and
-/// `sub` required.
-pub struct EdDsaVerifier {
-    key: DecodingKey,
-    validation: Validation,
-}
-
-impl EdDsaVerifier {
-    pub fn new(public_key_pem: &str, issuer: &str, audience: &str) -> Result<Self, BoxError> {
-        // Pinned: accepting whatever algorithm the token header names is the
-        // classic JWT vulnerability (alg confusion, "none").
-        let mut validation = Validation::new(Algorithm::EdDSA);
-        validation.set_issuer(&[issuer]);
-        validation.set_audience(&[audience]);
-        validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
-        Ok(Self {
-            key: DecodingKey::from_ed_pem(public_key_pem.as_bytes())?,
-            validation,
-        })
-    }
-}
-
-impl AccessTokenVerifier for EdDsaVerifier {
-    fn verify(&self, access_token: &str) -> Option<UserId> {
-        match jsonwebtoken::decode::<AccessClaims>(access_token, &self.key, &self.validation) {
-            Ok(data) => Some(UserId::from_uuid(data.claims.sub)),
-            Err(e) => {
-                tracing::debug!(error = %e, "rejected access token");
-                None
-            }
-        }
     }
 }
 

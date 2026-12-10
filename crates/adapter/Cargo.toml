@@ -12,9 +12,13 @@ common = { workspace = true, features = ["db", "outbox"] }
 domain.workspace = true
 app.workspace = true
 async-trait.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+jsonwebtoken.workspace = true
 # db:libsql:begin
 libsql.workspace = true
 # db:libsql:end
+password-auth.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # db:sqlite,postgres:begin

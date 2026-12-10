@@ -7,7 +7,6 @@ build = "build.rs"
 
 [dependencies]
 common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "email", "storage"] }
-identity.workspace = true
 domain.workspace = true
 app.workspace = true
 adapter.workspace = true

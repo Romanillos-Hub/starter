@@ -1,7 +1,8 @@
 use std::{collections::HashMap, sync::Mutex};
 
-use crate::domain::{
-    Consumed, Email, IdentityError, RefreshRecord, RefreshStore, User, UserId, UserStore,
+use domain::{
+    UserId,
+    identity::{Consumed, Email, IdentityError, RefreshRecord, RefreshStore, User, UserStore},
 };
 
 #[derive(Default)]

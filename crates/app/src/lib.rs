@@ -7,6 +7,7 @@
 mod blob;
 pub mod command;
 pub mod dto;
+pub mod identity;
 pub mod query;
 
 use std::sync::Arc;

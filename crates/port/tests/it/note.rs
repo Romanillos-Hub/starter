@@ -9,6 +9,11 @@ use std::sync::{
 };
 
 use adapter::memory::{MemoryFiles, MemoryNotes};
+use adapter::{
+    crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
+    memory::MemoryIdentityStore,
+};
+use app::identity::{CreateUser, Identity, TokenConfig};
 use app::{Application, Clock, Outputs};
 use axum::{
     Router,
@@ -20,15 +25,11 @@ use common::{
     storage::Storage,
 };
 use domain::note::NoteEvent;
-use http_body_util::BodyExt;
-use identity::{
-    adapter::{
-        crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-        memory::MemoryIdentityStore,
-    },
-    app::{CreateUser, Identity, TokenConfig},
-    domain::{Email, Locale, PlainPassword, RoleName, UserId},
+use domain::{
+    UserId,
+    identity::{Email, Locale, PlainPassword, RoleName},
 };
+use http_body_util::BodyExt;
 use port::http::{file::FileHttpConfig, router};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -69,7 +70,7 @@ impl World {
             store,
             Arc::new(Argon2Hasher),
             Arc::new(signer),
-            Arc::new(identity::adapter::crypto::SystemClock),
+            Arc::new(common::clock::SystemClock),
             Arc::new(OsRandom),
             TokenConfig::default(),
         ));
@@ -87,7 +88,10 @@ impl World {
             LinkSigner::derive(b"test signing key", "files"),
             DEFAULT_MAX_UPLOAD_BYTES,
         );
-        let app = Router::new().nest("/api", router(application, Arc::new(auth), files));
+        let app = Router::new().nest(
+            "/api",
+            router(application, identity.clone(), Arc::new(auth), files),
+        );
         Self {
             app,
             notes,
