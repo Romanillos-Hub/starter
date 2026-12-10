@@ -16,7 +16,7 @@ const FRESH = 4821;
 export const ADMIN = { email: "admin@starter.test", password: "correct horse battery staple" };
 
 const server = (port: number, db: string) => ({
-  command: `sh -c 'mkdir -p web/.e2e && rm -f web/.e2e/${db}* && exec cargo run --quiet -p server'`,
+  command: `sh -c 'mkdir -p web/.e2e && rm -f web/.e2e/${db}* && exec cargo run --quiet -p service'`,
   cwd: "..",
   url: `http://127.0.0.1:${port}/healthz`,
   env: {

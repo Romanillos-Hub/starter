@@ -25,7 +25,48 @@ pub struct BootstrapAdminConfig {
     pub password: PlainPassword,
 }
 
+/// `SERVE`: which units this process runs, a comma-separated list of
+/// `http` and `event`. Unset: both, as one process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Serve {
+    /// The HTTP server: API, OAuth, frontend, public site, health, metrics.
+    pub http: bool,
+    /// The outbox dispatchers that deliver events to their handlers.
+    pub event: bool,
+}
+
+impl Serve {
+    pub const ALL: Self = Self {
+        http: true,
+        event: true,
+    };
+
+    fn parse(raw: Option<&str>) -> Result<Self, String> {
+        let Some(raw) = raw else {
+            return Ok(Self::ALL);
+        };
+        let mut serve = Self {
+            http: false,
+            event: false,
+        };
+        for unit in raw.split(',').map(str::trim) {
+            match unit {
+                "http" => serve.http = true,
+                "event" => serve.event = true,
+                other => {
+                    return Err(format!(
+                        "SERVE must be a comma-separated list of http and event, got {other:?}"
+                    ));
+                }
+            }
+        }
+        Ok(serve)
+    }
+}
+
 pub struct Config {
+    /// `SERVE`: the units this process runs.
+    pub serve: Serve,
     /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` for libSQL). Holds secrets.
     pub database: db::DbConfig,
     pub http_addr: SocketAddr,
@@ -143,6 +184,7 @@ impl Config {
         // db:sqlite:end
 
         Ok(Self {
+            serve: Serve::parse(get("SERVE").as_deref())?,
             database,
             http_addr,
             telemetry: TelemetryConfig::from_lookup(SERVICE, &lookup),
@@ -426,5 +468,15 @@ mod tests {
         let c = config(&[("AUTH_ISSUER", "https://starter.example.org")]).unwrap();
         assert!(c.auth_issuer_set);
         assert_eq!(c.auth_issuer, "https://starter.example.org");
+    }
+
+    #[test]
+    fn serve_names_the_units_and_defaults_to_all() {
+        assert_eq!(config(&[]).unwrap().serve, Serve::ALL);
+        let http = config(&[("SERVE", "http")]).unwrap().serve;
+        assert!(http.http && !http.event);
+        let both = config(&[("SERVE", "event, http")]).unwrap().serve;
+        assert_eq!(both, Serve::ALL);
+        assert!(error(&[("SERVE", "web")]).starts_with("SERVE must be"));
     }
 }
