@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Nothing is pushed that does not pass `just check`. There is no hosted CI:
+# this and `just ship` are the gates. Enable with `just hooks`.
+# (`just test` is slower and needs Docker, so it is left to `just ship`.)
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if ! command -v just >/dev/null; then
+  echo "pre-push: just is not installed (pacman -S just, or cargo install just)" >&2
+  exit 1
+fi
+exec just check
