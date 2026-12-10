@@ -2,6 +2,7 @@
 //! `note/<operation>.rs`). `router` is the JSON API the server nests under
 //! `/api`: every route behind the correlation-id middleware, every handler
 //! authenticated through `common::auth::AuthActor`.
+pub mod file;
 pub mod note;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use common::{auth::Authenticator, web::correlation_id};
 pub struct HttpState {
     pub(crate) app: Arc<Application>,
     pub(crate) auth: Arc<dyn Authenticator>,
+    pub(crate) file: file::FileHttpConfig,
 }
 
 impl FromRef<HttpState> for Arc<dyn Authenticator> {
@@ -22,9 +24,14 @@ impl FromRef<HttpState> for Arc<dyn Authenticator> {
     }
 }
 
-pub fn router(app: Arc<Application>, auth: Arc<dyn Authenticator>) -> Router {
+pub fn router(
+    app: Arc<Application>,
+    auth: Arc<dyn Authenticator>,
+    file: file::FileHttpConfig,
+) -> Router {
     Router::new()
         .merge(note::router())
+        .merge(file::router(&file))
         .layer(middleware::from_fn(correlation_id))
-        .with_state(HttpState { app, auth })
+        .with_state(HttpState { app, auth, file })
 }

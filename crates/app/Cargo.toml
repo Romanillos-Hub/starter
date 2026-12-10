@@ -11,6 +11,7 @@ publish.workspace = true
 common.workspace = true
 domain.workspace = true
 async-trait.workspace = true
+bytes.workspace = true
 time.workspace = true
 tracing.workspace = true
 uuid.workspace = true
