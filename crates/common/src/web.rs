@@ -1,12 +1,12 @@
 //! Serve the built frontend from inside the binary (hub common).
 //!
 //! The frontend is a single-page app compiled to static files (`web/dist`,
-//! see the hub-frontend skill). The server crate embeds that folder and hands
+//! see the hub-frontend skill). The `service` crate embeds that folder and hands
 //! it to [`attach`], which makes it the router's fallback:
 //!
 //! ```ignore
 //! #[derive(rust_embed::RustEmbed)]
-//! #[folder = "../../web/dist"] // relative to the server crate
+//! #[folder = "../../web/dist"] // relative to the service crate
 //! struct WebAssets;
 //!
 //! let router = web::attach::<WebAssets>(router, WebConfig::default());

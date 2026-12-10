@@ -1,5 +1,5 @@
 //! HTTP port for `api/openapi/note.yaml` (nested under `/api` by the
-//! server): the routes, and one file per operation. Handlers translate,
+//! service): the routes, and one file per operation. Handlers translate,
 //! call the application, translate back.
 mod delete_note;
 mod edit_note;

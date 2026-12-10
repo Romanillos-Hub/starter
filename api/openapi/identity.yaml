@@ -1,8 +1,8 @@
-# OWNERSHIP: backend (hub-backend skill, crates/identity). The frontend only reads it.
+# OWNERSHIP: backend (hub-backend skill; identity in crates/domain, crates/app and crates/port). The frontend only reads it.
 #
 # The identity context's JSON API. Its OAuth endpoints are NOT here: they speak
 # the OAuth wire format (form-encoded, error/error_description) and are
-# documented in crates/identity:
+# documented in crates/port/src/http/identity.rs:
 #   POST /oauth/token    password and refresh_token grants (RFC 6749)
 #   POST /oauth/revoke   revoke a refresh token and its whole login (RFC 7009);
 #                        form `token=<refresh token>`, always answers 200

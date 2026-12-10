@@ -1,5 +1,5 @@
 //! HTTP port for `api/openapi/file.yaml` (nested under `/api` by the
-//! server). Handlers translate, call the application, translate back.
+//! service). Handlers translate, call the application, translate back.
 //!
 //! Uploads are `multipart/form-data`, read with a size cap (`common::files`).
 //! The bytes are never served by the authenticated API itself: `GET
