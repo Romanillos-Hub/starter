@@ -1,5 +1,10 @@
 # Starter
 
+[![Licence](docs/badges/licence.svg)](LICENSE)
+[![Rust](docs/badges/rust.svg)](rust-toolchain.toml)
+![Rust coverage](docs/badges/coverage-rust.svg)
+![Web coverage](docs/badges/coverage-web.svg)
+
 The template every RomanillosHub project starts from. State: **beta**. It
 works and its tests pass, but it has not been shipped to bunny.net yet.
 
@@ -18,6 +23,8 @@ skill, which copies it: `.claude/skills/hub-starter/scripts/new-project.sh <Name
 just dev          # http://localhost:5173  (admin@starter.local / starter-dev-password)
 just prod-local   # the production image:  http://localhost:8081
 just check && just test
+just coverage     # cargo-llvm-cov + vitest, rewrites the badges above
+just hooks        # once: every push runs just check
 ```
 
 The template keeps three databases behind `db:` markers and runs libSQL
@@ -32,16 +39,27 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 
 | Path | What | Conventions |
 |---|---|---|
-| `api/openapi/` | the HTTP contract | hub-backend |
-| `crates/` | `kit`, `identity`, `notes` and `files` (examples), `server` | hub-backend |
+| `api/openapi/` | the HTTP contract, one file per resource and `shared/` | hub-backend |
+| `crates/` | one crate per layer: `common`, `domain`, `app`, `adapter`, `port`, and `service` (the binary) | hub-backend |
 | `migrations/` | SQLite and Postgres | hub-backend |
 | `features/`, `docs/domain.md` | acceptance criteria, domain model | hub-backend |
 | `web/` | the app | hub-frontend |
+| `site/` | the public site's content and templates (`--kind site`) | hub-backend |
 | `brand/` | copy of the hub brand | hub-brand |
-| `Dockerfile`, `deploy/` | image, `just ship`, bunny target, backups | hub-devops |
+| `Dockerfile`, `deploy/` | image, `just ship`, targets, `bunny.toml` (desired bunny.net state), backups | hub-devops |
 | `compose.yaml`, `dev/`, `compose.prod.yaml` | local environments | hub-starter |
+| `scripts/` | feature, toolchain and coverage checks, test services, `bunny-apply.py` | hub-devops |
+| `.githooks/`, `deny.toml`, `rustfmt.toml` | pre-push gate, dependency policy, formatting | hub-devops |
+| `docs/badges/` | the README badges (rewritten by `just coverage`) | hub-devops |
 
 Every setting is an environment variable, listed in `.env.example`.
+
+## Contributing
+
+See `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and `SECURITY.md`. There is no
+hosted CI: `just check && just test` is it, and `just ship` runs both.
+`just infra-plan` and `just infra-apply` bring the bunny.net account in line
+with `deploy/bunny.toml`.
 
 ## License
 
