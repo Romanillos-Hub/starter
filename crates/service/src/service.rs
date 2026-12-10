@@ -1,0 +1,194 @@
+//! `Service`: everything the units need, each piece built once, on first
+//! use, by a lazy getter. A process that serves only `event` never builds
+//! identity or the routers; one that serves only `http` never starts a
+//! dispatcher. Constructor injection, nothing clever: every adapter is
+//! chosen here, and nothing below knows which database is running.
+use std::sync::{Arc, Mutex};
+
+use app::Application;
+use common::{
+    db::{self, Db},
+    email::{self, Mailer},
+    storage::{self, FileStorage},
+    telemetry::Telemetry,
+};
+use tokio::sync::{Notify, OnceCell};
+
+use crate::{
+    adapter::Adapters,
+    app::Auth,
+    config::{BootstrapAdminConfig, Config},
+};
+
+pub struct Service {
+    config: Config,
+    /// `None` in tests: telemetry is process-global.
+    telemetry: Option<Arc<Telemetry>>,
+    /// Taken by the first `auth()`.
+    bootstrap_admin: Mutex<Option<BootstrapAdminConfig>>,
+    /// Pinged by the repositories after each commit, so a dispatcher in this
+    /// process delivers at once instead of at its next poll.
+    wake: Arc<Notify>,
+    db: OnceCell<Db>,
+    adapters: OnceCell<Adapters>,
+    storage: OnceCell<Arc<dyn FileStorage>>,
+    mailer: OnceCell<Arc<dyn Mailer>>,
+    auth: OnceCell<Auth>,
+    app: OnceCell<Arc<Application>>,
+}
+
+impl Service {
+    pub fn new(mut config: Config, telemetry: Option<Arc<Telemetry>>) -> Self {
+        let bootstrap_admin = Mutex::new(config.bootstrap_admin.take());
+        Self {
+            config,
+            telemetry,
+            bootstrap_admin,
+            wake: Arc::new(Notify::new()),
+            db: OnceCell::new(),
+            adapters: OnceCell::new(),
+            storage: OnceCell::new(),
+            mailer: OnceCell::new(),
+            auth: OnceCell::new(),
+            app: OnceCell::new(),
+        }
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    pub fn telemetry(&self) -> Option<&Arc<Telemetry>> {
+        self.telemetry.as_ref()
+    }
+
+    pub fn wake(&self) -> Arc<Notify> {
+        self.wake.clone()
+    }
+
+    /// The database, connected and migrated.
+    pub async fn db(&self) -> anyhow::Result<&Db> {
+        self.db
+            .get_or_try_init(|| async {
+                let db = db::connect(&self.config.database)
+                    .await
+                    .map_err(anyhow::Error::from_boxed)?;
+                if let Some(telemetry) = &self.telemetry {
+                    db.observe(telemetry);
+                }
+                Ok(db)
+            })
+            .await
+    }
+
+    pub async fn adapters(&self) -> anyhow::Result<&Adapters> {
+        self.adapters
+            .get_or_try_init(|| async { Ok(Adapters::new(self.db().await?, &self.wake)) })
+            .await
+    }
+
+    /// File storage: S3 when `S3_BUCKET` is set, else `./data/files`. One
+    /// client, shared by everything that stores files.
+    pub async fn storage(&self) -> anyhow::Result<&Arc<dyn FileStorage>> {
+        self.storage
+            .get_or_try_init(|| async {
+                Ok(storage::connect(
+                    self.config.s3.clone(),
+                    &self.config.default_files_dir,
+                )?)
+            })
+            .await
+    }
+
+    pub async fn mailer(&self) -> anyhow::Result<&Arc<dyn Mailer>> {
+        self.mailer
+            .get_or_try_init(|| async {
+                email::connect(
+                    self.config.smtp_url.as_deref(),
+                    self.config.mail_from.as_deref(),
+                )
+                .map_err(anyhow::Error::msg)
+            })
+            .await
+    }
+
+    /// Identity (with the bootstrap admin, the first time) and the token
+    /// checker.
+    pub async fn auth(&self) -> anyhow::Result<&Auth> {
+        self.auth
+            .get_or_try_init(|| async {
+                let bootstrap = self.bootstrap_admin.lock().expect("lock").take();
+                crate::app::identity(&self.config, self.adapters().await?, bootstrap).await
+            })
+            .await
+    }
+
+    pub async fn app(&self) -> anyhow::Result<&Arc<Application>> {
+        self.app
+            .get_or_try_init(|| async {
+                let storage = self.storage().await?.clone();
+                Ok(Arc::new(crate::app::application(
+                    self.adapters().await?,
+                    storage,
+                )))
+            })
+            .await
+    }
+
+    /// Close what was opened. Closing the pool lets SQLite checkpoint its
+    /// WAL into the main file.
+    pub async fn close(&self) {
+        if let Some(db) = self.db.get() {
+            db.clone().close().await;
+        }
+    }
+
+    /// A service for tests: the first database backend this build keeps
+    /// (SQLite on a temp file; Postgres or libSQL from `TEST_POSTGRES_URL`
+    /// / `LIBSQL_TEST_URL`, `None` when unset), files and the signing key in
+    /// the returned temp folder, no telemetry.
+    #[cfg(test)]
+    pub fn for_test() -> Option<(Self, tempfile::TempDir)> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        // The first backend this build keeps, in this order.
+        let vars: Option<Vec<(&str, String)>> = None
+            // db:sqlite:begin
+            .or_else(|| Some(Vec::new()))
+            // db:sqlite:end
+            // db:postgres:begin
+            .or_else(|| {
+                let url = std::env::var("TEST_POSTGRES_URL").ok()?;
+                Some(vec![("DATABASE_URL", url)])
+            })
+            // db:postgres:end
+            // db:libsql:begin
+            .or_else(|| {
+                let url = std::env::var("LIBSQL_TEST_URL").ok()?;
+                let mut vars = vec![("DATABASE_URL", url)];
+                if let Ok(token) = std::env::var("LIBSQL_TEST_AUTH_TOKEN") {
+                    vars.push(("DATABASE_AUTH_TOKEN", token));
+                }
+                Some(vars)
+            })
+            // db:libsql:end
+            ;
+        let Some(vars) = vars else {
+            eprintln!("no test database: skipping the service test");
+            return None;
+        };
+        let mut config = Config::from_lookup(|name| {
+            vars.iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| v.clone())
+        })
+        .expect("test config");
+        // db:sqlite:begin
+        config.database = config
+            .database
+            .with_default_sqlite_file(dir.path().join("test.db"));
+        // db:sqlite:end
+        config.default_files_dir = dir.path().join("files");
+        config.default_key_file = dir.path().join("auth.key");
+        Some((Self::new(config, None), dir))
+    }
+}

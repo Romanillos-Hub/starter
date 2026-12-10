@@ -1,0 +1,95 @@
+//! The application and identity, built over the adapters.
+use std::sync::Arc;
+
+use adapter::crypto::{Argon2Hasher, EdDsaSigner, OsRandom};
+use app::{
+    Application, Outputs,
+    identity::{BootstrapAdmin, Identity, TokenConfig},
+};
+use common::{
+    auth::{Authenticator, JwtAuthenticator},
+    clock::SystemClock,
+    storage::FileStorage,
+};
+
+use crate::{
+    adapter::Adapters,
+    config::{BootstrapAdminConfig, Config},
+};
+
+pub fn application(adapters: &Adapters, storage: Arc<dyn FileStorage>) -> Application {
+    Application::new(Outputs {
+        notes: adapters.notes.clone(),
+        note_read: adapters.notes_read.clone(),
+        files: adapters.files.clone(),
+        file_read: adapters.files_read.clone(),
+        storage,
+        clock: Arc::new(SystemClock),
+    })
+}
+
+/// Identity and the token checker built from its key.
+pub struct Auth {
+    pub identity: Arc<Identity>,
+    /// For the HTTP port: one verifier of the public key, shared.
+    pub authenticator: Arc<dyn Authenticator>,
+    /// The token-signing key's bytes, from which other signing keys are
+    /// derived (signed file links), so they need no secret of their own.
+    pub link_secret: Vec<u8>,
+}
+
+/// Identity over the stores, with the signing key from `AUTH_SIGNING_KEY_PEM`
+/// or the key file, and the bootstrap admin created if configured.
+pub async fn identity(
+    config: &Config,
+    adapters: &Adapters,
+    bootstrap: Option<BootstrapAdminConfig>,
+) -> anyhow::Result<Auth> {
+    if !config.auth_issuer_set {
+        tracing::warn!(issuer = %config.auth_issuer, "AUTH_ISSUER is not set; using a localhost issuer");
+    }
+    let signer = match &config.auth_signing_key_pem {
+        Some(pem) => {
+            EdDsaSigner::from_private_key_pem(pem, &config.auth_issuer, &config.auth_audience)
+        }
+        None => EdDsaSigner::load_or_generate(
+            &config.default_key_file,
+            &config.auth_issuer,
+            &config.auth_audience,
+        ),
+    }
+    .map_err(|e| anyhow::anyhow!("AUTH_SIGNING_KEY_PEM or the key file is not usable: {e}"))?;
+    let link_secret = match &config.auth_signing_key_pem {
+        Some(pem) => pem.as_bytes().to_vec(),
+        None => std::fs::read(&config.default_key_file)?,
+    };
+    // APIs get the PUBLIC key only: they verify tokens, never mint them.
+    let authenticator: Arc<dyn Authenticator> = Arc::new(JwtAuthenticator::new(
+        signer.public_key_pem().as_bytes(),
+        &config.auth_issuer,
+        &config.auth_audience,
+    )?);
+    let identity = Arc::new(Identity::new(
+        adapters.users.clone(),
+        adapters.refresh.clone(),
+        Arc::new(Argon2Hasher),
+        Arc::new(signer),
+        Arc::new(SystemClock),
+        Arc::new(OsRandom),
+        TokenConfig::default(),
+    ));
+    if let Some(admin) = bootstrap {
+        identity
+            .bootstrap_admin(BootstrapAdmin {
+                email: admin.email,
+                password: admin.password,
+                locale: config.default_locale.clone(),
+            })
+            .await?;
+    }
+    Ok(Auth {
+        identity,
+        authenticator,
+        link_secret,
+    })
+}
