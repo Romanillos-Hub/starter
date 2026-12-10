@@ -4,9 +4,9 @@
  */
 import { session } from "./browser-session";
 import { createApiClient } from "./client";
-import type { paths as FilesPaths } from "./files";
+import type { paths as FilesPaths } from "./file";
 import type { paths as IdentityPaths } from "./identity";
-import type { paths as NotesPaths } from "./notes";
+import type { paths as NotesPaths } from "./note";
 import type { paths as SitePaths } from "./site";
 import { createUploader } from "./upload";
 

@@ -1,6 +1,6 @@
 //! Messaging: the envelope, the handler contract, retry, and a lossy
 //! in-process bus on tokio channels. The durable path is the SQL outbox
-//! (adapters/outbox.rs); both feed the same `EventHandler`s, so a handler
+//! (`crate::outbox`); both feed the same `EventHandler`s, so a handler
 //! never knows which transport delivered its event.
 use std::{collections::HashMap, sync::Arc, time::Duration};
 

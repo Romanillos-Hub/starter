@@ -1,4 +1,4 @@
-//! Wire types of `api/openapi/notes.yaml`, written by hand to match it
+//! Wire types of `api/openapi/note.yaml`, written by hand to match it
 //! (the hub has not adopted a server code generator; see the hub-backend
 //! skill, references/openapi.md). Field names follow the spec (camelCase).
 //!

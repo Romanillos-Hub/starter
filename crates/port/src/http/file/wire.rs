@@ -1,4 +1,4 @@
-//! Wire types of `api/openapi/files.yaml`, written by hand to match it
+//! Wire types of `api/openapi/file.yaml`, written by hand to match it
 //! (the hub has not adopted a server code generator). Field names follow
 //! the spec (camelCase). Wire types hold primitives and derive serde; they
 //! are converted to and from domain types in the handlers.

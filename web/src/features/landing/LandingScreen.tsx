@@ -6,7 +6,7 @@ import { BrandSymbol } from "@/ui/brand-mark.gen";
  * The app's front door, outside the session: what this is, honestly, and the
  * way in. Not for search engines (index.html says noindex): a project's
  * public website, when it has one, is rendered by the server on its own
- * domain (crates/site, hub-backend references/public-site.md).
+ * domain (site/ and crates/port/src/site, hub-backend references/public-site.md).
  */
 export function LandingScreen({ action }: { action: ReactNode }) {
   const { t } = useTranslation();
