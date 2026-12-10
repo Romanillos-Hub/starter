@@ -15,11 +15,13 @@ async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+bytes.workspace = true
 time.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+common = { workspace = true, features = ["http", "storage"] }
 adapter.workspace = true
 identity.workspace = true
 http-body-util.workspace = true

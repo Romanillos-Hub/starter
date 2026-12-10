@@ -14,13 +14,14 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use adapter::memory::MemoryNotes;
+use adapter::memory::{MemoryFiles, MemoryNotes};
 use app::{
     Application, Outputs,
     command::{DeleteNote, EditNote, WriteNote},
     query::NoteReadModel,
 };
 use common::clock::{Clock, SystemClock};
+use common::storage::Storage;
 use common::{
     messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
     outbox::{OutboxStore, dispatch_pending},
@@ -64,6 +65,9 @@ async fn note_events_reach_the_handler_once(
     let app = Application::new(Outputs {
         notes: repo,
         note_read: read,
+        files: Arc::new(MemoryFiles::default()),
+        file_read: Arc::new(MemoryFiles::default()),
+        storage: Arc::new(Storage::memory()),
         clock: Arc::new(SystemClock),
     });
     let actor = Actor {

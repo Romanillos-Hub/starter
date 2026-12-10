@@ -26,6 +26,8 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+bytes.workspace = true
+common = { workspace = true, features = ["db", "outbox", "storage"] }
 port.workspace = true
 tempfile.workspace = true
 

@@ -4,14 +4,17 @@
 //!
 //! `Application` is a plain struct of handlers, no trait: ports are tested
 //! with the real one built over the memory adapters.
+mod blob;
 pub mod command;
 pub mod dto;
 pub mod query;
 
 use std::sync::Arc;
 
+pub use blob::blob_key;
 pub use common::clock::Clock;
-use domain::note::NoteRepository;
+use common::storage::FileStorage;
+use domain::{file::FileRepository, note::NoteRepository};
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {
@@ -23,17 +26,28 @@ pub struct Commands {
     pub write_note: command::WriteNoteHandler,
     pub edit_note: command::EditNoteHandler,
     pub delete_note: command::DeleteNoteHandler,
+    pub upload_file: command::UploadFileHandler,
+    pub replace_file: command::ReplaceFileHandler,
+    pub delete_file: command::DeleteFileHandler,
+    pub remove_blob: command::RemoveBlobHandler,
 }
 
 pub struct Queries {
     pub visible_notes: query::VisibleNotesHandler,
     pub note_by_id: query::NoteByIdHandler,
+    pub visible_files: query::VisibleFilesHandler,
+    pub file_by_id: query::FileByIdHandler,
+    pub file_content: query::FileContentHandler,
 }
 
 /// What the application is built over: the outputs the adapters provide.
 pub struct Outputs {
     pub notes: Arc<dyn NoteRepository>,
     pub note_read: Arc<dyn query::NoteReadModel>,
+    pub files: Arc<dyn FileRepository>,
+    pub file_read: Arc<dyn query::FileReadModel>,
+    /// Where file bytes live (S3 or a local folder; memory in tests).
+    pub storage: Arc<dyn FileStorage>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -42,17 +56,35 @@ impl Application {
         let Outputs {
             notes,
             note_read,
+            files,
+            file_read,
+            storage,
             clock,
         } = out;
         Self {
             command: Commands {
                 write_note: command::WriteNoteHandler::new(notes.clone(), clock.clone()),
-                edit_note: command::EditNoteHandler::new(notes.clone(), clock),
+                edit_note: command::EditNoteHandler::new(notes.clone(), clock.clone()),
                 delete_note: command::DeleteNoteHandler::new(notes),
+                upload_file: command::UploadFileHandler::new(
+                    files.clone(),
+                    storage.clone(),
+                    clock.clone(),
+                ),
+                replace_file: command::ReplaceFileHandler::new(
+                    files.clone(),
+                    storage.clone(),
+                    clock,
+                ),
+                delete_file: command::DeleteFileHandler::new(files),
+                remove_blob: command::RemoveBlobHandler::new(storage.clone()),
             },
             query: Queries {
                 visible_notes: query::VisibleNotesHandler::new(note_read.clone()),
                 note_by_id: query::NoteByIdHandler::new(note_read),
+                visible_files: query::VisibleFilesHandler::new(file_read.clone()),
+                file_by_id: query::FileByIdHandler::new(file_read.clone()),
+                file_content: query::FileContentHandler::new(file_read, storage),
             },
         }
     }

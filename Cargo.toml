@@ -14,7 +14,6 @@ domain = { path = "crates/domain" }
 app = { path = "crates/app" }
 adapter = { path = "crates/adapter" }
 port = { path = "crates/port" }
-files = { path = "crates/files" }
 # kind:site:begin
 site = { path = "crates/site" }
 # kind:site:end
