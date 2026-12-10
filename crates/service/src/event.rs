@@ -1,10 +1,13 @@
 //! The `event` unit: the outbox dispatchers, one per handler, delivering
-//! durably from the outbox table.
+//! durably from the outbox table. It builds only what its handlers use
+//! (the database and storage), never the `Application` or the token keys.
 use std::{sync::Arc, time::Duration};
 
+use app::command::RemoveBlobHandler;
 use common::{
     messaging::{EventHandler, RetryPolicy},
     outbox,
+    storage::FileStorage,
 };
 use port::event::{LogNoteActivity, RemoveUnusedContent};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -14,24 +17,48 @@ use crate::service::Service;
 /// How often a dispatcher looks at the outbox when nothing woke it.
 const POLL: Duration = Duration::from_secs(5);
 
-/// Every event handler. Register a new one here.
-fn handlers(app: &Arc<app::Application>) -> Vec<Arc<dyn EventHandler>> {
+/// Every event handler. Register a new one here, giving it just the ports
+/// it uses.
+fn handlers(storage: &Arc<dyn FileStorage>) -> Vec<Arc<dyn EventHandler>> {
     vec![
         Arc::new(LogNoteActivity),
-        Arc::new(RemoveUnusedContent::new(app.clone())),
+        Arc::new(RemoveUnusedContent::new(Arc::new(RemoveBlobHandler::new(
+            storage.clone(),
+        )))),
     ]
 }
 
 /// Start the dispatchers; they stop when `cancel` fires.
 pub async fn spawn(service: &Service, cancel: CancellationToken) -> anyhow::Result<TaskTracker> {
     let adapters = service.adapters().await?;
-    let app = service.app().await?;
+    let storage = service.storage().await?;
     Ok(outbox::spawn_dispatchers(
         adapters.outbox.clone(),
-        handlers(app),
+        handlers(storage),
         RetryPolicy::default(),
         service.wake(),
         POLL,
         cancel,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A process that serves only `event` must not generate or write a
+    /// signing key: that would race the `http` process's own key file.
+    #[tokio::test]
+    async fn the_event_unit_never_touches_the_key_file() {
+        let Some((service, dir)) = Service::for_test() else {
+            return;
+        };
+        let cancel = CancellationToken::new();
+        let tasks = spawn(&service, cancel.clone()).await.unwrap();
+        cancel.cancel();
+        tasks.close();
+        tasks.wait().await;
+        assert!(!service.config().default_key_file.exists());
+        assert!(!dir.path().join("auth.key").exists());
+    }
 }
