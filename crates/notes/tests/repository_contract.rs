@@ -107,7 +107,7 @@ async fn memory() -> Option<Backend> {
 // db:sqlite:begin
 async fn sqlite() -> Option<Backend> {
     let dir = tempfile::tempdir().unwrap();
-    let pool = kit::db::connect_sqlite_file(&dir.path().join("test.db"))
+    let pool = common::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
     let notes = Arc::new(notes::adapter::sqlite::SqliteNotes::new(
@@ -129,7 +129,7 @@ async fn postgres() -> Option<Backend> {
         eprintln!("TEST_POSTGRES_URL not set: skipping Postgres contract test");
         return None;
     };
-    let pool = kit::db::connect_postgres(&url).await.unwrap();
+    let pool = common::db::connect_postgres(&url).await.unwrap();
     let notes = Arc::new(notes::adapter::postgres::PgNotes::new(
         pool.clone(),
         Arc::new(Notify::new()),
@@ -150,7 +150,7 @@ async fn libsql() -> Option<Backend> {
         return None;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = kit::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
     let notes = Arc::new(notes::adapter::libsql::LibsqlNotes::new(

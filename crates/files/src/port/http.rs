@@ -1,18 +1,16 @@
 //! HTTP port for `api/openapi/files.yaml` (nested under `/api` by the
 //! server). Handlers translate, call the application, translate back.
 //!
-//! Uploads are `multipart/form-data`, read with a size cap (`kit::files`).
+//! Uploads are `multipart/form-data`, read with a size cap (`common::files`).
 //! The bytes are never served by the authenticated API itself: `GET
 //! /files/{id}/links` checks access and signs two short-lived paths
 //! (download, and view for types a browser can show safely), and `GET
 //! /files/{id}/content/{token}` serves the bytes to whoever holds one. That
 //! is what lets an `<img>` or a plain link fetch a file without a bearer
 //! token, on this origin, under the app's strict security policy.
-pub mod auth;
 pub mod types;
 
 use std::{
-    collections::BTreeMap,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -20,32 +18,26 @@ use std::{
 use axum::{
     Json, Router,
     extract::{
-        DefaultBodyLimit, Multipart, Path, Request, State, multipart::MultipartRejection,
+        DefaultBodyLimit, Multipart, Path, State, multipart::MultipartRejection,
         rejection::PathRejection,
     },
     http::{HeaderValue, StatusCode, header},
-    middleware::{self, Next},
+    middleware::{self},
     response::{IntoResponse, Response},
     routing::{get, put},
 };
-use kit::{
-    files::{self, Disposition, LinkError, LinkSigner, UploadError, UploadForm},
-    messaging::with_correlation_id,
-};
+use common::files::{self, Disposition, LinkError, LinkSigner, UploadError, UploadForm};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use self::{
-    auth::{AuthActor, Authenticator},
-    types::{ErrorBody, FileLinksResponse, FileResponse},
-};
+use self::types::{FileLinksResponse, FileResponse};
 use crate::{
     app::{
         Application,
         command::{DeleteFile, ReplaceFile, UploadFile},
         query::{FileById, FileContent, FileView, VisibleFiles},
     },
-    domain::{Actor, ErrorKind, FileError, FileId, FileName, Role, UserId},
+    domain::{Actor, FileError, FileId, FileName, Role, UserId},
 };
 
 /// How long a signed link works. Long enough to load a page and click,
@@ -86,11 +78,23 @@ impl FilesHttpConfig {
     }
 }
 
+use common::{
+    auth::{AuthActor, Authenticator},
+    error::ApiError,
+    web::correlation_id,
+};
+
 #[derive(Clone)]
 pub struct HttpState {
     app: Arc<Application>,
     auth: Arc<dyn Authenticator>,
     config: FilesHttpConfig,
+}
+
+impl axum::extract::FromRef<HttpState> for Arc<dyn Authenticator> {
+    fn from_ref(state: &HttpState) -> Self {
+        state.auth.clone()
+    }
 }
 
 pub fn router(
@@ -365,100 +369,4 @@ fn to_wire(file: FileView) -> FileResponse {
         uploaded_at: file.uploaded_at,
         updated_at: file.updated_at,
     }
-}
-
-// --- Errors: the ONE place a domain error becomes an HTTP status ----------
-
-pub struct ApiError {
-    status: StatusCode,
-    body: ErrorBody,
-}
-
-impl ApiError {
-    fn plain(status: StatusCode, slug: &str, message: &str) -> Self {
-        Self {
-            status,
-            body: ErrorBody {
-                slug: slug.to_owned(),
-                message: message.to_owned(),
-                params: BTreeMap::default(),
-            },
-        }
-    }
-
-    fn unauthenticated() -> Self {
-        Self::plain(
-            StatusCode::UNAUTHORIZED,
-            "unauthenticated",
-            "authentication required",
-        )
-    }
-
-    /// Not multipart, a missing or malformed field, a path id that is not a UUID.
-    fn invalid_request(rejection: impl std::fmt::Display) -> Self {
-        tracing::debug!(%rejection, "invalid request");
-        Self::plain(
-            StatusCode::BAD_REQUEST,
-            "invalid-request",
-            "the request is malformed",
-        )
-    }
-}
-
-impl From<FileError> for ApiError {
-    fn from(err: FileError) -> Self {
-        let status = match err.kind() {
-            ErrorKind::IncorrectInput => StatusCode::BAD_REQUEST,
-            ErrorKind::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            ErrorKind::NotFound => StatusCode::NOT_FOUND,
-            ErrorKind::Forbidden => StatusCode::FORBIDDEN,
-            ErrorKind::Conflict => StatusCode::CONFLICT,
-            ErrorKind::Internal => {
-                // The cause goes to the log, never to the client.
-                tracing::error!(error = ?err, "request failed with an internal error");
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        };
-        if err.kind() == ErrorKind::Internal {
-            return Self::plain(status, err.slug(), "internal error");
-        }
-        Self {
-            status,
-            body: ErrorBody {
-                slug: err.slug().to_owned(),
-                message: err.to_string(),
-                params: err
-                    .params()
-                    .into_iter()
-                    .map(|(name, value)| (name.to_owned(), value.into()))
-                    .collect(),
-            },
-        }
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.status, Json(self.body)).into_response()
-    }
-}
-
-// --- Middleware -----------------------------------------------------------
-
-/// Take the caller's `x-request-id` or mint one, make it the correlation id
-/// for everything this request causes (stored on outbox events, restored
-/// when their handlers run), and echo it back.
-async fn correlation_id(request: Request, next: Next) -> Response {
-    let id = request
-        .headers()
-        .get("x-request-id")
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.is_empty() && v.len() <= 128)
-        .map_or_else(|| Uuid::now_v7().to_string(), str::to_owned);
-
-    let mut response = with_correlation_id(id.clone(), next.run(request)).await;
-    if let Ok(value) = HeaderValue::from_str(&id) {
-        response.headers_mut().insert("x-request-id", value);
-    }
-    response
 }

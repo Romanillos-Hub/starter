@@ -4,7 +4,7 @@
 //! -> outbox row in the same transaction -> dispatcher -> handler) runs from
 //! the first day and a new context has a working example to copy. Replace
 //! it with a real policy ("when a note is written, notify...") or delete it.
-use kit::messaging::{Envelope, EventHandler, HandlerError};
+use common::messaging::{Envelope, EventHandler, HandlerError};
 use serde::Deserialize;
 use uuid::Uuid;
 

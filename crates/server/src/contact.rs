@@ -1,8 +1,8 @@
 //! Contact-form messages by email: the site's `ContactSender` port over the
-//! kit mailer (`SMTP_URL`), to `CONTACT_TO`. Only in `--kind site` projects.
+//! common mailer (`SMTP_URL`), to `CONTACT_TO`. Only in `--kind site` projects.
 use std::sync::Arc;
 
-use kit::email::{EmailAddress, MailError, Mailer, OutgoingEmail};
+use common::email::{EmailAddress, MailError, Mailer, OutgoingEmail};
 use site::{
     app::{ContactSender, SendError},
     domain::ContactMessage,
@@ -23,7 +23,7 @@ impl MailContactSender {
 }
 
 /// The email the team receives. The sender's address is in the text, not
-/// in Reply-To: the kit's email has no Reply-To, and a forged one would
+/// in Reply-To: common's email has no Reply-To, and a forged one would
 /// make the team answer a stranger without noticing.
 fn email_for(to: &EmailAddress, message: &ContactMessage) -> OutgoingEmail {
     OutgoingEmail {
@@ -53,7 +53,7 @@ impl ContactSender for MailContactSender {
 
 #[cfg(test)]
 mod tests {
-    use kit::email::MemoryMailer;
+    use common::email::MemoryMailer;
 
     use super::*;
 

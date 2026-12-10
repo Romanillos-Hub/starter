@@ -6,16 +6,9 @@ pub mod query;
 
 use std::sync::Arc;
 
-use time::OffsetDateTime;
-
 use crate::domain::NoteRepository;
 
-/// Where "now" comes from, so tests can control it.
-pub trait Clock: Send + Sync {
-    /// UTC, truncated to whole microseconds: the precision both databases
-    /// store, so a note reads back exactly as it was written.
-    fn now(&self) -> OffsetDateTime;
-}
+pub use common::clock::Clock;
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {

@@ -17,7 +17,7 @@ pub struct LibsqlIdentityStore {
 }
 
 /// Applies `migrations/sqlite` with the libSQL runner. In a project the
-/// server migrates through the kit (`kit::db::connect`); this exists for the
+/// server migrates through common (`common::db::connect`); this exists for the
 /// crate's tests and for standalone use.
 pub async fn migrate(db: &libsql::Database) -> Result<(), MigrateError> {
     libsql_migrate::run(db, libsql_migrate::embedded())

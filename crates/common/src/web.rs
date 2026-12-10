@@ -1,4 +1,4 @@
-//! Serve the built frontend from inside the binary (hub kit).
+//! Serve the built frontend from inside the binary (hub common).
 //!
 //! The frontend is a single-page app compiled to static files (`web/dist`,
 //! see the hub-frontend skill). The server crate embeds that folder and hands
@@ -236,4 +236,26 @@ fn hex(bytes: &[u8]) -> String {
         let _ = write!(hex, "{b:02x}");
         hex
     })
+}
+
+/// Middleware: take the caller's `x-request-id` or mint one, make it the
+/// correlation id for everything this request causes (stored on outbox
+/// events, restored when their handlers run), and echo it back. Layer it on
+/// every API router: `.layer(axum::middleware::from_fn(correlation_id))`.
+pub async fn correlation_id(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let id = request
+        .headers()
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.is_empty() && v.len() <= 128)
+        .map_or_else(|| uuid::Uuid::now_v7().to_string(), str::to_owned);
+
+    let mut response = crate::messaging::with_correlation_id(id.clone(), next.run(request)).await;
+    if let Ok(value) = HeaderValue::from_str(&id) {
+        response.headers_mut().insert("x-request-id", value);
+    }
+    response
 }

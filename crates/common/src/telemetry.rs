@@ -1,4 +1,4 @@
-//! Observability (hub kit): logs, metrics and traces from one setup call.
+//! Observability (hub common): logs, metrics and traces from one setup call.
 //!
 //!   logs     always on, to stdout (`LOG_LEVEL`, `LOG_FORMAT`)
 //!   metrics  always collected and served at `GET /metrics` in the
@@ -81,7 +81,7 @@ impl TelemetryConfig {
     }
 }
 
-/// The instruments the kit records. Projects add their own business metrics
+/// The instruments common records. Projects add their own business metrics
 /// with `telemetry.meter()`; keep attribute values low-cardinality (a route
 /// pattern or handler name, never an id or an email).
 pub struct Metrics {
@@ -387,7 +387,7 @@ pub fn event_span(handler: &str, event: &str, traceparent: Option<&str>) -> trac
     span
 }
 
-/// Recorded by the messaging kit once per (event, handler).
+/// Recorded by the messaging module once per (event, handler).
 pub fn record_event_handled(
     handler: &'static str,
     outcome: &'static str,
