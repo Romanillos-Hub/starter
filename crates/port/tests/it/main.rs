@@ -3,3 +3,6 @@
 mod file;
 mod identity;
 mod note;
+// kind:site:begin
+mod site;
+// kind:site:end

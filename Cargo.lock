@@ -88,6 +88,7 @@ dependencies = [
  "common",
  "domain",
  "sha2 0.11.3",
+ "thiserror 2.0.21",
  "time",
  "tokio",
  "tracing",
@@ -2516,16 +2517,24 @@ version = "0.1.0"
 dependencies = [
  "adapter",
  "app",
+ "askama",
  "async-trait",
  "axum",
+ "base64 0.23.1",
  "bytes",
  "common",
  "domain",
+ "getrandom 0.4.3",
+ "hmac",
  "http-body-util",
  "jsonwebtoken",
+ "pulldown-cmark",
+ "rust-embed",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
+ "thiserror 2.0.21",
  "time",
  "tokio",
  "tower 0.5.3",
@@ -3324,7 +3333,6 @@ dependencies = [
  "domain",
  "port",
  "rust-embed",
- "site",
  "tokio",
  "tokio-util",
  "tracing",
@@ -3446,28 +3454,6 @@ name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
-
-[[package]]
-name = "site"
-version = "0.1.0"
-dependencies = [
- "askama",
- "async-trait",
- "axum",
- "base64 0.23.1",
- "getrandom 0.4.3",
- "hmac",
- "http-body-util",
- "pulldown-cmark",
- "rust-embed",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "tokio",
- "tower 0.5.3",
- "tracing",
-]
 
 [[package]]
 name = "slab"
