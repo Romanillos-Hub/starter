@@ -6,23 +6,16 @@
 use libsql::{Connection, Transaction, TransactionBehavior, params};
 use uuid::Uuid;
 
-use super::libsql_migrate::{self, MigrateError};
-use crate::domain::{
-    Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User, UserId,
-    UserStore,
+use domain::{
+    UserId,
+    identity::{
+        Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User,
+        UserStore,
+    },
 };
 
 pub struct LibsqlIdentityStore {
     db: std::sync::Arc<libsql::Database>,
-}
-
-/// Applies `migrations/sqlite` with the libSQL runner. In a project the
-/// server migrates through common (`common::db::connect`); this exists for the
-/// crate's tests and for standalone use.
-pub async fn migrate(db: &libsql::Database) -> Result<(), MigrateError> {
-    libsql_migrate::run(db, libsql_migrate::embedded())
-        .await
-        .map(|_| ())
 }
 
 fn is_unique_violation(e: &libsql::Error) -> bool {

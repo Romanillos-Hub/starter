@@ -23,10 +23,11 @@ uuid.workspace = true
 [dev-dependencies]
 common = { workspace = true, features = ["http", "storage"] }
 adapter.workspace = true
-identity.workspace = true
 http-body-util.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
+time.workspace = true
+jsonwebtoken.workspace = true
 tower.workspace = true
 
 [lints]

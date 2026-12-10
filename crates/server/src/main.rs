@@ -15,6 +15,8 @@ mod contact;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+use adapter::crypto::{Argon2Hasher, EdDsaSigner, OsRandom};
+use app::identity::{BootstrapAdmin, Identity, TokenConfig};
 use app::{
     Application, Outputs,
     query::{FileReadModel, NoteReadModel},
@@ -33,14 +35,8 @@ use common::{
     telemetry,
     web::{self, WebConfig},
 };
+use domain::identity::{RefreshStore, UserStore};
 use domain::{file::FileRepository, note::NoteRepository};
-use identity::{
-    adapter::crypto::{
-        Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock as IdentityClock,
-    },
-    app::{BootstrapAdmin, Identity, TokenConfig},
-    domain::{RefreshStore, UserStore},
-};
 use port::{
     event::{LogNoteActivity, RemoveUnusedContent},
     http::file::FileHttpConfig,
@@ -182,13 +178,11 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The identity context and the two token checkers built from its key.
+/// Identity and the token checker built from its key.
 struct Auth {
     identity: Arc<Identity>,
     /// For the contexts' HTTP ports: one verifier of the public key, shared.
     authenticator: Arc<dyn Authenticator>,
-    /// For identity's own `GET /api/me`.
-    verifier: EdDsaVerifier,
     /// The token-signing key's bytes, from which other signing keys are
     /// derived (signed file links), so they need no secret of their own.
     link_secret: Vec<u8>,
@@ -223,13 +217,12 @@ async fn build_identity(
         &config.auth_issuer,
         &config.auth_audience,
     )?);
-    let verifier = signer.verifier().map_err(anyhow::Error::from_boxed)?;
     let identity = Arc::new(Identity::new(
         adapters.users.clone(),
         adapters.refresh.clone(),
         Arc::new(Argon2Hasher),
         Arc::new(signer),
-        Arc::new(IdentityClock),
+        Arc::new(SystemClock),
         Arc::new(OsRandom),
         TokenConfig::default(),
     ));
@@ -245,7 +238,6 @@ async fn build_identity(
     Ok(Auth {
         identity,
         authenticator,
-        verifier,
         link_secret,
     })
 }
@@ -305,14 +297,17 @@ fn app_router(config: &Config, operations: Router, contexts: Contexts, auth: Aut
     let api = Router::new()
         .nest(
             "/api",
-            port::http::router(contexts.app, auth.authenticator, contexts.file_http).merge(
-                identity::port::http::api_router(auth.identity.clone(), Arc::new(auth.verifier)),
+            port::http::router(
+                contexts.app,
+                auth.identity.clone(),
+                auth.authenticator,
+                contexts.file_http,
             ),
         )
         .merge(
             config
                 .auth_rate_limit
-                .layer(identity::port::http::router(auth.identity)),
+                .layer(port::http::identity::oauth_router(auth.identity)),
         );
     // The general limit covers the API, not health probes, metrics or the
     // frontend's files (one page load is a couple of dozen requests).
@@ -342,8 +337,8 @@ impl Adapters {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
                 use adapter::sqlite::SqliteFiles;
+                use adapter::sqlite::SqliteIdentityStore;
                 use adapter::sqlite::SqliteNotes;
-                use identity::adapter::sqlite::SqliteIdentityStore;
                 let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
                 let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(SqliteFiles::new(pool.clone(), wake.clone()));
@@ -361,8 +356,8 @@ impl Adapters {
             // db:postgres:begin
             Db::Postgres(pool) => {
                 use adapter::postgres::PgFiles;
+                use adapter::postgres::PgIdentityStore;
                 use adapter::postgres::PgNotes;
-                use identity::adapter::postgres::PgIdentityStore;
                 let identity = Arc::new(PgIdentityStore::new(pool.clone()));
                 let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
                 let files = Arc::new(PgFiles::new(pool.clone(), wake.clone()));
@@ -380,8 +375,8 @@ impl Adapters {
             // db:libsql:begin
             Db::Libsql(database) => {
                 use adapter::libsql::LibsqlFiles;
+                use adapter::libsql::LibsqlIdentityStore;
                 use adapter::libsql::LibsqlNotes;
-                use identity::adapter::libsql::LibsqlIdentityStore;
                 // One Database (one HTTP client) for the whole app.
                 let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
                 let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));

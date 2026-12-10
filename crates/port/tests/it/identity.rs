@@ -5,21 +5,28 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
+use adapter::{
+    crypto::{AccessClaims, Argon2Hasher, EdDsaSigner, OsRandom},
+    memory::{MemoryFiles, MemoryIdentityStore, MemoryNotes},
+};
+use app::{
+    Application, Clock, Outputs,
+    identity::{AccessTokenSigner, CreateUser, Identity, TokenConfig},
+};
 use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use http_body_util::BodyExt;
-use identity::{
-    adapter::{
-        crypto::{AccessClaims, Argon2Hasher, EdDsaSigner, EdDsaVerifier, OsRandom, SystemClock},
-        memory::MemoryIdentityStore,
-    },
-    app::{Clock, CreateUser, Identity, TokenConfig},
-    domain::*,
-    port::http::router,
+use common::{
+    auth::JwtAuthenticator,
+    files::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
+    storage::Storage,
 };
+use domain::{UserId, identity::*};
+use http_body_util::BodyExt;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use port::http::{file::FileHttpConfig, identity::oauth_router, router};
+use time::OffsetDateTime;
 use tower::ServiceExt;
 
 const ISSUER: &str = "https://booking.hub.test";
@@ -28,9 +35,13 @@ const PASSWORD: &str = "correct horse battery staple";
 
 struct TestClock(AtomicI64);
 
+fn unix_now() -> i64 {
+    common::clock::SystemClock.now().unix_timestamp()
+}
+
 impl Clock for TestClock {
-    fn now(&self) -> i64 {
-        self.0.load(Ordering::SeqCst)
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::from_unix_timestamp(self.0.load(Ordering::SeqCst)).unwrap()
     }
 }
 
@@ -48,7 +59,7 @@ fn world() -> World {
         EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
     let public_key_pem = signer.public_key_pem().to_owned();
     let store = Arc::new(MemoryIdentityStore::default());
-    let clock = Arc::new(TestClock(AtomicI64::new(SystemClock.now())));
+    let clock = Arc::new(TestClock(AtomicI64::new(unix_now())));
     let identity = Arc::new(Identity::new(
         store.clone(),
         store.clone(),
@@ -121,7 +132,7 @@ async fn every_credential_failure_looks_the_same() {
         UserId::generate(),
         Email::parse("off@example.es").unwrap(),
         Locale::parse("es").unwrap(),
-        identity::app::PasswordHasher::hash(&Argon2Hasher, PASSWORD),
+        app::identity::PasswordHasher::hash(&Argon2Hasher, PASSWORD),
         vec![],
         true,
     );
@@ -222,7 +233,7 @@ async fn post_token(w: &World, form: &str) -> (StatusCode, Option<String>, serde
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(form.to_owned()))
         .unwrap();
-    let res = router(w.identity.clone()).oneshot(req).await.unwrap();
+    let res = oauth_router(w.identity.clone()).oneshot(req).await.unwrap();
     let status = res.status();
     let cache = res
         .headers()
@@ -287,7 +298,7 @@ async fn post_form(w: &World, path: &str, form: &str) -> (StatusCode, Option<Str
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(form.to_owned()))
         .unwrap();
-    let res = router(w.identity.clone()).oneshot(req).await.unwrap();
+    let res = oauth_router(w.identity.clone()).oneshot(req).await.unwrap();
     let status = res.status();
     let cache = res
         .headers()
@@ -377,10 +388,20 @@ async fn revoke_endpoint_rejects_a_malformed_request() {
 // --- GET /api/me -------------------------------------------------------------
 
 async fn get_me(w: &World, authorization: Option<&str>) -> (StatusCode, serde_json::Value) {
-    let verifier = EdDsaVerifier::new(&w.public_key_pem, ISSUER, AUDIENCE).unwrap();
+    // The real JSON API router, as the server nests it, over memory adapters.
+    let auth = JwtAuthenticator::new(w.public_key_pem.as_bytes(), ISSUER, AUDIENCE).unwrap();
+    let application = Arc::new(Application::new(Outputs {
+        notes: Arc::new(MemoryNotes::default()),
+        note_read: Arc::new(MemoryNotes::default()),
+        files: Arc::new(MemoryFiles::default()),
+        file_read: Arc::new(MemoryFiles::default()),
+        storage: Arc::new(Storage::memory()),
+        clock: Arc::new(common::clock::SystemClock),
+    }));
+    let files = FileHttpConfig::new(LinkSigner::derive(b"k", "files"), DEFAULT_MAX_UPLOAD_BYTES);
     let app = axum::Router::new().nest(
         "/api",
-        identity::port::http::api_router(w.identity.clone(), Arc::new(verifier)),
+        router(application, w.identity.clone(), Arc::new(auth), files),
     );
     let mut req = Request::builder().uri("/api/me");
     if let Some(value) = authorization {
@@ -432,15 +453,14 @@ async fn me_without_a_valid_token_is_401() {
         .await
         .unwrap()
         .unwrap();
-    let forged =
-        identity::app::AccessTokenSigner::sign(&other, &user, SystemClock.now(), 60).unwrap();
-    let sign = identity::app::AccessTokenSigner::sign;
+    let forged = AccessTokenSigner::sign(&other, &user, unix_now(), 60).unwrap();
+    let sign = AccessTokenSigner::sign;
     let real_key = w.dir.path().join("auth.key");
     let wrong_audience_signer =
         EdDsaSigner::load_or_generate(&real_key, ISSUER, "other-project").unwrap();
-    let wrong_audience = sign(&wrong_audience_signer, &user, SystemClock.now(), 60).unwrap();
+    let wrong_audience = sign(&wrong_audience_signer, &user, unix_now(), 60).unwrap();
     let real = EdDsaSigner::load_or_generate(&real_key, ISSUER, AUDIENCE).unwrap();
-    let expired = sign(&real, &user, SystemClock.now() - 3600, 60).unwrap();
+    let expired = sign(&real, &user, unix_now() - 3600, 60).unwrap();
 
     for authorization in [
         None,
@@ -473,8 +493,7 @@ async fn me_for_a_disabled_user_is_401_even_with_a_valid_token() {
     // Signed by the real key, as if issued before the account was disabled.
     let signer =
         EdDsaSigner::load_or_generate(&w.dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
-    let token =
-        identity::app::AccessTokenSigner::sign(&signer, &off, SystemClock.now(), 60).unwrap();
+    let token = AccessTokenSigner::sign(&signer, &off, unix_now(), 60).unwrap();
     let (status, body) = get_me(&w, Some(&format!("Bearer {token}"))).await;
     assert_eq!(
         (status, body["slug"].as_str()),

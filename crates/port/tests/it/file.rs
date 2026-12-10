@@ -11,6 +11,11 @@ use std::sync::{
 };
 
 use adapter::memory::{MemoryFiles, MemoryNotes};
+use adapter::{
+    crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
+    memory::MemoryIdentityStore,
+};
+use app::identity::{CreateUser, Identity, TokenConfig};
 use app::{Application, Outputs, blob_key};
 use axum::{
     Router,
@@ -24,15 +29,11 @@ use common::{
     storage::{FileStorage, S3Config, Storage, StorageError},
 };
 use domain::file::{BlobId, FileEvent, FileId};
-use http_body_util::BodyExt;
-use identity::{
-    adapter::{
-        crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-        memory::MemoryIdentityStore,
-    },
-    app::{CreateUser, Identity, TokenConfig},
-    domain::{Email, Locale, PlainPassword, RoleName, UserId},
+use domain::{
+    UserId,
+    identity::{Email, Locale, PlainPassword, RoleName},
 };
+use http_body_util::BodyExt;
 use port::{
     event::RemoveUnusedContent,
     http::{file::FileHttpConfig, router},
@@ -95,7 +96,7 @@ impl World {
             store,
             Arc::new(Argon2Hasher),
             Arc::new(signer),
-            Arc::new(identity::adapter::crypto::SystemClock),
+            Arc::new(common::clock::SystemClock),
             Arc::new(OsRandom),
             TokenConfig::default(),
         ));
@@ -115,7 +116,15 @@ impl World {
             DEFAULT_MAX_UPLOAD_BYTES,
         )
         .with_clock(move || clock.load(Ordering::SeqCst));
-        let app = Router::new().nest("/api", router(application.clone(), Arc::new(auth), config));
+        let app = Router::new().nest(
+            "/api",
+            router(
+                application.clone(),
+                identity.clone(),
+                Arc::new(auth),
+                config,
+            ),
+        );
         dirs.push(dir);
         Self {
             app,

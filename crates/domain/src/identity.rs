@@ -1,65 +1,17 @@
+//! Identity: who the users are and which roles they hold, and the refresh
+//! tokens of their logins. Lighter than a core aggregate on purpose: no
+//! update closure, no events; authentication is where CQRS does not fit.
+//! Other aggregates never use these types: they read `sub` and `roles` from
+//! a verified access token (`common::auth`).
 use std::fmt;
 
 use uuid::Uuid;
 
-pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+mod error;
+mod repository;
 
-#[derive(Debug, thiserror::Error)]
-pub enum IdentityError {
-    #[error("email address is not valid")]
-    InvalidEmail,
-    #[error("locale must look like `es` or `es-ES`")]
-    InvalidLocale,
-    #[error("role names are 1-32 chars: lowercase letters, digits and '-', starting with a letter")]
-    InvalidRole,
-    #[error("password must be at least {min} characters", min = PlainPassword::MIN_LEN)]
-    WeakPassword,
-    #[error("a user with this email already exists")]
-    EmailTaken,
-    /// Wrong email, wrong password and disabled account are ONE error on
-    /// purpose: telling them apart tells an attacker which emails exist.
-    #[error("invalid credentials")]
-    InvalidCredentials,
-    /// Refresh token unknown, expired, already used, or revoked.
-    #[error("refresh token is not valid")]
-    InvalidRefreshToken,
-    #[error("infrastructure failure")]
-    Infra(#[source] BoxError),
-}
-
-impl IdentityError {
-    pub fn infra(e: impl Into<BoxError>) -> Self {
-        Self::Infra(e.into())
-    }
-
-    pub fn slug(&self) -> &'static str {
-        match self {
-            Self::InvalidEmail => "identity-invalid-email",
-            Self::InvalidLocale => "identity-invalid-locale",
-            Self::InvalidRole => "identity-invalid-role",
-            Self::WeakPassword => "identity-weak-password",
-            Self::EmailTaken => "identity-email-taken",
-            Self::InvalidCredentials => "identity-invalid-credentials",
-            Self::InvalidRefreshToken => "identity-invalid-refresh-token",
-            Self::Infra(_) => "internal-error",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct UserId(Uuid);
-
-impl UserId {
-    pub fn generate() -> Self {
-        Self(Uuid::now_v7())
-    }
-    pub fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-    pub fn as_uuid(&self) -> Uuid {
-        self.0
-    }
-}
+pub use self::{error::IdentityError, repository::*};
+use crate::UserId;
 
 /// Normalised (trimmed, lowercase) so `Ana@x.es` and `ana@x.es` are one user.
 /// Validation is intentionally loose: the only real proof an address works
@@ -270,29 +222,6 @@ pub enum Consumed {
     Reused,
     /// Never issued, expired, or revoked.
     Unknown,
-}
-
-#[async_trait::async_trait]
-pub trait UserStore: Send + Sync {
-    /// Fails with `EmailTaken` if the email is in use.
-    async fn create(&self, user: &User) -> Result<(), IdentityError>;
-    async fn by_email(&self, email: &Email) -> Result<Option<User>, IdentityError>;
-    async fn by_id(&self, id: UserId) -> Result<Option<User>, IdentityError>;
-}
-
-#[async_trait::async_trait]
-pub trait RefreshStore: Send + Sync {
-    async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError>;
-    /// Atomically check and mark a token as used (see `Consumed`). Two
-    /// concurrent calls with the same token must not both get `Rotated`.
-    async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError>;
-    /// Log the user out everywhere.
-    async fn revoke_user(&self, user_id: UserId) -> Result<(), IdentityError>;
-    /// Sign-out (RFC 7009): forget the token with this hash AND every token
-    /// of its family, used or not, so nothing descended from that login can
-    /// be refreshed again. Other logins of the same user are untouched. An
-    /// unknown hash is not an error: there is simply nothing to revoke.
-    async fn revoke_family(&self, token_hash: &[u8]) -> Result<(), IdentityError>;
 }
 
 #[cfg(test)]
