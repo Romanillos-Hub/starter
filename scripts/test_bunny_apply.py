@@ -170,5 +170,43 @@ class CliTests(unittest.TestCase):
         self.assertIn("matches", out)
 
 
+class EnvAndErrorTests(unittest.TestCase):
+    def test_parse_env_strips_one_matching_pair_of_quotes(self):
+        env = ba.parse_env("A=\"x y\"\nB='z'\nC=\"half\nD=\"\"q\"\"\nE=plain\nF=\"'mixed'\"\n")
+        self.assertEqual(env["A"], "x y")
+        self.assertEqual(env["B"], "z")
+        self.assertEqual(env["C"], '"half')
+        self.assertEqual(env["D"], '"q"')
+        self.assertEqual(env["E"], "plain")
+        self.assertEqual(env["F"], "'mixed'")
+
+    def test_bad_resource_names_are_refused_before_any_write(self):
+        for bad in ["a b", "a/b", "a;b", "../x", "a\n", ""]:
+            f = FakeBunny()
+            with self.assertRaises(ValueError):
+                ba.plan_infra(f, tomllib.loads(CONFIG), {**ENV, "S3_BUCKET": bad or " "}, "production")
+            self.assertEqual(f.writes(), [])
+        with self.assertRaises(ValueError):
+            ba.plan_infra(FakeBunny(), tomllib.loads(CONFIG), {**ENV, "DEPLOY_SERVICE": "x y"}, "production")
+
+    def test_http_errors_show_only_status_and_bunnys_message(self):
+        import urllib.error
+        body = b'{"Message": "Name taken", "Echo": "secret-key-123"}'
+        err = urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(body))
+        orig = ba.urllib.request.urlopen
+        ba.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(err)
+        try:
+            with self.assertRaises(ba.ApiError) as cm:
+                ba.Http("k").request("POST", "https://api.bunny.net/x", {})
+        finally:
+            ba.urllib.request.urlopen = orig
+        msg = str(cm.exception)
+        self.assertIn("answered 400: Name taken", msg)
+        self.assertNotIn("secret-key-123", msg)
+
+    def test_non_json_error_body_is_dropped(self):
+        self.assertEqual(ba.error_message(b"<html>key=abc</html>"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
