@@ -33,8 +33,11 @@ export interface components {
             roles: string[];
         };
         Error: {
+            /** @description Stable identifier; translate this. */
             slug: string;
+            /** @description English text for developers. */
             message: string;
+            /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
             params?: {
                 [key: string]: unknown;
             };
@@ -53,6 +56,7 @@ export interface components {
         /** @description Too many requests; `Retry-After` says when to try again. */
         RateLimited: {
             headers: {
+                /** @description Seconds to wait before trying again. */
                 "Retry-After"?: number;
                 [name: string]: unknown;
             };

@@ -27,7 +27,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -76,7 +77,7 @@ export interface components {
             slug: string;
             /** @description English text for developers. */
             message: string;
-            /** @description Values to interpolate into the translation, e.g. {"max": 120}. */
+            /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
             params?: {
                 [key: string]: unknown;
             };
@@ -95,6 +96,7 @@ export interface components {
         /** @description Too many requests; `Retry-After` says when to try again. */
         RateLimited: {
             headers: {
+                /** @description Seconds to wait before trying again. */
                 "Retry-After"?: number;
                 [name: string]: unknown;
             };
@@ -103,7 +105,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description The resource's id, chosen by the client when it was created. */
+        Id: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -164,7 +169,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -189,7 +195,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };
@@ -217,7 +224,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The resource's id, chosen by the client when it was created. */
+                id: components["parameters"]["Id"];
             };
             cookie?: never;
         };

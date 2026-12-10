@@ -36,8 +36,11 @@ export interface components {
             url: string;
         };
         Error: {
+            /** @description Stable identifier; translate this. */
             slug: string;
+            /** @description English text for developers. */
             message: string;
+            /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
             params?: {
                 [key: string]: unknown;
             };
