@@ -17,7 +17,7 @@ use domain::{
 };
 
 #[derive(Default)]
-pub struct MemoryFiles {
+pub struct FileMemoryRepository {
     state: Mutex<State>,
 }
 
@@ -27,7 +27,7 @@ struct State {
     outbox: Vec<Envelope>,
 }
 
-impl MemoryFiles {
+impl FileMemoryRepository {
     /// Events "published" so far, for assertions in tests.
     pub fn outbox(&self) -> Vec<Envelope> {
         self.state.lock().unwrap().outbox.clone()
@@ -35,7 +35,7 @@ impl MemoryFiles {
 }
 
 #[async_trait]
-impl FileRepository for MemoryFiles {
+impl FileRepository for FileMemoryRepository {
     async fn add(&self, file: &StoredFile, events: &[FileEvent]) -> Result<(), FileError> {
         let mut state = self.state.lock().unwrap();
         if state.files.contains_key(&file.id()) {
@@ -76,7 +76,7 @@ impl FileRepository for MemoryFiles {
 }
 
 #[async_trait]
-impl FileReadModel for MemoryFiles {
+impl FileReadModel for FileMemoryRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
         let state = self.state.lock().unwrap();
         let mut files: Vec<&StoredFile> = state

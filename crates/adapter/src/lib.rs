@@ -1,21 +1,20 @@
 //! Adapters: everything that talks to the outside world on the way OUT.
-//! Each repository has one implementation per backend, in the backend's
-//! folder (`sqlite/note.rs`...). They share a trait (domain or app) and a
-//! contract test suite (`tests/it`), never SQL.
+//!
+//! Grouped by entity or third-party capability, never by backend: a folder
+//! when there are several implementations (`note/`, `mailer/`...), a single
+//! file when there is one (`token_signer.rs`). File names say everything
+//! an editor tab needs, `<entity>_<tech>_<role>.rs`, and the folder module
+//! re-exports the types (`adapter::note::NoteSqliteRepository`).
+//! Implementations of one trait share a contract test suite (`tests/it`),
+//! never SQL.
+//!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune.sh` deletes the backends a project does
-//! not keep (and every file or folder named after them).
+//! one backend: `scripts/prune.sh` deletes the backends a project does not
+//! keep, and every file named `*_<backend>_*.rs`.
 // kind:site:begin
 pub mod contact; // where contact-form messages go
 // kind:site:end
 pub mod crypto; // password hashing, token signing, randomness
-// db:libsql:begin
-pub mod libsql;
-// db:libsql:end
-pub mod memory;
-// db:postgres:begin
-pub mod postgres;
-// db:postgres:end
-// db:sqlite:begin
-pub mod sqlite;
-// db:sqlite:end
+pub mod file; // file records: repository + read model per backend
+pub mod identity; // users + refresh tokens: one store per backend
+pub mod note; // notes: repository + read model per backend

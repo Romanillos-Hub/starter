@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::MemoryIdentityStore,
+    identity::IdentityMemoryStore,
 };
 use app::identity::{IdentityOutputs, TokenConfig};
 
@@ -18,7 +18,7 @@ use app::identity::{IdentityOutputs, TokenConfig};
 fn unused_identity() -> IdentityOutputs {
     let dir = tempfile::tempdir().unwrap();
     let signer = EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
-    let store = Arc::new(MemoryIdentityStore::default());
+    let store = Arc::new(IdentityMemoryStore::default());
     IdentityOutputs {
         users: store.clone(),
         refresh: store,

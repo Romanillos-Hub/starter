@@ -8,11 +8,11 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
-use adapter::memory::{MemoryFiles, MemoryNotes};
 use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::MemoryIdentityStore,
+    identity::IdentityMemoryStore,
 };
+use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
 use app::{
     Application, Clock, Outputs,
     command::{CreateUser, PasswordGrant},
@@ -54,7 +54,7 @@ impl Clock for TestClock {
 
 struct World {
     app: Router,
-    notes: Arc<MemoryNotes>,
+    notes: Arc<NoteMemoryRepository>,
     clock: Arc<TestClock>,
     application: Arc<Application>,
     _dir: tempfile::TempDir,
@@ -67,14 +67,14 @@ impl World {
             EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
         let auth =
             JwtAuthenticator::new(signer.public_key_pem().as_bytes(), ISSUER, AUDIENCE).unwrap();
-        let store = Arc::new(MemoryIdentityStore::default());
-        let notes = Arc::new(MemoryNotes::default());
+        let store = Arc::new(IdentityMemoryStore::default());
+        let notes = Arc::new(NoteMemoryRepository::default());
         let clock = Arc::new(TestClock(AtomicI64::new(1_800_000_000)));
         let application = Arc::new(Application::new(Outputs {
             notes: notes.clone(),
             note_read: notes.clone(),
-            files: Arc::new(MemoryFiles::default()),
-            file_read: Arc::new(MemoryFiles::default()),
+            files: Arc::new(FileMemoryRepository::default()),
+            file_read: Arc::new(FileMemoryRepository::default()),
             storage: Arc::new(Storage::memory()),
             clock: clock.clone(),
             identity: IdentityOutputs {
