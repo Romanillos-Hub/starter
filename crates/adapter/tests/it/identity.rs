@@ -6,10 +6,11 @@
 use std::{any::Any, sync::Arc};
 
 use adapter::{
-    crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
     file::FileMemoryRepository,
     identity::IdentityMemoryStore,
     note::NoteMemoryRepository,
+    password_hasher::Argon2PasswordHasher,
+    token_signer::{Ed25519TokenSigner, OsRandomBytes},
 };
 use app::{
     Application, Outputs,
@@ -263,7 +264,8 @@ async fn revoke_family_of_unknown_token_is_a_no_op(store: Arc<dyn Store>) {
 // --- Use cases on every backend: bootstrap, me, revoke -------------------
 
 fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application {
-    let signer = EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
+    let signer =
+        Ed25519TokenSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
     Application::new(Outputs {
         notes: Arc::new(NoteMemoryRepository::default()),
         note_read: Arc::new(NoteMemoryRepository::default()),
@@ -274,9 +276,9 @@ fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application
         identity: IdentityOutputs {
             users: store.clone(),
             refresh: store.clone(),
-            hasher: Arc::new(Argon2Hasher),
+            hasher: Arc::new(Argon2PasswordHasher),
             signer: Arc::new(signer),
-            random: Arc::new(OsRandom),
+            random: Arc::new(OsRandomBytes),
             tokens: TokenConfig::default(),
         },
     })
