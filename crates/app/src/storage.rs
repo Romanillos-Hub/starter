@@ -1,4 +1,5 @@
-//! File storage (hub common): one port, three backends.
+//! File storage: the port the use cases keep bytes through, three
+//! implementations in `adapter::storage`.
 //!
 //!   S3-compatible  - any provider speaking the S3 protocol (configured with
 //!                    S3_* variables; AWS_* variables are never read)
@@ -10,16 +11,12 @@
 //! records in the database. Never list a bucket to answer a business
 //! question, and never let a client choose a key.
 //!
-//! The port (`FileStorage`, `ObjectKey`) is pure, so the app layer can use
-//! it; the backends (`object.rs`) need the `storage` feature.
-use std::{sync::Arc, time::Duration};
+//! The trait lives in the app, not in the domain (no business rule is
+//! about where bytes are kept) and not in the adapter crate (Cargo forbids
+//! app -> adapter); the service picks the implementation.
+use std::time::Duration;
 
 use bytes::Bytes;
-
-#[cfg(feature = "storage")]
-mod object;
-#[cfg(feature = "storage")]
-pub use object::{S3Config, Storage, connect};
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -97,28 +94,6 @@ pub trait FileStorage: Send + Sync {
         key: &ObjectKey,
         expires_in: Duration,
     ) -> Result<Option<String>, StorageError>;
-}
-
-/// `/health` check: can we reach the storage backend with our credentials?
-/// It asks for an object that does not exist; "not found" is the healthy
-/// answer. Not critical by default: most of a service works without files.
-pub struct StorageHealth(pub Arc<dyn FileStorage>);
-
-#[async_trait::async_trait]
-impl crate::health::HealthCheck for StorageHealth {
-    fn name(&self) -> &'static str {
-        "storage"
-    }
-    fn critical(&self) -> bool {
-        false
-    }
-    async fn check(&self) -> Result<(), BoxError> {
-        let probe = ObjectKey::new(["health", "probe"]).map_err(Box::new)?;
-        match self.0.get(&probe).await {
-            Ok(_) | Err(StorageError::NotFound) => Ok(()),
-            Err(e) => Err(e.into()),
-        }
-    }
 }
 
 #[cfg(test)]

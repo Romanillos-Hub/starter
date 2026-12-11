@@ -12,7 +12,6 @@ pub mod error; // ErrorKind and the slug contract; with `http`, ApiError
 pub mod health; // dependency checks; with `http`, /health and /healthz
 pub mod messaging; // event envelope, handler contract, retry, in-process bus
 pub mod paginate; // page requests and pages of results
-pub mod storage; // file storage port; with `storage`, S3-compatible / local / memory
 
 #[cfg(feature = "db")]
 pub mod db; // DATABASE_URL rule, SQLite pragmas, migrations, DbHealth

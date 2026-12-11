@@ -10,14 +10,15 @@ pub mod dto;
 pub mod identity;
 pub mod mailer;
 pub mod query;
+pub mod storage;
 
 use std::sync::Arc;
 
 pub use blob::blob_key;
 pub use common::clock::Clock;
-use common::storage::FileStorage;
 use domain::{file::FileRepository, note::NoteRepository};
 use identity::{IdentityOutputs, TokenIssuer};
+use storage::FileStorage;
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {
