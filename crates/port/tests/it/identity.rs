@@ -10,6 +10,7 @@ use adapter::{
     identity::IdentityMemoryStore,
     note::NoteMemoryRepository,
     password_hasher::Argon2PasswordHasher,
+    storage::StorageMemory,
     token_signer::{AccessClaims, Ed25519TokenSigner, OsRandomBytes},
 };
 use app::{
@@ -24,7 +25,6 @@ use axum::{
 use common::{
     auth::JwtAuthenticator,
     file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
-    storage::Storage,
 };
 use domain::{UserId, identity::*};
 use http_body_util::BodyExt;
@@ -70,7 +70,7 @@ fn world() -> World {
         note_read: Arc::new(NoteMemoryRepository::default()),
         files: Arc::new(FileMemoryRepository::default()),
         file_read: Arc::new(FileMemoryRepository::default()),
-        storage: Arc::new(Storage::memory()),
+        storage: Arc::new(StorageMemory::new()),
         clock: clock.clone(),
         identity: IdentityOutputs {
             users: store.clone(),

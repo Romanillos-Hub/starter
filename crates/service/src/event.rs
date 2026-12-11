@@ -3,11 +3,10 @@
 //! (the database and storage), never the `Application` or the token keys.
 use std::{sync::Arc, time::Duration};
 
-use app::command::RemoveBlobHandler;
+use app::{command::RemoveBlobHandler, storage::FileStorage};
 use common::{
     messaging::{EventHandler, RetryPolicy},
     outbox,
-    storage::FileStorage,
 };
 use port::event::{LogNoteActivity, RemoveUnusedContent};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};

@@ -9,10 +9,9 @@
 //! is chosen here, and nothing below knows which database is running.
 use std::sync::{Arc, Mutex};
 
-use app::{Application, mailer::Mailer};
+use app::{Application, mailer::Mailer, storage::FileStorage};
 use common::{
     db::{self, Db},
-    storage::{self, FileStorage},
     telemetry::Telemetry,
 };
 use tokio::sync::{Notify, OnceCell};
@@ -95,8 +94,8 @@ impl Service {
     pub async fn storage(&self) -> anyhow::Result<&Arc<dyn FileStorage>> {
         self.storage
             .get_or_try_init(|| async {
-                Ok(storage::connect(
-                    self.config.s3.clone(),
+                Ok(crate::adapter::storage(
+                    self.config.s3.as_ref(),
                     &self.config.default_files_dir,
                 )?)
             })

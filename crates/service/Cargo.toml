@@ -14,7 +14,7 @@ name = "server"
 path = "src/main.rs"
 
 [dependencies]
-common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "storage"] }
+common = { workspace = true, features = ["http", "db", "outbox", "telemetry"] }
 domain.workspace = true
 app.workspace = true
 adapter.workspace = true

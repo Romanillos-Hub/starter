@@ -10,7 +10,11 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
+use adapter::{
+    file::FileMemoryRepository,
+    note::NoteMemoryRepository,
+    storage::{S3Config, StorageLocal, StorageMemory, StorageS3},
+};
 use adapter::{
     identity::IdentityMemoryStore,
     password_hasher::Argon2PasswordHasher,
@@ -20,6 +24,7 @@ use app::{
     Application, Outputs, blob_key,
     command::{CreateUser, PasswordGrant, RemoveBlobHandler},
     identity::{IdentityOutputs, TokenConfig},
+    storage::{FileStorage, StorageError},
 };
 use axum::{
     Router,
@@ -30,7 +35,6 @@ use common::clock::SystemClock;
 use common::{
     file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner, OCTET_STREAM, TEXT_PLAIN},
     messaging::EventHandler,
-    storage::{FileStorage, S3Config, Storage, StorageError},
 };
 use domain::file::{BlobId, FileEvent, FileId};
 use domain::{
@@ -65,12 +69,12 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        Self::with_storage(Arc::new(Storage::memory()), Vec::new())
+        Self::with_storage(Arc::new(StorageMemory::new()), Vec::new())
     }
 
     fn local() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let storage = Arc::new(Storage::local(&dir.path().join("files")).unwrap());
+        let storage = Arc::new(StorageLocal::new(&dir.path().join("files")).unwrap());
         Self::with_storage(storage, vec![dir])
     }
 
@@ -82,7 +86,7 @@ impl World {
             return None;
         };
         Some(Self::with_storage(
-            Arc::new(Storage::s3(&config).unwrap()),
+            Arc::new(StorageS3::new(&config).unwrap()),
             Vec::new(),
         ))
     }

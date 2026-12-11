@@ -7,13 +7,12 @@ use common::{
     db::DbHealth,
     file::LinkSigner,
     health::{self, Health},
-    storage::StorageHealth,
     telemetry,
     web::{self, WebConfig},
 };
 use port::http::file::FileHttpConfig;
 
-use crate::health::MailerHealth;
+use crate::health::{MailerHealth, StorageHealth};
 // kind:site:begin
 use app::command::SendContactMessage;
 use port::site::{
