@@ -15,7 +15,7 @@
 #                           in production)
 # kind:app:end
 #   http://localhost:8080   the Rust server directly (restarts on every change
-#                           to crates/, migrations/, site/ or Cargo.*)
+#                           to crates/, db/, site/ or Cargo.*)
 #   http://localhost:8025   Mailpit: every email the server sends lands here
 #
 # Sign in as admin@starter.local / starter-dev-password (created at start by
@@ -42,7 +42,7 @@ services:
     command:
       [
         watchexec, --restart, --stop-signal, SIGTERM, --stop-timeout, 10s,
-        --watch, /src/crates, --watch, /src/migrations,
+        --watch, /src/crates, --watch, /src/db,
         --watch, /src/Cargo.toml, --watch, /src/Cargo.lock,
         # kind:site:begin
         --watch, /src/site,
