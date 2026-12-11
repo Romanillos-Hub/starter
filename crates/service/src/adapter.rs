@@ -56,7 +56,7 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
-                    outbox: Arc::new(outbox::SqliteOutbox(pool.clone())),
+                    outbox: Arc::new(outbox::OutboxSqliteStore(pool.clone())),
                 }
             }
             // db:sqlite:end
@@ -75,7 +75,7 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
-                    outbox: Arc::new(outbox::PgOutbox(pool.clone())),
+                    outbox: Arc::new(outbox::OutboxPostgresStore(pool.clone())),
                 }
             }
             // db:postgres:end
@@ -95,7 +95,7 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
-                    outbox: Arc::new(outbox::LibsqlOutbox(database.clone())),
+                    outbox: Arc::new(outbox::OutboxLibsqlStore(database.clone())),
                 }
             } // db:libsql:end
         }

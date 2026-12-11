@@ -129,7 +129,7 @@ async fn sqlite_note_events_reach_the_handler_once() {
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::SqliteOutbox(pool);
+    let outbox = common::outbox::OutboxSqliteStore(pool);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:sqlite:end
@@ -146,7 +146,7 @@ async fn postgres_note_events_reach_the_handler_once() {
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::PgOutbox(pool);
+    let outbox = common::outbox::OutboxPostgresStore(pool);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:postgres:end
@@ -166,7 +166,7 @@ async fn libsql_note_events_reach_the_handler_once() {
         db.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::LibsqlOutbox(db);
+    let outbox = common::outbox::OutboxLibsqlStore(db);
     note_events_reach_the_handler_once(repo.clone(), repo, &outbox).await;
 }
 // db:libsql:end

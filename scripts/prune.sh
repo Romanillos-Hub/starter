@@ -96,7 +96,7 @@ marked_files() {
 }
 
 # A choice whose own files are gone was pruned by an earlier run.
-if [ ! -e "crates/common/src/outbox/$db.rs" ]; then
+if [ ! -e "crates/common/src/outbox/outbox_${db}_store.rs" ]; then
   echo "prune: database '$db' is not in this project (already pruned?)" >&2
   exit 1
 fi
