@@ -186,7 +186,7 @@ async fn sqlite_unused_content_is_removed_after_delivery() {
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::SqliteOutbox(pool);
+    let outbox = common::outbox::OutboxSqliteStore(pool);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:sqlite:end
@@ -203,7 +203,7 @@ async fn postgres_unused_content_is_removed_after_delivery() {
         pool.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::PgOutbox(pool);
+    let outbox = common::outbox::OutboxPostgresStore(pool);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:postgres:end
@@ -223,7 +223,7 @@ async fn libsql_unused_content_is_removed_after_delivery() {
         db.clone(),
         Arc::default(),
     ));
-    let outbox = common::outbox::LibsqlOutbox(db);
+    let outbox = common::outbox::OutboxLibsqlStore(db);
     unused_content_is_removed_after_delivery(repo.clone(), repo, &outbox).await;
 }
 // db:libsql:end

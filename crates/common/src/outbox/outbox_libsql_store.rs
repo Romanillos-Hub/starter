@@ -7,10 +7,10 @@ use uuid::Uuid;
 use super::OutboxStore;
 use crate::messaging::{BoxError, Envelope};
 
-pub struct LibsqlOutbox(pub Arc<libsql::Database>);
+pub struct OutboxLibsqlStore(pub Arc<libsql::Database>);
 
 #[async_trait::async_trait]
-impl OutboxStore for LibsqlOutbox {
+impl OutboxStore for OutboxLibsqlStore {
     async fn pending(
         &self,
         handler: &str,

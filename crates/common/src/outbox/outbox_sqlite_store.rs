@@ -5,10 +5,10 @@ use uuid::Uuid;
 use super::OutboxStore;
 use crate::messaging::{BoxError, Envelope};
 
-pub struct SqliteOutbox(pub SqlitePool);
+pub struct OutboxSqliteStore(pub SqlitePool);
 
 #[async_trait::async_trait]
-impl OutboxStore for SqliteOutbox {
+impl OutboxStore for OutboxSqliteStore {
     async fn pending(
         &self,
         handler: &str,

@@ -10,19 +10,19 @@ use uuid::Uuid;
 
 use crate::messaging::{BoxError, Envelope, EventHandler, RetryPolicy, deliver};
 
-// One file per backend (`outbox/<backend>.rs`); prune.sh deletes the
+// One file per backend (`outbox/outbox_<backend>_store.rs`); prune.sh deletes the
 // ones a project does not keep.
 // db:sqlite:begin
-mod sqlite;
-pub use sqlite::SqliteOutbox;
+mod outbox_sqlite_store;
+pub use outbox_sqlite_store::OutboxSqliteStore;
 // db:sqlite:end
 // db:postgres:begin
-mod postgres;
-pub use postgres::PgOutbox;
+mod outbox_postgres_store;
+pub use outbox_postgres_store::OutboxPostgresStore;
 // db:postgres:end
 // db:libsql:begin
-mod libsql;
-pub use libsql::LibsqlOutbox;
+mod outbox_libsql_store;
+pub use outbox_libsql_store::OutboxLibsqlStore;
 // db:libsql:end
 
 #[async_trait::async_trait]
