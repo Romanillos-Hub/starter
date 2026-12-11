@@ -12,11 +12,23 @@ use common::{
     file::{self, Disposition},
 };
 use domain::file::{FileError, FileId};
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{LinkClaims, wire::FileLinksResponse};
+use super::file_link_claims::FileLinkClaims;
 use crate::http::HttpState;
+
+/// `FileLinks`.
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct FileLinksResponse {
+    pub download: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+}
 
 /// Signs links only for someone who may see the file (the query checks).
 pub(super) async fn handle(
@@ -37,7 +49,7 @@ pub(super) async fn handle(
     let config = &state.file;
     let expires = (config.now)() + config.link_lifetime.as_secs();
     let link = |disposition| {
-        let claims = LinkClaims {
+        let claims = FileLinkClaims {
             file: id,
             actor,
             disposition,

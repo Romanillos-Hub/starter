@@ -3,7 +3,7 @@ use app::query::ListNotes;
 use axum::{Json, extract::State};
 use common::{auth::AuthActor, error::ApiError};
 
-use super::{to_wire, wire::NoteResponse};
+use super::note_response::NoteResponse;
 use crate::http::HttpState;
 
 pub(super) async fn handle(
@@ -16,5 +16,5 @@ pub(super) async fn handle(
         .list_notes
         .handle(ListNotes { actor })
         .await?;
-    Ok(Json(notes.into_iter().map(to_wire).collect()))
+    Ok(Json(notes.into_iter().map(NoteResponse::from).collect()))
 }

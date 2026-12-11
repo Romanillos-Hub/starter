@@ -8,9 +8,19 @@ use axum::{
 };
 use common::{auth::AuthActor, error::ApiError};
 use domain::note::{Body, NoteId, Title};
+use serde::Deserialize;
+use uuid::Uuid;
 
-use super::wire::WriteNoteBody;
 use crate::http::HttpState;
+
+/// `WriteNote`. Lengths are NOT checked here: `Title::new` and `Body::new`
+/// are the one place that knows the rules.
+#[derive(Debug, Deserialize)]
+pub(super) struct WriteNoteBody {
+    id: Uuid,
+    title: String,
+    body: String,
+}
 
 pub(super) async fn handle(
     State(state): State<HttpState>,

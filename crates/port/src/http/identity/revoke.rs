@@ -10,7 +10,7 @@ use axum::{
 };
 use serde::Deserialize;
 
-use super::{error, no_store};
+use super::oauth_response::{error, no_store};
 
 #[derive(Deserialize)]
 pub(super) struct RevokeRequest {

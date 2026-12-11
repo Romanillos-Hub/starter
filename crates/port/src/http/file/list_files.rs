@@ -3,7 +3,7 @@ use app::query::ListFiles;
 use axum::{Json, extract::State};
 use common::{auth::AuthActor, error::ApiError};
 
-use super::{to_wire, wire::FileResponse};
+use super::file_response::FileResponse;
 use crate::http::HttpState;
 
 pub(super) async fn handle(
@@ -16,5 +16,5 @@ pub(super) async fn handle(
         .list_files
         .handle(ListFiles { actor })
         .await?;
-    Ok(Json(files.into_iter().map(to_wire).collect()))
+    Ok(Json(files.into_iter().map(FileResponse::from).collect()))
 }
