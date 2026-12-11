@@ -9,7 +9,7 @@
 //! never SQL.
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune.sh` deletes the backends a project does not
+//! one backend: `script/prune.sh` deletes the backends a project does not
 //! keep, and every file named `*_<backend>_*.rs`.
 pub mod file; // file records: repository + read model per backend
 pub mod identity; // users + refresh tokens: one store per backend

@@ -161,7 +161,7 @@ impl Config {
         };
 
         // Lines between `db:<backend>:begin` / `db:<backend>:end` markers
-        // belong to one backend (scripts/prune.sh).
+        // belong to one backend (script/prune.sh).
         let database_url = get("DATABASE_URL");
         if let Some(url) = &database_url
             && !db::SCHEMES.iter().any(|p| url.starts_with(p))

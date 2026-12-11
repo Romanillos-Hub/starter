@@ -22,12 +22,12 @@ restore-drill env="production":
 
 # what differs between deploy/bunny.toml and the bunny.net account (changes nothing)
 infra-plan env="production":
-    python3 -I -B scripts/bunny-apply.py --plan --env {{env}}
+    python3 -I -B script/bunny-apply.py --plan --env {{env}}
 
 # create what deploy/bunny.toml declares and the account lacks (never deletes)
 infra-apply env="production":
-    python3 -I -B scripts/bunny-apply.py --apply --env {{env}}
+    python3 -I -B script/bunny-apply.py --apply --env {{env}}
 
 # offline tests of the infra tooling
 infra-test:
-    python3 -I -B scripts/test_bunny_apply.py
+    python3 -I -B script/test_bunny_apply.py

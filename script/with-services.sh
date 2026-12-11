@@ -6,7 +6,7 @@
 # Storage's S3 API). The tests find them through the TEST_* variables below;
 # without them the Postgres, libSQL and S3 cases print a skip notice.
 #
-#   scripts/with-services.sh <project-name> <command> [args...]
+#   script/with-services.sh <project-name> <command> [args...]
 #
 # Used by `just backend-test` and `just coverage`. Ports can be moved with
 # TEST_PG_PORT, TEST_LIBSQL_PORT and TEST_S3_PORT.
