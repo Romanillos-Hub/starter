@@ -1,7 +1,8 @@
 # The use cases: one command or query per file, orchestrating the domain
 # through traits (repositories from the domain, read models declared in
-# `query`, outbound ports in `mailer` and `storage`). It knows no database,
-# storage or transport.
+# `query`, outbound ports in `mailer`, `storage`, `password_hasher`...). It
+# knows no database, storage or transport. Its tests (tests/it, one file per
+# command and query) run over the memory adapters.
 [package]
 name = "app"
 version.workspace = true
@@ -20,6 +21,13 @@ time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+# The tests in tests/it run every use case over the memory adapters. A
+# dev-dependency only: Cargo.toml still keeps app from using adapter.
+adapter.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true
