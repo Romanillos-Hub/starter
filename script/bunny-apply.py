@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Make the bunny.net account match deploy/bunny.toml.
 
-    scripts/bunny-apply.py --plan  [--env production]   show the differences
-    scripts/bunny-apply.py --apply [--env production]   create what is missing
+    script/bunny-apply.py --plan  [--env production]   show the differences
+    script/bunny-apply.py --apply [--env production]   create what is missing
 
 Idempotent: a second --apply finds nothing to do. It only creates. Settings
 that differ on an existing pull zone are reported, and changed only with

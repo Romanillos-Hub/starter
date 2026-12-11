@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Offline tests of scripts/bunny-apply.py: a fake HTTP layer stands in for bunny.
+"""Offline tests of script/bunny-apply.py: a fake HTTP layer stands in for bunny.
 
-Run: python3 -I scripts/test_bunny_apply.py
+Run: python3 -I script/test_bunny_apply.py
 """
 
 import importlib.util

@@ -38,20 +38,20 @@ deny:
 
 # Every Dockerfile builds with exactly the Rust of rust-toolchain.toml.
 toolchain:
-    ./scripts/check-toolchain.sh
+    ./script/check-toolchain.sh
 
 # Every scenario in features/ has a test that points at it.
 features:
-    python3 -I -B scripts/check-features.py
+    python3 -I -B script/check-features.py
 
 # Everything, on memory and every database backend this project keeps:
 # SQLite on temp files, Postgres and libSQL in throwaway containers; file
 # storage on memory, a temp folder and an S3-compatible server (versitygw).
 test: backend-test web-test
 
-# The containers are described in scripts/with-services.sh.
+# The containers are described in script/with-services.sh.
 backend-test:
-    scripts/with-services.sh {{name}} just _nextest
+    script/with-services.sh {{name}} just _nextest
 
 _nextest:
     #!/usr/bin/env bash
@@ -65,7 +65,7 @@ _nextest:
 # Coverage of the Rust workspace (cargo-llvm-cov, every backend) and the
 # frontend (vitest); rewrites the badges in docs/badges/ (committed).
 coverage:
-    scripts/coverage.sh {{name}}
+    script/coverage.sh {{name}}
 
 # Fast loop: memory and SQLite only (Postgres, libSQL and S3 cases print a
 # skip notice unless TEST_POSTGRES_URL / LIBSQL_TEST_URL / TEST_S3_BUCKET are

@@ -6,7 +6,7 @@
 //! `libsql_build.rs` and `crate::libsql_migrate`).
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: the template's `scripts/prune.sh` deletes the backends a
+//! one backend: the template's `script/prune.sh` deletes the backends a
 //! project does not keep. Keep the markers when editing.
 use crate::messaging::BoxError;
 
