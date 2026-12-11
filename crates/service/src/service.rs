@@ -9,10 +9,9 @@
 //! is chosen here, and nothing below knows which database is running.
 use std::sync::{Arc, Mutex};
 
-use app::Application;
+use app::{Application, mailer::Mailer};
 use common::{
     db::{self, Db},
-    email::{self, Mailer},
     storage::{self, FileStorage},
     telemetry::Telemetry,
 };
@@ -107,7 +106,7 @@ impl Service {
     pub async fn mailer(&self) -> anyhow::Result<&Arc<dyn Mailer>> {
         self.mailer
             .get_or_try_init(|| async {
-                email::connect(
+                crate::adapter::mailer(
                     self.config.smtp_url.as_deref(),
                     self.config.mail_from.as_deref(),
                 )

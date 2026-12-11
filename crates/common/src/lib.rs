@@ -16,8 +16,6 @@ pub mod storage; // file storage port; with `storage`, S3-compatible / local / m
 
 #[cfg(feature = "db")]
 pub mod db; // DATABASE_URL rule, SQLite pragmas, migrations, DbHealth
-#[cfg(feature = "email")]
-pub mod email; // outbound email port + SMTP / log / memory mailers
 #[cfg(feature = "http")]
 pub mod file; // uploads, content sniffing, signed links, safe file responses
 // db:libsql:begin

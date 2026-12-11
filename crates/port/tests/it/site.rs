@@ -3,8 +3,8 @@
 //! host, and the contact form with its bot checks.
 use std::{sync::Arc, time::Duration};
 
-use adapter::contact::MemoryContactSender;
-use app::command::SendContactMessage;
+use adapter::mailer::MailerMemory;
+use app::{command::SendContactMessage, mailer::EmailAddress};
 use axum::{
     Router,
     body::Body,
@@ -28,18 +28,22 @@ const APP: &str = "app.example.org";
 
 struct Server {
     router: Router,
-    sender: Arc<MemoryContactSender>,
+    mailer: Arc<MailerMemory>,
 }
 
-fn server_with(sender: MemoryContactSender, min_age: Duration) -> Server {
+fn server_with(mailer: MailerMemory, min_age: Duration) -> Server {
     let hosts = Hosts::new("https://example.org", "https://app.example.org").unwrap();
-    let sender = Arc::new(sender);
+    let mailer = Arc::new(mailer);
     let mut config = SiteConfig::new(
         hosts.clone(),
         stylesheet_from_vite::<Assets>("src/site.css"),
     );
     config.contact_min_age = min_age;
-    let site = routers::<Assets>(config, SendContactMessage::new(sender.clone())).unwrap();
+    let site = routers::<Assets>(
+        config,
+        SendContactMessage::new(mailer.clone(), EmailAddress::parse("hola@example.org").ok()),
+    )
+    .unwrap();
     let health = Router::new().route("/healthz", get(|| async { StatusCode::NO_CONTENT }));
     let app = Router::new()
         .route("/", get(|| async { "the app" }))
@@ -52,11 +56,11 @@ fn server_with(sender: MemoryContactSender, min_age: Duration) -> Server {
         app,
         health,
     );
-    Server { router, sender }
+    Server { router, mailer }
 }
 
 fn server() -> Server {
-    server_with(MemoryContactSender::default(), Duration::ZERO)
+    server_with(MailerMemory::default(), Duration::ZERO)
 }
 
 async fn get_from(router: &Router, host: &str, path: &str) -> Response {
@@ -273,12 +277,12 @@ async fn a_valid_message_is_delivered() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(header_of(&response, header::CACHE_CONTROL), "no-store");
     assert!(body(response).await.contains("Mensaje enviado"));
-    let sent = s.sender.sent();
+    let sent = s.mailer.sent();
     assert_eq!(sent.len(), 1);
-    assert_eq!(
-        (sent[0].name(), sent[0].email(), sent[0].message()),
-        ("Ana", "ana@example.es", "Hola, quiero colaborar")
-    );
+    assert_eq!(sent[0].to.address(), "hola@example.org");
+    assert_eq!(sent[0].subject, "Mensaje de contacto de Ana");
+    assert!(sent[0].text.contains("ana@example.es"));
+    assert!(sent[0].text.contains("Hola, quiero colaborar"));
 }
 
 #[tokio::test]
@@ -298,12 +302,12 @@ async fn a_filled_honeypot_looks_sent_but_nothing_is_delivered() {
     let response = post_form(&s.router, "/contacto", &form).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert!(body(response).await.contains("Mensaje enviado"));
-    assert_eq!(s.sender.sent(), Vec::new());
+    assert_eq!(s.mailer.sent(), Vec::new());
 }
 
 #[tokio::test]
 async fn a_form_sent_too_fast_is_shown_again_with_what_was_written() {
-    let s = server_with(MemoryContactSender::default(), Duration::from_secs(3));
+    let s = server_with(MailerMemory::default(), Duration::from_secs(3));
     let token = form_token(&s.router).await;
     let form = format!("token={token}&name=Ana&email=ana%40example.es&message=Hola");
     let response = post_form(&s.router, "/contacto", &form).await;
@@ -311,7 +315,7 @@ async fn a_form_sent_too_fast_is_shown_again_with_what_was_written() {
     let html = body(response).await;
     assert!(html.contains("muy rápido"));
     assert!(html.contains("value=\"ana@example.es\""));
-    assert_eq!(s.sender.sent(), Vec::new());
+    assert_eq!(s.mailer.sent(), Vec::new());
 }
 
 #[tokio::test]
@@ -329,7 +333,7 @@ async fn a_missing_or_forged_token_is_refused_and_the_form_kept() {
         assert!(html.contains("mucho rato abierta"), "{token}");
         assert!(html.contains(">Hola</textarea>"));
     }
-    assert_eq!(s.sender.sent(), Vec::new());
+    assert_eq!(s.mailer.sent(), Vec::new());
 }
 
 #[tokio::test]
@@ -359,7 +363,7 @@ async fn what_people_write_is_escaped_when_shown_again() {
 
 #[tokio::test]
 async fn a_delivery_failure_says_so_and_keeps_the_message() {
-    let s = server_with(MemoryContactSender::failing(), Duration::ZERO);
+    let s = server_with(MailerMemory::failing(), Duration::ZERO);
     let token = form_token(&s.router).await;
     let form = format!("token={token}&name=Ana&email=ana%40example.es&message=Hola+de+nuevo");
     let response = post_form(&s.router, "/contacto", &form).await;

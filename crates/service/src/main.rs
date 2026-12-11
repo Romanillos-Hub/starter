@@ -16,6 +16,7 @@ mod adapter;
 mod app;
 mod config;
 mod event;
+mod health;
 mod http;
 mod service;
 

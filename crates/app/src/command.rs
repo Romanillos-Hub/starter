@@ -30,7 +30,7 @@ pub use replace_file::{ReplaceFile, ReplaceFileHandler};
 pub use revoke::{Revoke, RevokeHandler};
 pub use revoke_all::{RevokeAll, RevokeAllHandler};
 // kind:site:begin
-pub use send_contact_message::{ContactSender, SendContactMessage, SendError};
+pub use send_contact_message::{SendContactMessage, SendError};
 // kind:site:end
 pub use upload_file::{UploadFile, UploadFileHandler};
 pub use write_note::{WriteNote, WriteNoteHandler};
