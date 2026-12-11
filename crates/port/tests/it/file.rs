@@ -16,9 +16,8 @@ use adapter::{
     storage::{S3Config, StorageLocal, StorageMemory, StorageS3},
 };
 use adapter::{
-    identity::IdentityMemoryStore,
-    password_hasher::Argon2PasswordHasher,
-    token_signer::{Ed25519TokenSigner, OsRandomBytes},
+    identity::IdentityMemoryStore, password_hasher_argon2::PasswordHasherArgon2,
+    random_bytes_os::RandomBytesOs, token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
     Application, Outputs, blob_key,
@@ -94,7 +93,7 @@ impl World {
     fn with_storage(storage: Arc<dyn FileStorage>, mut dirs: Vec<tempfile::TempDir>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let signer =
-            Ed25519TokenSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE)
+            TokenSignerEd25519::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE)
                 .unwrap();
         let auth =
             JwtAuthenticator::new(signer.public_key_pem().as_bytes(), ISSUER, AUDIENCE).unwrap();
@@ -110,9 +109,9 @@ impl World {
             identity: IdentityOutputs {
                 users: store.clone(),
                 refresh: store,
-                hasher: Arc::new(Argon2PasswordHasher),
+                hasher: Arc::new(PasswordHasherArgon2),
                 signer: Arc::new(signer),
-                random: Arc::new(OsRandomBytes),
+                random: Arc::new(RandomBytesOs),
                 tokens: TokenConfig::default(),
             },
         }));

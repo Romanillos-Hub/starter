@@ -1,5 +1,4 @@
-//! Access tokens: Ed25519-signed JWTs (`jsonwebtoken`, `ed25519-dalek`),
-//! and the OS random source the refresh tokens and new keys come from.
+//! Access tokens: Ed25519-signed JWTs (`jsonwebtoken`, `ed25519-dalek`).
 //! Nothing here is hand-rolled cryptography.
 use std::{io::Write, path::Path};
 
@@ -11,7 +10,7 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use app::identity::{AccessTokenSigner, RandomBytes};
+use app::identity::AccessTokenSigner;
 use domain::{BoxError, identity::User};
 
 /// The claims every hub API expects (`common::auth::JwtAuthenticator`
@@ -28,14 +27,14 @@ pub struct AccessClaims {
 
 /// Signs access tokens with Ed25519. APIs verify with `public_key_pem()`
 /// and can never mint a token themselves.
-pub struct Ed25519TokenSigner {
+pub struct TokenSignerEd25519 {
     key: EncodingKey,
     public_key_pem: String,
     issuer: String,
     audience: String,
 }
 
-impl Ed25519TokenSigner {
+impl TokenSignerEd25519 {
     /// `pem` may also be written on one line with `\n` escapes, which is how
     /// a deployment's env file (one `KEY=value` per line) carries it.
     pub fn from_private_key_pem(pem: &str, issuer: &str, audience: &str) -> Result<Self, BoxError> {
@@ -78,7 +77,7 @@ impl Ed25519TokenSigner {
     }
 }
 
-impl AccessTokenSigner for Ed25519TokenSigner {
+impl AccessTokenSigner for TokenSignerEd25519 {
     fn sign(&self, user: &User, now: i64, ttl: i64) -> Result<String, BoxError> {
         let claims = AccessClaims {
             sub: user.id().as_uuid(),
@@ -96,15 +95,6 @@ impl AccessTokenSigner for Ed25519TokenSigner {
     }
 }
 
-/// The operating system's CSPRNG.
-pub struct OsRandomBytes;
-
-impl RandomBytes for OsRandomBytes {
-    fn fill(&self, buf: &mut [u8]) {
-        getrandom::fill(buf).expect("the OS random source is unavailable");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,10 +108,10 @@ mod tests {
 
     #[test]
     fn a_key_written_on_one_line_with_escapes_is_the_same_key() {
-        let multi = Ed25519TokenSigner::from_private_key_pem(&pem(), "iss", "aud").unwrap();
+        let multi = TokenSignerEd25519::from_private_key_pem(&pem(), "iss", "aud").unwrap();
         let one_line = pem().trim().replace('\n', "\\n");
         assert!(!one_line.contains('\n'));
-        let single = Ed25519TokenSigner::from_private_key_pem(&one_line, "iss", "aud").unwrap();
+        let single = TokenSignerEd25519::from_private_key_pem(&one_line, "iss", "aud").unwrap();
         assert_eq!(multi.public_key_pem(), single.public_key_pem());
     }
 }

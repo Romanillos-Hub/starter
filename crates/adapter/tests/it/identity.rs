@@ -6,12 +6,9 @@
 use std::{any::Any, sync::Arc};
 
 use adapter::{
-    file::FileMemoryRepository,
-    identity::IdentityMemoryStore,
-    note::NoteMemoryRepository,
-    password_hasher::Argon2PasswordHasher,
-    storage::StorageMemory,
-    token_signer::{Ed25519TokenSigner, OsRandomBytes},
+    file::FileMemoryRepository, identity::IdentityMemoryStore, note::NoteMemoryRepository,
+    password_hasher_argon2::PasswordHasherArgon2, random_bytes_os::RandomBytesOs,
+    storage::StorageMemory, token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
     Application, Outputs,
@@ -265,7 +262,7 @@ async fn revoke_family_of_unknown_token_is_a_no_op(store: Arc<dyn Store>) {
 
 fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application {
     let signer =
-        Ed25519TokenSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
+        TokenSignerEd25519::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
     Application::new(Outputs {
         notes: Arc::new(NoteMemoryRepository::default()),
         note_read: Arc::new(NoteMemoryRepository::default()),
@@ -276,9 +273,9 @@ fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application
         identity: IdentityOutputs {
             users: store.clone(),
             refresh: store.clone(),
-            hasher: Arc::new(Argon2PasswordHasher),
+            hasher: Arc::new(PasswordHasherArgon2),
             signer: Arc::new(signer),
-            random: Arc::new(OsRandomBytes),
+            random: Arc::new(RandomBytesOs),
             tokens: TokenConfig::default(),
         },
     })

@@ -2,8 +2,8 @@
 use std::sync::Arc;
 
 use adapter::{
-    password_hasher::Argon2PasswordHasher,
-    token_signer::{Ed25519TokenSigner, OsRandomBytes},
+    password_hasher_argon2::PasswordHasherArgon2, random_bytes_os::RandomBytesOs,
+    token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
     Application, Outputs,
@@ -42,9 +42,9 @@ pub fn application(
         identity: IdentityOutputs {
             users: adapters.users.clone(),
             refresh: adapters.refresh.clone(),
-            hasher: Arc::new(Argon2PasswordHasher),
+            hasher: Arc::new(PasswordHasherArgon2),
             signer: auth.signer.clone(),
-            random: Arc::new(OsRandomBytes),
+            random: Arc::new(RandomBytesOs),
             tokens,
         },
     })
@@ -67,12 +67,12 @@ pub fn auth(config: &Config) -> anyhow::Result<Auth> {
         tracing::warn!(issuer = %config.auth_issuer, "AUTH_ISSUER is not set; using a localhost issuer");
     }
     let signer = match &config.auth_signing_key_pem {
-        Some(pem) => Ed25519TokenSigner::from_private_key_pem(
+        Some(pem) => TokenSignerEd25519::from_private_key_pem(
             pem,
             &config.auth_issuer,
             &config.auth_audience,
         ),
-        None => Ed25519TokenSigner::load_or_generate(
+        None => TokenSignerEd25519::load_or_generate(
             &config.default_key_file,
             &config.auth_issuer,
             &config.auth_audience,
