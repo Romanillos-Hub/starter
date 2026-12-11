@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
-use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
+use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository, storage::StorageMemory};
 use adapter::{
     identity::IdentityMemoryStore,
     password_hasher::Argon2PasswordHasher,
@@ -24,10 +24,7 @@ use axum::{
     body::Body,
     http::{Method, Request, StatusCode, header},
 };
-use common::{
-    file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner},
-    storage::Storage,
-};
+use common::file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner};
 use domain::note::NoteEvent;
 use domain::{
     UserId,
@@ -77,7 +74,7 @@ impl World {
             note_read: notes.clone(),
             files: Arc::new(FileMemoryRepository::default()),
             file_read: Arc::new(FileMemoryRepository::default()),
-            storage: Arc::new(Storage::memory()),
+            storage: Arc::new(StorageMemory::new()),
             clock: clock.clone(),
             identity: IdentityOutputs {
                 users: store.clone(),

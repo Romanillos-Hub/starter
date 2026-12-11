@@ -10,6 +10,7 @@ use adapter::{
     identity::IdentityMemoryStore,
     note::NoteMemoryRepository,
     password_hasher::Argon2PasswordHasher,
+    storage::StorageMemory,
     token_signer::{Ed25519TokenSigner, OsRandomBytes},
 };
 use app::{
@@ -19,7 +20,6 @@ use app::{
     query::CurrentUser,
 };
 use common::clock::SystemClock;
-use common::storage::Storage;
 use domain::{UserId, identity::*};
 use uuid::Uuid;
 
@@ -271,7 +271,7 @@ fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application
         note_read: Arc::new(NoteMemoryRepository::default()),
         files: Arc::new(FileMemoryRepository::default()),
         file_read: Arc::new(FileMemoryRepository::default()),
-        storage: Arc::new(Storage::memory()),
+        storage: Arc::new(StorageMemory::new()),
         clock: Arc::new(SystemClock),
         identity: IdentityOutputs {
             users: store.clone(),

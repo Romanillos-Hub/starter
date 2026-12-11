@@ -34,7 +34,7 @@ tower.workspace = true
 # kind:site:end
 
 [dev-dependencies]
-common = { workspace = true, features = ["http", "storage"] }
+common = { workspace = true, features = ["http"] }
 adapter.workspace = true
 http-body-util.workspace = true
 tempfile.workspace = true

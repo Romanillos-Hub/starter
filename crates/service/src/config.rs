@@ -9,9 +9,8 @@
 //! variable. Every variable is listed in `.env.example`.
 use std::{net::SocketAddr, path::PathBuf};
 
-use common::{
-    config::Env, db, rate_limit::RateLimit, storage::S3Config, telemetry::TelemetryConfig,
-};
+use adapter::storage::S3Config;
+use common::{config::Env, db, rate_limit::RateLimit, telemetry::TelemetryConfig};
 use domain::identity::{Email, Locale, PlainPassword};
 // kind:site:begin
 use app::mailer::EmailAddress;
