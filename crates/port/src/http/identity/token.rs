@@ -14,7 +14,7 @@ use axum::{
 use domain::identity::IdentityError;
 use serde::{Deserialize, Serialize};
 
-use super::{error, no_store};
+use super::oauth_response::{error, no_store};
 
 #[derive(Deserialize)]
 pub(super) struct TokenRequest {
