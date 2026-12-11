@@ -9,7 +9,7 @@ use common::{auth::AuthActor, error::ApiError};
 use domain::file::{FileId, FileName};
 use uuid::Uuid;
 
-use super::read_form;
+use super::read_upload_form::read_upload_form;
 use crate::http::HttpState;
 
 pub(super) async fn handle(
@@ -17,7 +17,7 @@ pub(super) async fn handle(
     AuthActor(actor): AuthActor,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Response, ApiError> {
-    let form = read_form(multipart, state.file.max_bytes).await?;
+    let form = read_upload_form(multipart, state.file.max_bytes).await?;
     let id = form
         .field("id")
         .and_then(|id| Uuid::parse_str(id.trim()).ok())

@@ -8,7 +8,7 @@ use common::{auth::AuthActor, error::ApiError};
 use domain::note::NoteId;
 use uuid::Uuid;
 
-use super::{to_wire, wire::NoteResponse};
+use super::note_response::NoteResponse;
 use crate::http::HttpState;
 
 pub(super) async fn handle(
@@ -26,5 +26,5 @@ pub(super) async fn handle(
             actor,
         })
         .await?;
-    Ok(Json(to_wire(note)))
+    Ok(Json(note.into()))
 }

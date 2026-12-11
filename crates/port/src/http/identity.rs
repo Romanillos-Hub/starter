@@ -10,6 +10,7 @@
 //!   `api/openapi/identity.yaml`, merged into `crate::http::router` and
 //!   authenticated like every other route (`common::auth::AuthActor`).
 mod get_me;
+mod oauth_response;
 mod revoke;
 mod token;
 
@@ -17,12 +18,9 @@ use std::sync::Arc;
 
 use app::Application;
 use axum::{
-    Json, Router,
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
+    Router,
     routing::{get, post},
 };
-use serde::Serialize;
 
 use super::HttpState;
 
@@ -36,35 +34,4 @@ pub fn oauth_router(app: Arc<Application>) -> Router {
 /// `GET /me` (nested under `/api` with the rest of the JSON API).
 pub fn router() -> Router<HttpState> {
     Router::new().route("/me", get(get_me::handle))
-}
-
-#[derive(Serialize)]
-struct OAuthError {
-    error: &'static str,
-    error_description: &'static str,
-}
-
-pub(super) fn error(
-    status: StatusCode,
-    error: &'static str,
-    error_description: &'static str,
-) -> Response {
-    let mut response = no_store(Json(OAuthError {
-        error,
-        error_description,
-    }));
-    *response.status_mut() = status;
-    response
-}
-
-/// Token responses must never be cached (RFC 6749 section 5.1).
-pub(super) fn no_store(body: impl IntoResponse) -> Response {
-    (
-        [
-            (header::CACHE_CONTROL, "no-store"),
-            (header::PRAGMA, "no-cache"),
-        ],
-        body,
-    )
-        .into_response()
 }

@@ -1,17 +1,16 @@
 //! HTTP port for `api/openapi/note.yaml` (nested under `/api` by the
 //! service): the routes, and one file per operation. Handlers translate,
-//! call the application, translate back.
+//! call the application, translate back. A wire type used by one operation
+//! lives in its file; one shared by several gets its own (`note_response`).
 mod delete_note;
 mod edit_note;
 mod get_note;
 mod list_notes;
-pub mod wire;
+mod note_response;
 mod write_note;
 
-use app::io::NoteView;
 use axum::{Router, routing::get};
 
-use self::wire::NoteResponse;
 use super::HttpState;
 
 /// The paths are the API contract (plural, as in the spec).
@@ -24,17 +23,4 @@ pub fn router() -> Router<HttpState> {
                 .put(edit_note::handle)
                 .delete(delete_note::handle),
         )
-}
-
-/// Read model -> wire type, field by field: the API and the read model can
-/// then change independently.
-fn to_wire(note: NoteView) -> NoteResponse {
-    NoteResponse {
-        id: note.id,
-        title: note.title,
-        body: note.body,
-        owner_id: note.owner_id,
-        created_at: note.created_at,
-        updated_at: note.updated_at,
-    }
 }

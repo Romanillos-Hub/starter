@@ -8,7 +8,7 @@ use common::{auth::AuthActor, error::ApiError};
 use domain::file::FileId;
 use uuid::Uuid;
 
-use super::{to_wire, wire::FileResponse};
+use super::file_response::FileResponse;
 use crate::http::HttpState;
 
 pub(super) async fn handle(
@@ -26,5 +26,5 @@ pub(super) async fn handle(
             actor,
         })
         .await?;
-    Ok(Json(to_wire(file)))
+    Ok(Json(file.into()))
 }
