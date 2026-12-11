@@ -1,0 +1,21 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# How every hub API authenticates: the bearer token (hub-backend,
+# references/openapi.md, "Shared components").
+# Not an API itself: it has no paths, and the generators only read the specs
+# in the folder above, which point here with
+#   $ref: "./component/security.yaml#/components/<kind>/<name>"
+openapi: 3.1.0
+info:
+  title: Security components
+  version: 0.1.0
+paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from `POST /oauth/token` (crates/port/src/http/identity.rs).

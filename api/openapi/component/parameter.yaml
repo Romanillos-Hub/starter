@@ -1,0 +1,22 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# Path and query parameters every hub API shares (hub-backend,
+# references/openapi.md, "Shared components").
+# Not an API itself: it has no paths, and the generators only read the specs
+# in the folder above, which point here with
+#   $ref: "./component/parameter.yaml#/components/<kind>/<name>"
+openapi: 3.1.0
+info:
+  title: Parameter components
+  version: 0.1.0
+paths: {}
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: The resource's id, chosen by the client when it was created.
+      schema: { type: string, format: uuid }
