@@ -5,7 +5,7 @@
 # the project has one in web/, is built first and compiled INTO the server
 # binary (hub-frontend skill): there is no web server and no second image.
 #
-#   docker build --build-arg SERVICE=<name> -t <name> .
+#   docker build --build-arg SERVICE=<name> -f docker/Dockerfile -t <name> .
 #
 # Dependency and build caches live in BuildKit cache mounts, so a rebuild on
 # the same machine only recompiles what changed.

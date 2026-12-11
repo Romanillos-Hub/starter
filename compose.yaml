@@ -26,7 +26,7 @@
 # for Bunny Database, or a Postgres container. The template itself runs
 # libSQL; the `db:` markers are removed when a project is created.
 #
-# Production does NOT use this file: see Dockerfile, deploy/ and compose.prod.yaml.
+# Production does NOT use this file: see docker/Dockerfile, deploy/ and compose.prod.yaml.
 name: starter-dev
 
 x-user: &user
@@ -36,8 +36,8 @@ x-user: &user
 services:
   server:
     build:
-      context: dev
-      dockerfile: server.Dockerfile
+      context: docker
+      dockerfile: dev_server.Dockerfile
       args: *user
     command:
       [
@@ -92,8 +92,8 @@ services:
 
   web:
     build:
-      context: dev
-      dockerfile: web.Dockerfile
+      context: docker
+      dockerfile: dev_web.Dockerfile
       args: *user
     # pnpm install is a no-op once node_modules (a volume) is up to date.
     command: sh -c "pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0 --port 5173"

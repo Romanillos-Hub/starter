@@ -14,7 +14,7 @@ secrets env="production":
 
 # build the image locally without shipping it
 image:
-    docker build --build-arg SERVICE={{name}} -t {{name}}:local .
+    docker build --build-arg SERVICE={{name}} -f docker/Dockerfile -t {{name}}:local .
 
 # prove the backup of an environment can be restored (touches nothing live)
 restore-drill env="production":

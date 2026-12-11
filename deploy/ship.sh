@@ -96,7 +96,7 @@ else
   say "Building $image:$tag"
   docker build --platform linux/amd64 --build-arg SERVICE="$service" \
     --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
-    -t "$image:$tag" .
+    -f docker/Dockerfile -t "$image:$tag" .
   say "Pushing $image:$tag"
   docker push "$image:$tag"
 fi

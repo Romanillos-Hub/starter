@@ -1,7 +1,7 @@
 # The production image, run locally before shipping:
 #   docker compose -f compose.prod.yaml up --build     (or: just prod-local)
 #
-# Same image `just ship` builds (Dockerfile: distroless, non-root, frontend
+# Same image `just ship` builds (docker/Dockerfile: distroless, non-root, frontend
 # embedded), with the same database setup as production, local stand-ins for
 # the managed services. No hot reload, no Vite: what you see is what ships.
 #
@@ -33,6 +33,7 @@ services:
   app:
     build:
       context: .
+      dockerfile: docker/Dockerfile
       args:
         SERVICE: starter
     image: starter:local
