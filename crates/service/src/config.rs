@@ -14,6 +14,7 @@ use common::{
 };
 use domain::identity::{Email, Locale, PlainPassword};
 // kind:site:begin
+use app::mailer::EmailAddress;
 use port::site::host::Hosts;
 // kind:site:end
 
@@ -101,7 +102,7 @@ pub struct Config {
     /// only the app, on every host (logged at `warn`).
     pub hosts: Option<Hosts>,
     /// `CONTACT_TO`: where contact-form messages are emailed. Unset: logged only.
-    pub contact_to: Option<String>,
+    pub contact_to: Option<EmailAddress>,
     /// `SITE_STYLESHEET`, development only: the site's stylesheet URL instead
     /// of the built one (`/src/site.css`, served by Vite through Caddy).
     pub site_stylesheet: Option<String>,
@@ -230,19 +231,17 @@ impl Config {
 /// `SITE_URL` + `APP_URL` (both or neither) and `CONTACT_TO`.
 fn site_config(
     get: &impl Fn(&str) -> Option<String>,
-) -> Result<(Option<Hosts>, Option<String>), String> {
+) -> Result<(Option<Hosts>, Option<EmailAddress>), String> {
     let hosts = match (get("SITE_URL"), get("APP_URL")) {
         (None, None) => None,
         (Some(_), None) => return Err("SITE_URL is set, so APP_URL is required".into()),
         (None, Some(_)) => return Err("APP_URL is set, so SITE_URL is required".into()),
         (Some(site), Some(app)) => Some(Hosts::new(&site, &app)?),
     };
-    let contact_to = get("CONTACT_TO");
-    if let Some(to) = &contact_to
-        && common::email::EmailAddress::parse(to).is_err()
-    {
-        return Err("CONTACT_TO must be an email address".into());
-    }
+    let contact_to = get("CONTACT_TO")
+        .map(|to| EmailAddress::parse(&to))
+        .transpose()
+        .map_err(|_| "CONTACT_TO must be an email address".to_owned())?;
     Ok((hosts, contact_to))
 }
 // kind:site:end
@@ -504,7 +503,10 @@ mod tests {
     #[test]
     fn contact_to_must_be_an_address() {
         let c = config(&[("CONTACT_TO", "hola@example.org")]).unwrap();
-        assert_eq!(c.contact_to.as_deref(), Some("hola@example.org"));
+        assert_eq!(
+            c.contact_to.as_ref().map(EmailAddress::address),
+            Some("hola@example.org")
+        );
         assert!(error(&[("CONTACT_TO", "hola")]).contains("CONTACT_TO"));
     }
     // kind:site:end

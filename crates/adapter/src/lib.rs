@@ -11,11 +11,9 @@
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
 //! one backend: `scripts/prune.sh` deletes the backends a project does not
 //! keep, and every file named `*_<backend>_*.rs`.
-// kind:site:begin
-pub mod contact; // where contact-form messages go
-// kind:site:end
 pub mod file; // file records: repository + read model per backend
 pub mod identity; // users + refresh tokens: one store per backend
+pub mod mailer; // outbound email: memory, log, SMTP
 pub mod note; // notes: repository + read model per backend
 pub mod password_hasher; // Argon2id
 pub mod token_signer; // Ed25519 JWT access tokens + OS randomness
