@@ -16,7 +16,7 @@ mkdir -p target/coverage
 
 # Rust: the same containers as `just test`. Test code and build scripts are not
 # what we measure.
-scripts/with-services.sh "$name" cargo llvm-cov --workspace \
+script/with-services.sh "$name" cargo llvm-cov --workspace \
   --ignore-filename-regex '(/tests/|/build\.rs$|libsql_build\.rs$)' \
   --json --summary-only --output-path target/coverage/rust.json
 # A browsable report from the same run's data.
@@ -27,4 +27,4 @@ cargo llvm-cov report --html --output-dir target/coverage/html \
 pnpm --dir web install --frozen-lockfile >/dev/null
 pnpm --dir web coverage
 
-python3 -I -B scripts/badges.py --coverage target/coverage/rust.json web/coverage/coverage-summary.json
+python3 -I -B script/badges.py --coverage target/coverage/rust.json web/coverage/coverage-summary.json

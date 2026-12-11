@@ -8,7 +8,7 @@
 //! removing their (absent) objects from this test's storage is harmless.
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune.sh` deletes the backends a project does
+//! one backend: `script/prune.sh` deletes the backends a project does
 //! not keep.
 use std::sync::Arc;
 
