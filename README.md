@@ -39,9 +39,13 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 
 | Path | What | Conventions |
 |---|---|---|
-| `api/openapi/` | the HTTP contract, one file per resource and `shared/` | hub-backend |
+| `api/openapi/` | the HTTP contract, one file per resource; `component/` holds what they share (security, parameters, errors) | hub-backend |
 | `crates/` | one crate per layer: `common`, `domain`, `app`, `adapter`, `port`, and `service` (the binary) | hub-backend |
-| `crates/adapter/src/` | outputs grouped by entity or capability, one file per implementation: `note/note_sqlite_repository.rs`, `identity/`, `mailer/`, `storage/`, `token_signer.rs`... | hub-backend |
+| `crates/domain/src/` | one module per entity: `note.rs` (the entity) + `note/factory.rs`, `note/update.rs`, a file per value object, events, errors, repository | hub-backend |
+| `crates/app/src/` | `command/` and `query/` (one file per operation, named as the API names it: `get_note.rs`, `list_notes.rs`...), `io/` (what they return), outbound ports (`storage.rs`, `password_hasher.rs`...); tests in `tests/it/`, one per operation, over the memory adapters | hub-backend |
+| `crates/adapter/src/` | outputs grouped by entity or capability, one file per implementation: `note/note_sqlite_repository.rs`, `identity/`, `mailer/`, `storage/`, `token_signer_ed25519.rs`... | hub-backend |
+| `crates/port/src/` | inputs: `http/<entity>/<operation>.rs` (`http/note/write_note.rs`...), `event/`, `site/` | hub-backend |
+| `crates/service/src/` | the composition root: config, `db.rs` (the `DATABASE_URL` rule), adapters, app, units | hub-backend |
 | `db/migration/` | SQLite and Postgres migrations | hub-backend |
 | `features/`, `docs/domain.md` | acceptance criteria, domain model | hub-backend |
 | `web/` | the app | hub-frontend |
@@ -54,6 +58,12 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 | `docs/badges/` | the README badges (rewritten by `just coverage`) | hub-devops |
 
 Every setting is an environment variable, listed in `.env.example`.
+
+No file or folder inside a crate is named `helper`, `util(s)`, `shared`,
+`misc`, `tool`, `common`, `wire` or `types` (the `common` crate itself is
+the one exception): each is named after what it holds, one file per
+concept, `<entity>_<tech>_<role>.rs` when that is what it takes, and the
+type inside is the file name in CamelCase.
 
 ## Contributing
 
