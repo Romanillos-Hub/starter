@@ -1,6 +1,7 @@
 # The use cases: one command or query per file, orchestrating the domain
 # through traits (repositories from the domain, read models declared in
-# `query`). It knows no database, storage or transport.
+# `query`, outbound ports in `mailer` and `storage`). It knows no database,
+# storage or transport.
 [package]
 name = "app"
 version.workspace = true
