@@ -83,3 +83,16 @@ impl FileError {
 fn as_param(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn too_large_carries_the_configured_limit() {
+        let err = FileError::TooLarge { max: 10_485_760 };
+        assert_eq!(err.slug(), "file-too-large");
+        assert_eq!(err.kind(), ErrorKind::TooLarge);
+        assert_eq!(err.params(), vec![("max", 10_485_760), ("maxMb", 10)]);
+    }
+}
