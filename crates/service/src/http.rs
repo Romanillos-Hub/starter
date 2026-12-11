@@ -5,7 +5,6 @@ use std::{net::SocketAddr, sync::Arc};
 use axum::Router;
 use common::{
     db::DbHealth,
-    email::MailerHealth,
     file::LinkSigner,
     health::{self, Health},
     storage::StorageHealth,
@@ -13,9 +12,10 @@ use common::{
     web::{self, WebConfig},
 };
 use port::http::file::FileHttpConfig;
+
+use crate::health::MailerHealth;
 // kind:site:begin
-use adapter::contact::{LogContactSender, MailContactSender};
-use app::command::{ContactSender, SendContactMessage};
+use app::command::SendContactMessage;
 use port::site::{
     host::by_host,
     page::{SiteConfig, app_robots, routers as site_routers, site_api, stylesheet_from_vite},
@@ -66,10 +66,6 @@ pub async fn router(service: &Service) -> anyhow::Result<Router> {
     let config = service.config();
     let router = if let Some(hosts) = &config.hosts {
         let mailer = service.mailer().await?.clone();
-        let sender: Arc<dyn ContactSender> = match &config.contact_to {
-            Some(to) => Arc::new(MailContactSender::new(mailer, to)?),
-            None => Arc::new(LogContactSender::new()),
-        };
         let site = site_routers::<WebAssets>(
             SiteConfig::new(
                 hosts.clone(),
@@ -78,7 +74,7 @@ pub async fn router(service: &Service) -> anyhow::Result<Router> {
                     .clone()
                     .or_else(|| stylesheet_from_vite::<WebAssets>("src/site.css")),
             ),
-            SendContactMessage::new(sender),
+            SendContactMessage::new(mailer, config.contact_to.clone()),
         )?;
         // The rate limit on the forms only: a page load is many requests.
         let site = site

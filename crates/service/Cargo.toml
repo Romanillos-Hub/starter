@@ -14,12 +14,13 @@ name = "server"
 path = "src/main.rs"
 
 [dependencies]
-common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "email", "storage"] }
+common = { workspace = true, features = ["http", "db", "outbox", "telemetry", "storage"] }
 domain.workspace = true
 app.workspace = true
 adapter.workspace = true
 port.workspace = true
 anyhow.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 rust-embed.workspace = true
 tokio.workspace = true
