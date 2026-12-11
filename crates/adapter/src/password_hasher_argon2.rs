@@ -3,9 +3,9 @@
 use app::identity::PasswordHasher;
 
 /// Argon2id with the `password-auth` crate's recommended parameters.
-pub struct Argon2PasswordHasher;
+pub struct PasswordHasherArgon2;
 
-impl PasswordHasher for Argon2PasswordHasher {
+impl PasswordHasher for PasswordHasherArgon2 {
     fn hash(&self, password: &str) -> String {
         password_auth::generate_hash(password)
     }
