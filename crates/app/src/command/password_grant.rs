@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::identity::{PasswordHasher, TokenIssuer, TokenPair, verify_off_thread};
+use crate::{
+    password_hasher::{PasswordHasher, verify_off_thread},
+    token_issuer::{TokenIssuer, TokenPair},
+};
 use domain::identity::{Email, IdentityError, UserStore};
 
 /// OAuth 2.0 `grant_type=password`.

@@ -1,29 +1,29 @@
 use std::sync::Arc;
 
 use super::FileReadModel;
-use crate::dto::FileView;
+use crate::io::FileView;
 use domain::{
     Actor,
     file::{FileError, FileId},
 };
 
-pub struct FileById {
+pub struct GetFile {
     pub file_id: FileId,
     pub actor: Actor,
 }
 
-pub struct FileByIdHandler {
+pub struct GetFileHandler {
     read_model: Arc<dyn FileReadModel>,
 }
 
-impl FileByIdHandler {
+impl GetFileHandler {
     pub fn new(read_model: Arc<dyn FileReadModel>) -> Self {
         Self { read_model }
     }
 
-    #[tracing::instrument(name = "query.file_by_id", skip_all, err,
+    #[tracing::instrument(name = "query.get_file", skip_all, err,
         fields(file_id = %q.file_id.as_uuid()))]
-    pub async fn handle(&self, q: FileById) -> Result<FileView, FileError> {
+    pub async fn handle(&self, q: GetFile) -> Result<FileView, FileError> {
         self.read_model.by_id(q.file_id, &q.actor).await
     }
 }

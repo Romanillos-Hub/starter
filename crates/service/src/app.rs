@@ -6,10 +6,8 @@ use adapter::{
     token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
-    Application, Outputs,
-    command::BootstrapAdmin,
-    identity::{AccessTokenSigner, IdentityOutputs, TokenConfig},
-    storage::FileStorage,
+    Application, IdentityOutputs, Outputs, access_token_signer::AccessTokenSigner,
+    command::BootstrapAdmin, storage::FileStorage, token_issuer::TokenConfig,
 };
 use common::{
     auth::{Authenticator, JwtAuthenticator},

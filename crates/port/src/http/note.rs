@@ -8,7 +8,7 @@ mod list_notes;
 pub mod wire;
 mod write_note;
 
-use app::dto::NoteView;
+use app::io::NoteView;
 use axum::{Router, routing::get};
 
 use self::wire::NoteResponse;

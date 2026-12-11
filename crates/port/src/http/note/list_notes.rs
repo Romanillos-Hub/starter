@@ -1,5 +1,5 @@
 //! `GET /notes`: the notes the caller may see.
-use app::query::VisibleNotes;
+use app::query::ListNotes;
 use axum::{Json, extract::State};
 use common::{auth::AuthActor, error::ApiError};
 
@@ -13,8 +13,8 @@ pub(super) async fn handle(
     let notes = state
         .app
         .query
-        .visible_notes
-        .handle(VisibleNotes { actor })
+        .list_notes
+        .handle(ListNotes { actor })
         .await?;
     Ok(Json(notes.into_iter().map(to_wire).collect()))
 }
