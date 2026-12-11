@@ -14,7 +14,8 @@
 // kind:site:begin
 pub mod contact; // where contact-form messages go
 // kind:site:end
-pub mod crypto; // password hashing, token signing, randomness
 pub mod file; // file records: repository + read model per backend
 pub mod identity; // users + refresh tokens: one store per backend
 pub mod note; // notes: repository + read model per backend
+pub mod password_hasher; // Argon2id
+pub mod token_signer; // Ed25519 JWT access tokens + OS randomness

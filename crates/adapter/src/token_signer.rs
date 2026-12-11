@@ -1,5 +1,6 @@
-//! The security-sensitive primitives, each a thin wrapper over a vetted
-//! crate. Nothing here is hand-rolled cryptography.
+//! Access tokens: Ed25519-signed JWTs (`jsonwebtoken`, `ed25519-dalek`),
+//! and the OS random source the refresh tokens and new keys come from.
+//! Nothing here is hand-rolled cryptography.
 use std::{io::Write, path::Path};
 
 use ed25519_dalek::{
@@ -10,29 +11,8 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use app::identity::{AccessTokenSigner, PasswordHasher, RandomBytes};
+use app::identity::{AccessTokenSigner, RandomBytes};
 use domain::{BoxError, identity::User};
-
-/// Argon2id with the `password-auth` crate's recommended parameters.
-pub struct Argon2Hasher;
-
-impl PasswordHasher for Argon2Hasher {
-    fn hash(&self, password: &str) -> String {
-        password_auth::generate_hash(password)
-    }
-    fn verify(&self, password: &str, hash: &str) -> bool {
-        password_auth::verify_password(password, hash).is_ok()
-    }
-}
-
-/// The operating system's CSPRNG.
-pub struct OsRandom;
-
-impl RandomBytes for OsRandom {
-    fn fill(&self, buf: &mut [u8]) {
-        getrandom::fill(buf).expect("the OS random source is unavailable");
-    }
-}
 
 /// The claims every hub API expects (`common::auth::JwtAuthenticator`
 /// verifies exactly these).
@@ -48,14 +28,14 @@ pub struct AccessClaims {
 
 /// Signs access tokens with Ed25519. APIs verify with `public_key_pem()`
 /// and can never mint a token themselves.
-pub struct EdDsaSigner {
+pub struct Ed25519TokenSigner {
     key: EncodingKey,
     public_key_pem: String,
     issuer: String,
     audience: String,
 }
 
-impl EdDsaSigner {
+impl Ed25519TokenSigner {
     /// `pem` may also be written on one line with `\n` escapes, which is how
     /// a deployment's env file (one `KEY=value` per line) carries it.
     pub fn from_private_key_pem(pem: &str, issuer: &str, audience: &str) -> Result<Self, BoxError> {
@@ -98,7 +78,7 @@ impl EdDsaSigner {
     }
 }
 
-impl AccessTokenSigner for EdDsaSigner {
+impl AccessTokenSigner for Ed25519TokenSigner {
     fn sign(&self, user: &User, now: i64, ttl: i64) -> Result<String, BoxError> {
         let claims = AccessClaims {
             sub: user.id().as_uuid(),
@@ -116,6 +96,15 @@ impl AccessTokenSigner for EdDsaSigner {
     }
 }
 
+/// The operating system's CSPRNG.
+pub struct OsRandomBytes;
+
+impl RandomBytes for OsRandomBytes {
+    fn fill(&self, buf: &mut [u8]) {
+        getrandom::fill(buf).expect("the OS random source is unavailable");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,10 +118,10 @@ mod tests {
 
     #[test]
     fn a_key_written_on_one_line_with_escapes_is_the_same_key() {
-        let multi = EdDsaSigner::from_private_key_pem(&pem(), "iss", "aud").unwrap();
+        let multi = Ed25519TokenSigner::from_private_key_pem(&pem(), "iss", "aud").unwrap();
         let one_line = pem().trim().replace('\n', "\\n");
         assert!(!one_line.contains('\n'));
-        let single = EdDsaSigner::from_private_key_pem(&one_line, "iss", "aud").unwrap();
+        let single = Ed25519TokenSigner::from_private_key_pem(&one_line, "iss", "aud").unwrap();
         assert_eq!(multi.public_key_pem(), single.public_key_pem());
     }
 }

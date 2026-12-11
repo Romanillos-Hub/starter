@@ -6,10 +6,11 @@ use std::sync::{
 };
 
 use adapter::{
-    crypto::{AccessClaims, Argon2Hasher, EdDsaSigner, OsRandom},
     file::FileMemoryRepository,
     identity::IdentityMemoryStore,
     note::NoteMemoryRepository,
+    password_hasher::Argon2PasswordHasher,
+    token_signer::{AccessClaims, Ed25519TokenSigner, OsRandomBytes},
 };
 use app::{
     Application, Clock, Outputs,
@@ -59,7 +60,8 @@ struct World {
 fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
     let signer =
-        EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
+        Ed25519TokenSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE)
+            .unwrap();
     let public_key_pem = signer.public_key_pem().to_owned();
     let store = Arc::new(IdentityMemoryStore::default());
     let clock = Arc::new(TestClock(AtomicI64::new(unix_now())));
@@ -73,9 +75,9 @@ fn world() -> World {
         identity: IdentityOutputs {
             users: store.clone(),
             refresh: store.clone(),
-            hasher: Arc::new(Argon2Hasher),
+            hasher: Arc::new(Argon2PasswordHasher),
             signer: Arc::new(signer),
-            random: Arc::new(OsRandom),
+            random: Arc::new(OsRandomBytes),
             tokens: TokenConfig::default(),
         },
     }));
@@ -149,7 +151,7 @@ async fn every_credential_failure_looks_the_same() {
         UserId::generate(),
         Email::parse("off@example.es").unwrap(),
         Locale::parse("es").unwrap(),
-        app::identity::PasswordHasher::hash(&Argon2Hasher, PASSWORD),
+        app::identity::PasswordHasher::hash(&Argon2PasswordHasher, PASSWORD),
         vec![],
         true,
     );
@@ -290,8 +292,8 @@ async fn revoke_all_ends_every_session() {
 async fn signing_key_is_created_once_and_private() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("data/auth.key");
-    let first = EdDsaSigner::load_or_generate(&path, ISSUER, AUDIENCE).unwrap();
-    let again = EdDsaSigner::load_or_generate(&path, ISSUER, AUDIENCE).unwrap();
+    let first = Ed25519TokenSigner::load_or_generate(&path, ISSUER, AUDIENCE).unwrap();
+    let again = Ed25519TokenSigner::load_or_generate(&path, ISSUER, AUDIENCE).unwrap();
     assert_eq!(first.public_key_pem(), again.public_key_pem());
     #[cfg(unix)]
     {
@@ -521,8 +523,8 @@ async fn me_without_a_valid_token_is_401() {
         .unwrap();
     // A token from another project (another key, same claims).
     let other_dir = tempfile::tempdir().unwrap();
-    let other =
-        EdDsaSigner::load_or_generate(&other_dir.path().join("k"), ISSUER, AUDIENCE).unwrap();
+    let other = Ed25519TokenSigner::load_or_generate(&other_dir.path().join("k"), ISSUER, AUDIENCE)
+        .unwrap();
     let user = w
         .store
         .by_email(&Email::parse("ana@example.es").unwrap())
@@ -533,9 +535,9 @@ async fn me_without_a_valid_token_is_401() {
     let sign = AccessTokenSigner::sign;
     let real_key = w.dir.path().join("auth.key");
     let wrong_audience_signer =
-        EdDsaSigner::load_or_generate(&real_key, ISSUER, "other-project").unwrap();
+        Ed25519TokenSigner::load_or_generate(&real_key, ISSUER, "other-project").unwrap();
     let wrong_audience = sign(&wrong_audience_signer, &user, unix_now(), 60).unwrap();
-    let real = EdDsaSigner::load_or_generate(&real_key, ISSUER, AUDIENCE).unwrap();
+    let real = Ed25519TokenSigner::load_or_generate(&real_key, ISSUER, AUDIENCE).unwrap();
     let expired = sign(&real, &user, unix_now() - 3600, 60).unwrap();
 
     for authorization in [
@@ -568,7 +570,8 @@ async fn me_for_a_disabled_user_is_401_even_with_a_valid_token() {
     w.store.create(&off).await.unwrap();
     // Signed by the real key, as if issued before the account was disabled.
     let signer =
-        EdDsaSigner::load_or_generate(&w.dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
+        Ed25519TokenSigner::load_or_generate(&w.dir.path().join("auth.key"), ISSUER, AUDIENCE)
+            .unwrap();
     let token = AccessTokenSigner::sign(&signer, &off, unix_now(), 60).unwrap();
     let (status, body) = get_me(&w, Some(&format!("Bearer {token}"))).await;
     assert_eq!(

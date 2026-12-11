@@ -8,11 +8,12 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
-use adapter::{
-    crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    identity::IdentityMemoryStore,
-};
 use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
+use adapter::{
+    identity::IdentityMemoryStore,
+    password_hasher::Argon2PasswordHasher,
+    token_signer::{Ed25519TokenSigner, OsRandomBytes},
+};
 use app::{
     Application, Clock, Outputs,
     command::{CreateUser, PasswordGrant},
@@ -64,7 +65,8 @@ impl World {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let signer =
-            EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
+            Ed25519TokenSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE)
+                .unwrap();
         let auth =
             JwtAuthenticator::new(signer.public_key_pem().as_bytes(), ISSUER, AUDIENCE).unwrap();
         let store = Arc::new(IdentityMemoryStore::default());
@@ -80,9 +82,9 @@ impl World {
             identity: IdentityOutputs {
                 users: store.clone(),
                 refresh: store,
-                hasher: Arc::new(Argon2Hasher),
+                hasher: Arc::new(Argon2PasswordHasher),
                 signer: Arc::new(signer),
-                random: Arc::new(OsRandom),
+                random: Arc::new(OsRandomBytes),
                 tokens: TokenConfig::default(),
             },
         }));
