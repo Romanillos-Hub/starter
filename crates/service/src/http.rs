@@ -4,7 +4,6 @@ use std::{net::SocketAddr, sync::Arc};
 
 use axum::Router;
 use common::{
-    db::DbHealth,
     file::LinkSigner,
     health::{self, Health},
     telemetry,
@@ -12,7 +11,10 @@ use common::{
 };
 use port::http::file::FileHttpConfig;
 
-use crate::health::{MailerHealth, StorageHealth};
+use crate::{
+    db::DbHealth,
+    health::{MailerHealth, StorageHealth},
+};
 // kind:site:begin
 use app::command::SendContactMessage;
 use port::site::{

@@ -15,6 +15,7 @@
 mod adapter;
 mod app;
 mod config;
+mod db;
 mod event;
 mod health;
 mod http;

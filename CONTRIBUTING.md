@@ -36,7 +36,7 @@ domain  <-  app  <-  adapter, port  <-  service
 commands and queries; `adapter` talks to databases and storage; `port` is the
 HTTP surface and event handlers; `service` wires it all and is the only binary.
 The HTTP contract lives in `api/openapi/` and comes first: change the spec,
-then the code. Migrations are in `migrations/`.
+then the code. Migrations are in `db/migration/`.
 
 ## Pull requests
 

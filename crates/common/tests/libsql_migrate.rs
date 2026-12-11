@@ -107,7 +107,7 @@ async fn table_exists(db: &libsql::Database, name: &str) -> bool {
 fn embedded_migrations_match_what_sqlx_applies_to_sqlite() {
     // Same versions, descriptions and checksums as sqlx's SQLite migrator,
     // so a database can move between the `sqlite:` and libSQL backends.
-    let sqlx_side = sqlx::migrate!("../../migrations/sqlite");
+    let sqlx_side = sqlx::migrate!("../../db/migration/sqlite");
     let ours = libsql_migrate::embedded();
     assert!(!ours.is_empty());
     assert_eq!(sqlx_side.iter().count(), ours.len());
