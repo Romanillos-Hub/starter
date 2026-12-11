@@ -10,10 +10,17 @@ use axum::{
 };
 use common::{auth::AuthActor, error::ApiError};
 use domain::note::{Body, NoteId, Title};
+use serde::Deserialize;
 use uuid::Uuid;
 
-use super::wire::EditNoteBody;
 use crate::http::HttpState;
+
+/// `EditNote`.
+#[derive(Debug, Deserialize)]
+pub(super) struct EditNoteBody {
+    title: String,
+    body: String,
+}
 
 pub(super) async fn handle(
     State(state): State<HttpState>,

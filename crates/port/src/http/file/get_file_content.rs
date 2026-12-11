@@ -12,7 +12,7 @@ use common::{
 use domain::file::{FileError, FileId};
 use uuid::Uuid;
 
-use super::LinkClaims;
+use super::file_link_claims::FileLinkClaims;
 use crate::http::HttpState;
 
 /// No bearer token here: the signed link is the credential. It names the
@@ -30,7 +30,7 @@ pub(super) async fn handle(
                 LinkError::Expired => FileError::LinkExpired,
                 LinkError::Invalid => FileError::NotFound,
             })?;
-        let claims = LinkClaims::decode(&claims).ok_or(FileError::NotFound)?;
+        let claims = FileLinkClaims::decode(&claims).ok_or(FileError::NotFound)?;
         // A link is for one file: the id in the path must be the signed one.
         if Uuid::parse_str(&id).ok() != Some(claims.file) {
             return Err(FileError::NotFound);
