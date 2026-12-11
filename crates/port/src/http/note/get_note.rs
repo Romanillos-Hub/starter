@@ -1,5 +1,5 @@
 //! `GET /notes/{id}`: one note.
-use app::query::NoteById;
+use app::query::GetNote;
 use axum::{
     Json,
     extract::{Path, State, rejection::PathRejection},
@@ -20,8 +20,8 @@ pub(super) async fn handle(
     let note = state
         .app
         .query
-        .note_by_id
-        .handle(NoteById {
+        .get_note
+        .handle(GetNote {
             note_id: NoteId::from_uuid(id),
             actor,
         })

@@ -12,7 +12,7 @@ use adapter::{
     identity::IdentityMemoryStore, password_hasher_argon2::PasswordHasherArgon2,
     random_bytes_os::RandomBytesOs, token_signer_ed25519::TokenSignerEd25519,
 };
-use app::identity::{IdentityOutputs, TokenConfig};
+use app::{IdentityOutputs, token_issuer::TokenConfig};
 
 /// Identity's outputs for tests that never sign anyone in.
 fn unused_identity() -> IdentityOutputs {

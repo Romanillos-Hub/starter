@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use app::{dto::NoteView, query::NoteReadModel};
+use app::{io::NoteView, query::NoteReadModel};
 use common::messaging::to_envelopes;
 use domain::{
     Actor, Role, UserId,

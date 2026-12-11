@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
 use super::FileReadModel;
-use crate::dto::FileView;
+use crate::io::FileView;
 use domain::{Actor, file::FileError};
 
-pub struct VisibleFiles {
+pub struct ListFiles {
     pub actor: Actor,
 }
 
-pub struct VisibleFilesHandler {
+pub struct ListFilesHandler {
     read_model: Arc<dyn FileReadModel>,
 }
 
-impl VisibleFilesHandler {
+impl ListFilesHandler {
     pub fn new(read_model: Arc<dyn FileReadModel>) -> Self {
         Self { read_model }
     }
 
-    #[tracing::instrument(name = "query.visible_files", skip_all, err)]
-    pub async fn handle(&self, q: VisibleFiles) -> Result<Vec<FileView>, FileError> {
+    #[tracing::instrument(name = "query.list_files", skip_all, err)]
+    pub async fn handle(&self, q: ListFiles) -> Result<Vec<FileView>, FileError> {
         self.read_model.visible_to(&q.actor).await
     }
 }

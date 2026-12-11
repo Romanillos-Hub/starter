@@ -15,7 +15,7 @@ use time::{
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use app::{dto::FileView, query::FileReadModel};
+use app::{io::FileView, query::FileReadModel};
 use common::messaging::to_envelopes;
 use domain::{
     Actor, Role, UserId,
