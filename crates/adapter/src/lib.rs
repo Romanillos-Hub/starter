@@ -2,7 +2,7 @@
 //!
 //! Grouped by entity or third-party capability, never by backend: a folder
 //! when there are several implementations (`note/`, `mailer/`...), a single
-//! file when there is one (`token_signer.rs`). File names say everything
+//! file when there is one (`token_signer_ed25519.rs`). File names say everything
 //! an editor tab needs, `<entity>_<tech>_<role>.rs`, and the folder module
 //! re-exports the types (`adapter::note::NoteSqliteRepository`).
 //! Implementations of one trait share a contract test suite (`tests/it`),
@@ -15,6 +15,7 @@ pub mod file; // file records: repository + read model per backend
 pub mod identity; // users + refresh tokens: one store per backend
 pub mod mailer; // outbound email: memory, log, SMTP
 pub mod note; // notes: repository + read model per backend
-pub mod password_hasher; // Argon2id
+pub mod password_hasher_argon2; // Argon2id
+pub mod random_bytes_os; // the OS CSPRNG
 pub mod storage; // file bytes: memory, local folder, S3
-pub mod token_signer; // Ed25519 JWT access tokens + OS randomness
+pub mod token_signer_ed25519; // Ed25519 JWT access tokens
