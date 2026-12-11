@@ -12,7 +12,7 @@
 //! not keep.
 use std::sync::Arc;
 
-use adapter::memory::MemoryNotes;
+use adapter::note::NoteMemoryRepository;
 use app::{
     Application, Outputs, blob_key,
     command::{DeleteFile, RemoveBlobHandler, ReplaceFile, UploadFile},
@@ -67,8 +67,8 @@ async fn unused_content_is_removed_after_delivery(
 ) {
     let storage: Arc<dyn FileStorage> = Arc::new(Storage::memory());
     let app = Arc::new(Application::new(Outputs {
-        notes: Arc::new(MemoryNotes::default()),
-        note_read: Arc::new(MemoryNotes::default()),
+        notes: Arc::new(NoteMemoryRepository::default()),
+        note_read: Arc::new(NoteMemoryRepository::default()),
         files: repo,
         file_read: read.clone(),
         storage: storage.clone(),
@@ -134,11 +134,11 @@ async fn unused_content_is_removed_after_delivery(
 
 #[tokio::test]
 async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
-    let files = Arc::new(adapter::memory::MemoryFiles::default());
+    let files = Arc::new(adapter::file::FileMemoryRepository::default());
     let storage: Arc<dyn FileStorage> = Arc::new(Storage::memory());
     let app = Arc::new(Application::new(Outputs {
-        notes: Arc::new(MemoryNotes::default()),
-        note_read: Arc::new(MemoryNotes::default()),
+        notes: Arc::new(NoteMemoryRepository::default()),
+        note_read: Arc::new(NoteMemoryRepository::default()),
         files: files.clone(),
         file_read: files.clone(),
         storage: storage.clone(),
@@ -182,7 +182,7 @@ async fn sqlite_unused_content_is_removed_after_delivery() {
     let pool = common::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
-    let repo = Arc::new(adapter::sqlite::SqliteFiles::new(
+    let repo = Arc::new(adapter::file::FileSqliteRepository::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -199,7 +199,7 @@ async fn postgres_unused_content_is_removed_after_delivery() {
         return;
     };
     let pool = common::db::connect_postgres(&url).await.unwrap();
-    let repo = Arc::new(adapter::postgres::PgFiles::new(
+    let repo = Arc::new(adapter::file::FilePostgresRepository::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -219,7 +219,7 @@ async fn libsql_unused_content_is_removed_after_delivery() {
     let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let repo = Arc::new(adapter::libsql::LibsqlFiles::new(
+    let repo = Arc::new(adapter::file::FileLibsqlRepository::new(
         db.clone(),
         Arc::default(),
     ));

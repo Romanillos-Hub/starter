@@ -10,11 +10,11 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use adapter::memory::{MemoryFiles, MemoryNotes};
 use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::MemoryIdentityStore,
+    identity::IdentityMemoryStore,
 };
+use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
 use app::{
     Application, Outputs, blob_key,
     command::{CreateUser, PasswordGrant, RemoveBlobHandler},
@@ -54,7 +54,7 @@ const PDF: &[u8] = b"%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n";
 
 struct World {
     app: Router,
-    files: Arc<MemoryFiles>,
+    files: Arc<FileMemoryRepository>,
     application: Arc<Application>,
     storage: Arc<dyn FileStorage>,
     /// Unix seconds as the link signer sees them.
@@ -92,11 +92,11 @@ impl World {
             EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
         let auth =
             JwtAuthenticator::new(signer.public_key_pem().as_bytes(), ISSUER, AUDIENCE).unwrap();
-        let store = Arc::new(MemoryIdentityStore::default());
-        let files = Arc::new(MemoryFiles::default());
+        let store = Arc::new(IdentityMemoryStore::default());
+        let files = Arc::new(FileMemoryRepository::default());
         let application = Arc::new(Application::new(Outputs {
-            notes: Arc::new(MemoryNotes::default()),
-            note_read: Arc::new(MemoryNotes::default()),
+            notes: Arc::new(NoteMemoryRepository::default()),
+            note_read: Arc::new(NoteMemoryRepository::default()),
             files: files.clone(),
             file_read: files.clone(),
             storage: storage.clone(),

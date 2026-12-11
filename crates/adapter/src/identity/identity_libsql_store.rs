@@ -14,7 +14,7 @@ use domain::{
     },
 };
 
-pub struct LibsqlIdentityStore {
+pub struct IdentityLibsqlStore {
     db: std::sync::Arc<libsql::Database>,
 }
 
@@ -47,7 +47,7 @@ async fn finish<T>(tx: Transaction, result: Result<T, IdentityError>) -> Result<
     }
 }
 
-impl LibsqlIdentityStore {
+impl IdentityLibsqlStore {
     pub fn new(db: std::sync::Arc<libsql::Database>) -> Self {
         Self { db }
     }
@@ -202,7 +202,7 @@ impl LibsqlIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl UserStore for LibsqlIdentityStore {
+impl UserStore for IdentityLibsqlStore {
     async fn create(&self, user: &User) -> Result<(), IdentityError> {
         let tx = self.begin().await?;
         let result = Self::insert_user(&tx, user).await;
@@ -219,7 +219,7 @@ impl UserStore for LibsqlIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl RefreshStore for LibsqlIdentityStore {
+impl RefreshStore for IdentityLibsqlStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
         self.conn()?
             .execute(

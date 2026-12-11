@@ -1,4 +1,4 @@
-//! Postgres repository and read model: the same contract as sqlite.rs,
+//! Postgres repository and read model: the same contract as SQLite's,
 //! written separately so it can use Postgres types and row locks.
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use domain::{
     },
 };
 
-pub struct PgNotes {
+pub struct NotePostgresRepository {
     pool: PgPool,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -58,7 +58,7 @@ fn to_view((id, owner_id, title, body, created_at, updated_at): Row) -> NoteView
     }
 }
 
-impl PgNotes {
+impl NotePostgresRepository {
     pub fn new(pool: PgPool, outbox_wake: Arc<Notify>) -> Self {
         Self { pool, outbox_wake }
     }
@@ -113,7 +113,7 @@ impl PgNotes {
 }
 
 #[async_trait]
-impl NoteRepository for PgNotes {
+impl NoteRepository for NotePostgresRepository {
     async fn add(&self, note: &Note, events: &[NoteEvent]) -> Result<(), NoteError> {
         let mut tx = self.begin().await?;
         sqlx::query(
@@ -179,7 +179,7 @@ impl NoteRepository for PgNotes {
 }
 
 #[async_trait]
-impl NoteReadModel for PgNotes {
+impl NoteReadModel for NotePostgresRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
         let rows: Vec<Row> = if actor.role == Role::Admin {
             sqlx::query_as(select!("ORDER BY updated_at DESC, id DESC"))

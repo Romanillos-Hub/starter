@@ -12,7 +12,7 @@
 //! not keep.
 use std::{any::Any, sync::Arc};
 
-use adapter::memory::MemoryFiles;
+use adapter::file::FileMemoryRepository;
 use app::query::FileReadModel;
 use common::clock::truncate_to_micros;
 use domain::{
@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// Where a backend's outbox can be read from, to check that events are
 /// stored with the change that caused them.
 enum Outbox {
-    Memory(Arc<MemoryFiles>),
+    Memory(Arc<FileMemoryRepository>),
     // db:sqlite:begin
     Sqlite(sqlx::SqlitePool),
     // db:sqlite:end
@@ -98,7 +98,7 @@ struct Backend {
 }
 
 async fn memory() -> Option<Backend> {
-    let files = Arc::new(MemoryFiles::default());
+    let files = Arc::new(FileMemoryRepository::default());
     Some(Backend {
         repo: files.clone(),
         read: files.clone(),
@@ -113,7 +113,7 @@ async fn sqlite() -> Option<Backend> {
     let pool = common::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
-    let files = Arc::new(adapter::sqlite::SqliteFiles::new(
+    let files = Arc::new(adapter::file::FileSqliteRepository::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -133,7 +133,7 @@ async fn postgres() -> Option<Backend> {
         return None;
     };
     let pool = common::db::connect_postgres(&url).await.unwrap();
-    let files = Arc::new(adapter::postgres::PgFiles::new(
+    let files = Arc::new(adapter::file::FilePostgresRepository::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -156,7 +156,7 @@ async fn libsql() -> Option<Backend> {
     let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let files = Arc::new(adapter::libsql::LibsqlFiles::new(
+    let files = Arc::new(adapter::file::FileLibsqlRepository::new(
         db.clone(),
         Arc::new(Notify::new()),
     ));

@@ -25,7 +25,7 @@ use domain::{
     },
 };
 
-pub struct LibsqlFiles {
+pub struct FileLibsqlRepository {
     db: std::sync::Arc<libsql::Database>,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -145,7 +145,7 @@ async fn fetch_all(
     Ok(out)
 }
 
-impl LibsqlFiles {
+impl FileLibsqlRepository {
     pub fn new(db: std::sync::Arc<libsql::Database>, outbox_wake: Arc<Notify>) -> Self {
         Self { db, outbox_wake }
     }
@@ -293,7 +293,7 @@ impl LibsqlFiles {
 }
 
 #[async_trait]
-impl FileRepository for LibsqlFiles {
+impl FileRepository for FileLibsqlRepository {
     async fn add(&self, file: &StoredFile, events: &[FileEvent]) -> Result<(), FileError> {
         let tx = self.begin().await?;
         let result = Self::insert(&tx, file, events).await;
@@ -323,7 +323,7 @@ impl FileRepository for LibsqlFiles {
 }
 
 #[async_trait]
-impl FileReadModel for LibsqlFiles {
+impl FileReadModel for FileLibsqlRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
         let conn = self.conn()?;
         let rows = if actor.role == Role::Admin {

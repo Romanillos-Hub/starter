@@ -31,12 +31,12 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
-                use adapter::sqlite::SqliteFiles;
-                use adapter::sqlite::SqliteIdentityStore;
-                use adapter::sqlite::SqliteNotes;
-                let identity = Arc::new(SqliteIdentityStore::new(pool.clone()));
-                let notes = Arc::new(SqliteNotes::new(pool.clone(), wake.clone()));
-                let files = Arc::new(SqliteFiles::new(pool.clone(), wake.clone()));
+                use adapter::file::FileSqliteRepository;
+                use adapter::identity::IdentitySqliteStore;
+                use adapter::note::NoteSqliteRepository;
+                let identity = Arc::new(IdentitySqliteStore::new(pool.clone()));
+                let notes = Arc::new(NoteSqliteRepository::new(pool.clone(), wake.clone()));
+                let files = Arc::new(FileSqliteRepository::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
@@ -50,12 +50,12 @@ impl Adapters {
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
-                use adapter::postgres::PgFiles;
-                use adapter::postgres::PgIdentityStore;
-                use adapter::postgres::PgNotes;
-                let identity = Arc::new(PgIdentityStore::new(pool.clone()));
-                let notes = Arc::new(PgNotes::new(pool.clone(), wake.clone()));
-                let files = Arc::new(PgFiles::new(pool.clone(), wake.clone()));
+                use adapter::file::FilePostgresRepository;
+                use adapter::identity::IdentityPostgresStore;
+                use adapter::note::NotePostgresRepository;
+                let identity = Arc::new(IdentityPostgresStore::new(pool.clone()));
+                let notes = Arc::new(NotePostgresRepository::new(pool.clone(), wake.clone()));
+                let files = Arc::new(FilePostgresRepository::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
@@ -69,13 +69,13 @@ impl Adapters {
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
-                use adapter::libsql::LibsqlFiles;
-                use adapter::libsql::LibsqlIdentityStore;
-                use adapter::libsql::LibsqlNotes;
+                use adapter::file::FileLibsqlRepository;
+                use adapter::identity::IdentityLibsqlStore;
+                use adapter::note::NoteLibsqlRepository;
                 // One Database (one HTTP client) for the whole app.
-                let identity = Arc::new(LibsqlIdentityStore::new(database.clone()));
-                let notes = Arc::new(LibsqlNotes::new(database.clone(), wake.clone()));
-                let files = Arc::new(LibsqlFiles::new(database.clone(), wake.clone()));
+                let identity = Arc::new(IdentityLibsqlStore::new(database.clone()));
+                let notes = Arc::new(NoteLibsqlRepository::new(database.clone(), wake.clone()));
+                let files = Arc::new(FileLibsqlRepository::new(database.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,

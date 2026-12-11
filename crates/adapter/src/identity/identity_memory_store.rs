@@ -6,7 +6,7 @@ use domain::{
 };
 
 #[derive(Default)]
-pub struct MemoryIdentityStore {
+pub struct IdentityMemoryStore {
     state: Mutex<State>,
 }
 
@@ -17,7 +17,7 @@ struct State {
 }
 
 #[async_trait::async_trait]
-impl UserStore for MemoryIdentityStore {
+impl UserStore for IdentityMemoryStore {
     async fn create(&self, user: &User) -> Result<(), IdentityError> {
         let mut state = self.state.lock().unwrap();
         if state.users.values().any(|u| u.email() == user.email()) {
@@ -44,7 +44,7 @@ impl UserStore for MemoryIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl RefreshStore for MemoryIdentityStore {
+impl RefreshStore for IdentityMemoryStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
         let mut state = self.state.lock().unwrap();
         state

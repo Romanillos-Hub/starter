@@ -7,7 +7,9 @@ use std::{any::Any, sync::Arc};
 
 use adapter::{
     crypto::{Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::{MemoryFiles, MemoryIdentityStore, MemoryNotes},
+    file::FileMemoryRepository,
+    identity::IdentityMemoryStore,
+    note::NoteMemoryRepository,
 };
 use app::{
     Application, Outputs,
@@ -26,7 +28,7 @@ impl<T: UserStore + RefreshStore> Store for T {}
 type Fixture = Option<(Arc<dyn Store>, Box<dyn Any + Send>)>;
 
 async fn memory() -> Fixture {
-    Some((Arc::new(MemoryIdentityStore::default()), Box::new(())))
+    Some((Arc::new(IdentityMemoryStore::default()), Box::new(())))
 }
 
 // Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
@@ -40,7 +42,7 @@ async fn sqlite() -> Fixture {
         .await
         .unwrap();
     Some((
-        Arc::new(adapter::sqlite::SqliteIdentityStore::new(pool)),
+        Arc::new(adapter::identity::IdentitySqliteStore::new(pool)),
         Box::new(dir),
     ))
 }
@@ -54,7 +56,7 @@ async fn postgres() -> Fixture {
     };
     let pool = common::db::connect_postgres(&url).await.unwrap();
     Some((
-        Arc::new(adapter::postgres::PgIdentityStore::new(pool)),
+        Arc::new(adapter::identity::IdentityPostgresStore::new(pool)),
         Box::new(()),
     ))
 }
@@ -71,7 +73,7 @@ async fn libsql() -> Fixture {
         .await
         .unwrap();
     Some((
-        Arc::new(adapter::libsql::LibsqlIdentityStore::new(db)),
+        Arc::new(adapter::identity::IdentityLibsqlStore::new(db)),
         Box::new(()),
     ))
 }
@@ -263,10 +265,10 @@ async fn revoke_family_of_unknown_token_is_a_no_op(store: Arc<dyn Store>) {
 fn identity_over(store: &Arc<dyn Store>, dir: &tempfile::TempDir) -> Application {
     let signer = EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), "iss", "aud").unwrap();
     Application::new(Outputs {
-        notes: Arc::new(MemoryNotes::default()),
-        note_read: Arc::new(MemoryNotes::default()),
-        files: Arc::new(MemoryFiles::default()),
-        file_read: Arc::new(MemoryFiles::default()),
+        notes: Arc::new(NoteMemoryRepository::default()),
+        note_read: Arc::new(NoteMemoryRepository::default()),
+        files: Arc::new(FileMemoryRepository::default()),
+        file_read: Arc::new(FileMemoryRepository::default()),
         storage: Arc::new(Storage::memory()),
         clock: Arc::new(SystemClock),
         identity: IdentityOutputs {

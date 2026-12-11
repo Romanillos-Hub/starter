@@ -14,7 +14,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use adapter::memory::{MemoryFiles, MemoryNotes};
+use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
 use app::{
     Application, Outputs,
     command::{DeleteNote, EditNote, WriteNote},
@@ -65,8 +65,8 @@ async fn note_events_reach_the_handler_once(
     let app = Application::new(Outputs {
         notes: repo,
         note_read: read,
-        files: Arc::new(MemoryFiles::default()),
-        file_read: Arc::new(MemoryFiles::default()),
+        files: Arc::new(FileMemoryRepository::default()),
+        file_read: Arc::new(FileMemoryRepository::default()),
         storage: Arc::new(Storage::memory()),
         clock: Arc::new(SystemClock),
         identity: crate::unused_identity(),
@@ -126,7 +126,7 @@ async fn sqlite_note_events_reach_the_handler_once() {
     let pool = common::db::connect_sqlite_file(&dir.path().join("events.db"))
         .await
         .unwrap();
-    let repo = Arc::new(adapter::sqlite::SqliteNotes::new(
+    let repo = Arc::new(adapter::note::NoteSqliteRepository::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -143,7 +143,7 @@ async fn postgres_note_events_reach_the_handler_once() {
         return;
     };
     let pool = common::db::connect_postgres(&url).await.unwrap();
-    let repo = Arc::new(adapter::postgres::PgNotes::new(
+    let repo = Arc::new(adapter::note::NotePostgresRepository::new(
         pool.clone(),
         Arc::default(),
     ));
@@ -163,7 +163,7 @@ async fn libsql_note_events_reach_the_handler_once() {
     let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let repo = Arc::new(adapter::libsql::LibsqlNotes::new(
+    let repo = Arc::new(adapter::note::NoteLibsqlRepository::new(
         db.clone(),
         Arc::default(),
     ));
@@ -175,7 +175,7 @@ async fn libsql_note_events_reach_the_handler_once() {
 #[tokio::test]
 async fn the_handler_accepts_every_note_event_twice() {
     use common::messaging::EventHandler;
-    let notes = MemoryNotes::default();
+    let notes = NoteMemoryRepository::default();
     let actor = Actor {
         id: UserId::from_uuid(Uuid::now_v7()),
         role: Role::Admin,
