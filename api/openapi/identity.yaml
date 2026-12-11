@@ -28,12 +28,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
 x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited]
 components:
   securitySchemes:
-    bearerAuth: { $ref: "./shared/components.yaml#/components/securitySchemes/bearerAuth" }
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
     Me:
       type: object

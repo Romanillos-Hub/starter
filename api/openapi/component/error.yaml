@@ -2,30 +2,17 @@
 # edited there, first, together with its handlers and tests. The frontend
 # reads it to generate types and to check translations; it never edits it.
 #
-# Components every hub API shares, defined once (hub-backend,
-# references/openapi.md, "Shared components"). Not an API itself: it has no
-# paths, and the generators only read the specs next to this folder, which
-# point here with
-#   $ref: "./shared/components.yaml#/components/<kind>/<name>"
+# The one error shape of every hub API, and the responses that carry it
+# (hub-backend, references/openapi.md, "Shared components").
+# Not an API itself: it has no paths, and the generators only read the specs
+# in the folder above, which point here with
+#   $ref: "./component/error.yaml#/components/<kind>/<name>"
 openapi: 3.1.0
 info:
-  title: Shared components
+  title: Error components
   version: 0.1.0
 paths: {}
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: An access token from `POST /oauth/token` (crates/port/src/http/identity.rs).
-  parameters:
-    Id:
-      name: id
-      in: path
-      required: true
-      description: The resource's id, chosen by the client when it was created.
-      schema: { type: string, format: uuid }
   responses:
     Error:
       description: The one error shape of every hub API.

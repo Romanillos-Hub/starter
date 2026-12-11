@@ -39,8 +39,8 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/File" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
     post:
       operationId: uploadFile
       tags: [Files]
@@ -57,16 +57,16 @@ paths:
           headers:
             Location:
               schema: { type: string }
-        "400": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "409": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
         "413":
-          $ref: "./shared/components.yaml#/components/responses/Error"
+          $ref: "./component/error.yaml#/components/responses/Error"
           description: '`file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}:
     parameters:
-      - $ref: "./shared/components.yaml#/components/parameters/Id"
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
     get:
       operationId: getFile
       tags: [Files]
@@ -78,9 +78,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/File" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
     delete:
       operationId: deleteFile
       tags: [Files]
@@ -88,12 +88,12 @@ paths:
       x-error-slugs: [file-not-found]
       responses:
         "204": { description: Deleted. }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}/content:
     parameters:
-      - $ref: "./shared/components.yaml#/components/parameters/Id"
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
     put:
       operationId: replaceFile
       tags: [Files]
@@ -106,16 +106,16 @@ paths:
             schema: { $ref: "#/components/schemas/ReplaceFile" }
       responses:
         "204": { description: Replaced. }
-        "400": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
         "413":
-          $ref: "./shared/components.yaml#/components/responses/Error"
+          $ref: "./component/error.yaml#/components/responses/Error"
           description: '`file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}/links:
     parameters:
-      - $ref: "./shared/components.yaml#/components/parameters/Id"
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
     get:
       operationId: getFileLinks
       tags: [Files]
@@ -132,12 +132,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FileLinks" }
-        "401": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}/content/{token}:
     parameters:
-      - $ref: "./shared/components.yaml#/components/parameters/Id"
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
       - name: token
         in: path
         required: true
@@ -159,14 +159,14 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
-        "403": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
-        "429": { $ref: "./shared/components.yaml#/components/responses/RateLimited" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
 # Slugs any operation can answer.
 x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request]
 components:
   securitySchemes:
-    bearerAuth: { $ref: "./shared/components.yaml#/components/securitySchemes/bearerAuth" }
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
     File:
       type: object

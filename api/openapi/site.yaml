@@ -27,7 +27,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Site" }
-        "404": { $ref: "./shared/components.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
 x-error-slugs: [not-found]
 components:
   schemas:
