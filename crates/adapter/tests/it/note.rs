@@ -12,7 +12,7 @@
 //! not keep.
 use std::{any::Any, sync::Arc};
 
-use adapter::memory::MemoryNotes;
+use adapter::note::NoteMemoryRepository;
 use app::query::NoteReadModel;
 use common::clock::truncate_to_micros;
 use domain::{
@@ -26,7 +26,7 @@ use uuid::Uuid;
 /// Where a backend's outbox can be read from, to check that events are
 /// stored with the change that caused them.
 enum Outbox {
-    Memory(Arc<MemoryNotes>),
+    Memory(Arc<NoteMemoryRepository>),
     // db:sqlite:begin
     Sqlite(sqlx::SqlitePool),
     // db:sqlite:end
@@ -95,7 +95,7 @@ struct Backend {
 }
 
 async fn memory() -> Option<Backend> {
-    let notes = Arc::new(MemoryNotes::default());
+    let notes = Arc::new(NoteMemoryRepository::default());
     Some(Backend {
         repo: notes.clone(),
         read: notes.clone(),
@@ -110,7 +110,7 @@ async fn sqlite() -> Option<Backend> {
     let pool = common::db::connect_sqlite_file(&dir.path().join("test.db"))
         .await
         .unwrap();
-    let notes = Arc::new(adapter::sqlite::SqliteNotes::new(
+    let notes = Arc::new(adapter::note::NoteSqliteRepository::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -130,7 +130,7 @@ async fn postgres() -> Option<Backend> {
         return None;
     };
     let pool = common::db::connect_postgres(&url).await.unwrap();
-    let notes = Arc::new(adapter::postgres::PgNotes::new(
+    let notes = Arc::new(adapter::note::NotePostgresRepository::new(
         pool.clone(),
         Arc::new(Notify::new()),
     ));
@@ -153,7 +153,7 @@ async fn libsql() -> Option<Backend> {
     let db = common::db::connect_libsql(&url, token.as_deref())
         .await
         .unwrap();
-    let notes = Arc::new(adapter::libsql::LibsqlNotes::new(
+    let notes = Arc::new(adapter::note::NoteLibsqlRepository::new(
         db.clone(),
         Arc::new(Notify::new()),
     ));

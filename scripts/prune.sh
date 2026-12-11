@@ -12,9 +12,10 @@
 # Two groups of markers, same rules: `db:` (backends) and `kind:` (app, site).
 # For each value V of a group that is NOT kept:
 #   1. Files.
-#      db:   every file or folder under crates/ named after V (V.rs, V_*.rs
-#            and V/: each backend's adapters in crates/adapter/src/V.rs +
-#            V/, outbox stores, the libSQL runner and build script).
+#      db:   every file or folder under crates/ named after V: V.rs, V_*.rs,
+#            *_V_*.rs and V/ (each backend's adapters,
+#            crates/adapter/src/<entity>/<entity>_V_<role>.rs; outbox stores,
+#            the libSQL runner and build script).
 #            Convention: what belongs to one backend is named after it.
 #      kind: the paths listed in KIND_PATHS below (kind=app deletes the
 #            public site: site/, its port, the contact message in domain,
@@ -112,7 +113,7 @@ for b in "${backends[@]}"; do
   [ "$b" = "$db" ] && continue
   find crates -path '*/target' -prune -o -type d -name "$b" -print \
     | while IFS= read -r dir; do rm -rf "$dir"; echo "prune: deleted $dir"; done
-  find crates -path '*/target' -prune -o -type f \( -name "$b.rs" -o -name "${b}_*.rs" \) -print \
+  find crates -path '*/target' -prune -o -type f \( -name "$b.rs" -o -name "${b}_*.rs" -o -name "*_${b}_*.rs" \) -print \
     | while IFS= read -r file; do rm -f "$file"; echo "prune: deleted $file"; done
 done
 if [ "$kind" = app ]; then removed=("${KIND_PATHS_site[@]}"); else removed=("${KIND_PATHS_app[@]}"); fi

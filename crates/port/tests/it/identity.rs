@@ -7,7 +7,9 @@ use std::sync::{
 
 use adapter::{
     crypto::{AccessClaims, Argon2Hasher, EdDsaSigner, OsRandom},
-    memory::{MemoryFiles, MemoryIdentityStore, MemoryNotes},
+    file::FileMemoryRepository,
+    identity::IdentityMemoryStore,
+    note::NoteMemoryRepository,
 };
 use app::{
     Application, Clock, Outputs,
@@ -48,7 +50,7 @@ impl Clock for TestClock {
 
 struct World {
     app: Arc<Application>,
-    store: Arc<MemoryIdentityStore>,
+    store: Arc<IdentityMemoryStore>,
     clock: Arc<TestClock>,
     public_key_pem: String,
     dir: tempfile::TempDir,
@@ -59,13 +61,13 @@ fn world() -> World {
     let signer =
         EdDsaSigner::load_or_generate(&dir.path().join("auth.key"), ISSUER, AUDIENCE).unwrap();
     let public_key_pem = signer.public_key_pem().to_owned();
-    let store = Arc::new(MemoryIdentityStore::default());
+    let store = Arc::new(IdentityMemoryStore::default());
     let clock = Arc::new(TestClock(AtomicI64::new(unix_now())));
     let app = Arc::new(Application::new(Outputs {
-        notes: Arc::new(MemoryNotes::default()),
-        note_read: Arc::new(MemoryNotes::default()),
-        files: Arc::new(MemoryFiles::default()),
-        file_read: Arc::new(MemoryFiles::default()),
+        notes: Arc::new(NoteMemoryRepository::default()),
+        note_read: Arc::new(NoteMemoryRepository::default()),
+        files: Arc::new(FileMemoryRepository::default()),
+        file_read: Arc::new(FileMemoryRepository::default()),
         storage: Arc::new(Storage::memory()),
         clock: clock.clone(),
         identity: IdentityOutputs {

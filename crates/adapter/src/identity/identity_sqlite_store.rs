@@ -9,11 +9,11 @@ use domain::{
     },
 };
 
-pub struct SqliteIdentityStore {
+pub struct IdentitySqliteStore {
     pool: SqlitePool,
 }
 
-impl SqliteIdentityStore {
+impl IdentitySqliteStore {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
@@ -47,7 +47,7 @@ impl SqliteIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl UserStore for SqliteIdentityStore {
+impl UserStore for IdentitySqliteStore {
     async fn create(&self, user: &User) -> Result<(), IdentityError> {
         let mut tx = self
             .pool
@@ -109,7 +109,7 @@ impl UserStore for SqliteIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl RefreshStore for SqliteIdentityStore {
+impl RefreshStore for IdentitySqliteStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
         sqlx::query(
             "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)

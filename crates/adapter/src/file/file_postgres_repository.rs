@@ -1,4 +1,4 @@
-//! Postgres repository and read model: the same contract as sqlite.rs,
+//! Postgres repository and read model: the same contract as SQLite's,
 //! written separately so it can use Postgres types and row locks.
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use domain::{
     },
 };
 
-pub struct PgFiles {
+pub struct FilePostgresRepository {
     pool: PgPool,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -86,7 +86,7 @@ fn to_view(
     })
 }
 
-impl PgFiles {
+impl FilePostgresRepository {
     pub fn new(pool: PgPool, outbox_wake: Arc<Notify>) -> Self {
         Self { pool, outbox_wake }
     }
@@ -141,7 +141,7 @@ impl PgFiles {
 }
 
 #[async_trait]
-impl FileRepository for PgFiles {
+impl FileRepository for FilePostgresRepository {
     async fn add(&self, file: &StoredFile, events: &[FileEvent]) -> Result<(), FileError> {
         let c = file.content();
         let mut tx = self.begin().await?;
@@ -218,7 +218,7 @@ impl FileRepository for PgFiles {
 }
 
 #[async_trait]
-impl FileReadModel for PgFiles {
+impl FileReadModel for FilePostgresRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
         let rows: Vec<Row> = if actor.role == Role::Admin {
             sqlx::query_as(select!("ORDER BY updated_at DESC, id DESC"))

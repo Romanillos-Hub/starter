@@ -21,7 +21,7 @@ use domain::{
     },
 };
 
-pub struct SqliteFiles {
+pub struct FileSqliteRepository {
     pool: SqlitePool,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -97,7 +97,7 @@ fn to_view(
     })
 }
 
-impl SqliteFiles {
+impl FileSqliteRepository {
     pub fn new(pool: SqlitePool, outbox_wake: Arc<Notify>) -> Self {
         Self { pool, outbox_wake }
     }
@@ -155,7 +155,7 @@ impl SqliteFiles {
 }
 
 #[async_trait]
-impl FileRepository for SqliteFiles {
+impl FileRepository for FileSqliteRepository {
     async fn add(&self, file: &StoredFile, events: &[FileEvent]) -> Result<(), FileError> {
         let c = file.content();
         let mut tx = self.begin().await?;
@@ -231,7 +231,7 @@ impl FileRepository for SqliteFiles {
 }
 
 #[async_trait]
-impl FileReadModel for SqliteFiles {
+impl FileReadModel for FileSqliteRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
         let rows: Vec<Row> = if actor.role == Role::Admin {
             sqlx::query_as(select!("ORDER BY updated_at DESC, id DESC"))

@@ -17,7 +17,7 @@ use domain::{
 };
 
 #[derive(Default)]
-pub struct MemoryNotes {
+pub struct NoteMemoryRepository {
     state: Mutex<State>,
 }
 
@@ -27,7 +27,7 @@ struct State {
     outbox: Vec<Envelope>,
 }
 
-impl MemoryNotes {
+impl NoteMemoryRepository {
     /// Events "published" so far, for assertions in tests.
     pub fn outbox(&self) -> Vec<Envelope> {
         self.state.lock().unwrap().outbox.clone()
@@ -46,7 +46,7 @@ fn view(note: &Note) -> NoteView {
 }
 
 #[async_trait]
-impl NoteRepository for MemoryNotes {
+impl NoteRepository for NoteMemoryRepository {
     async fn add(&self, note: &Note, events: &[NoteEvent]) -> Result<(), NoteError> {
         let mut state = self.state.lock().unwrap();
         if state.notes.contains_key(&note.id()) {
@@ -87,7 +87,7 @@ impl NoteRepository for MemoryNotes {
 }
 
 #[async_trait]
-impl NoteReadModel for MemoryNotes {
+impl NoteReadModel for NoteMemoryRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
         let state = self.state.lock().unwrap();
         let mut notes: Vec<&Note> = state

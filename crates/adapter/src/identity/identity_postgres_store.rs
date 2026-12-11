@@ -9,11 +9,11 @@ use domain::{
     },
 };
 
-pub struct PgIdentityStore {
+pub struct IdentityPostgresStore {
     pool: PgPool,
 }
 
-impl PgIdentityStore {
+impl IdentityPostgresStore {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
@@ -47,7 +47,7 @@ impl PgIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl UserStore for PgIdentityStore {
+impl UserStore for IdentityPostgresStore {
     async fn create(&self, user: &User) -> Result<(), IdentityError> {
         let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
         sqlx::query(
@@ -105,7 +105,7 @@ impl UserStore for PgIdentityStore {
 }
 
 #[async_trait::async_trait]
-impl RefreshStore for PgIdentityStore {
+impl RefreshStore for IdentityPostgresStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
         sqlx::query(
             "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
