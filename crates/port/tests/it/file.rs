@@ -20,10 +20,10 @@ use adapter::{
     random_bytes_os::RandomBytesOs, token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
-    Application, Outputs, blob_key,
+    Application, IdentityOutputs, Outputs, blob_key,
     command::{CreateUser, PasswordGrant, RemoveBlobHandler},
-    identity::{IdentityOutputs, TokenConfig},
     storage::{FileStorage, StorageError},
+    token_issuer::TokenConfig,
 };
 use axum::{
     Router,

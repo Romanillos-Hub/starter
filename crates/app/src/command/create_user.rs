@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::identity::{PasswordHasher, hash_off_thread};
+use crate::password_hasher::{PasswordHasher, hash_off_thread};
 use domain::{
     UserId,
     identity::{Email, IdentityError, Locale, PlainPassword, RoleName, User, UserStore},

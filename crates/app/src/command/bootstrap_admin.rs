@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
 use super::{CreateUser, CreateUserHandler};
-use crate::identity::ADMIN_ROLE;
 use domain::{
     UserId,
     identity::{Email, IdentityError, Locale, PlainPassword, RoleName, UserStore},
 };
+
+/// The role `bootstrap_admin` grants. What it permits is each context's
+/// decision; by hub convention `admin` may see and change everything.
+pub const ADMIN_ROLE: &str = "admin";
 
 /// Startup bootstrap of the first administrator (`BOOTSTRAP_ADMIN_EMAIL`,
 /// `BOOTSTRAP_ADMIN_PASSWORD`; the service's config reads them).

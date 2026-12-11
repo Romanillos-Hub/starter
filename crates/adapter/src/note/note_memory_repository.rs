@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::Mutex};
 use async_trait::async_trait;
 use common::messaging::Envelope;
 
-use app::{dto::NoteView, query::NoteReadModel};
+use app::{io::NoteView, query::NoteReadModel};
 use common::messaging::to_envelopes;
 use domain::{
     Actor, Role,

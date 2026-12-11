@@ -89,8 +89,10 @@ real stories arrive, model them here (hub-backend skill,
 
 ## Read models
 
-- `visible_to(actor)`: the actor's notes, or every note for an admin, most
-  recently updated first (ties: newest id first). Filtered in SQL.
-- `by_id(id, actor)`: one note, `NotFound` unless `may_access`.
-- Files: `visible_files(actor)` and `file_by_id(id, actor)` the same way;
-  `file_content(id, actor)` adds the bytes from storage.
+- `visible_to(actor)` (query `list_notes`): the actor's notes, or every
+  note for an admin, most recently updated first (ties: newest id first).
+  Filtered in SQL.
+- `by_id(id, actor)` (query `get_note`): one note, `NotFound` unless
+  `may_access`.
+- Files: `list_files` and `get_file` the same way over `FileReadModel`;
+  `get_file_content` adds the bytes from storage.
