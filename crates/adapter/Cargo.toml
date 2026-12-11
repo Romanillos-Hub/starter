@@ -1,7 +1,7 @@
 # OUTPUTS: what the domain and the app reach the world through, grouped by
 # entity or capability (src/lib.rs): repositories and read models, one per
 # backend (memory, which tests use, plus each database) held to one contract
-# suite in tests/it; the mailer, file storage, token signer, password hasher.
+# suite in tests/it; the mailer, file storage, token signer, password hasher, the random source.
 [package]
 name = "adapter"
 version.workspace = true
