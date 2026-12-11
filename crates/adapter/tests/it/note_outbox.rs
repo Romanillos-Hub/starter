@@ -14,14 +14,13 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository};
+use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository, storage::StorageMemory};
 use app::{
     Application, Outputs,
     command::{DeleteNote, EditNote, WriteNote},
     query::NoteReadModel,
 };
 use common::clock::{Clock, SystemClock};
-use common::storage::Storage;
 use common::{
     messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
     outbox::{OutboxStore, dispatch_pending},
@@ -67,7 +66,7 @@ async fn note_events_reach_the_handler_once(
         note_read: read,
         files: Arc::new(FileMemoryRepository::default()),
         file_read: Arc::new(FileMemoryRepository::default()),
-        storage: Arc::new(Storage::memory()),
+        storage: Arc::new(StorageMemory::new()),
         clock: Arc::new(SystemClock),
         identity: crate::unused_identity(),
     });

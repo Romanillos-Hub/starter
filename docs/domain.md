@@ -32,7 +32,7 @@ real stories arrive, model them here (hub-backend skill,
   role name grants nothing.
 - **files**: the second example, for uploads. Same roles and access rule as
   notes. Holds the facts in the database and the bytes in file storage
-  (`common::storage`: S3-compatible, or `./data/files`).
+  (`app::storage`, implemented in `adapter::storage`: S3-compatible, or `./data/files`).
 
 ## Aggregates
 

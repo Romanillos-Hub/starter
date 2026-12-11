@@ -1,17 +1,15 @@
-//! The backends, on `object_store`: S3-compatible, a local folder, memory.
-use std::{path::Path as FsPath, sync::Arc, time::Duration};
+//! Files in any S3-compatible bucket: the only backend that signs download
+//! URLs and keeps a content type next to the object.
+use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use object_store::{
-    Attribute, Attributes, ObjectStore, ObjectStoreExt, PutOptions, PutPayload,
+    Attribute, Attributes, PutOptions,
     aws::{AmazonS3, AmazonS3Builder},
-    local::LocalFileSystem,
-    memory::InMemory,
-    path::Path,
     signer::Signer,
 };
 
-use super::{BoxError, FileStorage, ObjectKey, StorageError};
+use app::storage::{FileStorage, ObjectKey, StorageError};
 
 /// Settings for any S3-compatible provider.
 #[derive(Clone)]
@@ -64,37 +62,14 @@ impl S3Config {
     }
 }
 
-/// The hub rule for choosing a backend, mirroring `DATABASE_URL`:
-/// S3 when configured, otherwise a local folder whose path is logged.
-pub fn connect(
-    s3: Option<S3Config>,
-    default_dir: &FsPath,
-) -> Result<Arc<dyn FileStorage>, StorageError> {
-    if let Some(config) = s3 {
-        tracing::info!(backend = "s3", endpoint = %config.endpoint, bucket = %config.bucket, "file storage ready");
-        Ok(Arc::new(Storage::s3(&config)?))
-    } else {
-        tracing::warn!(
-            backend = "local", dir = %default_dir.display(),
-            "S3_BUCKET is not set; storing files in a local folder"
-        );
-        Ok(Arc::new(Storage::local(default_dir)?))
-    }
+pub struct StorageS3 {
+    store: Arc<AmazonS3>,
 }
 
-/// All three backends are the same code over `object_store`; they differ
-/// only in how they are built.
-pub struct Storage {
-    store: Arc<dyn ObjectStore>,
-    /// Present only for S3: the only backend that can sign URLs and that
-    /// keeps a content type next to the object.
-    s3: Option<Arc<AmazonS3>>,
-}
-
-impl Storage {
-    pub fn s3(config: &S3Config) -> Result<Self, StorageError> {
+impl StorageS3 {
+    pub fn new(config: &S3Config) -> Result<Self, StorageError> {
         // `new()`, not `from_env()`: nothing is read from AWS_* variables.
-        let s3 = AmazonS3Builder::new()
+        let store = AmazonS3Builder::new()
             .with_endpoint(&config.endpoint)
             .with_region(&config.region)
             .with_bucket_name(&config.bucket)
@@ -104,82 +79,36 @@ impl Storage {
             // Plain http is only for a local test server.
             .with_allow_http(config.endpoint.starts_with("http://"))
             .build()
-            .map_err(backend)?;
-        let s3 = Arc::new(s3);
-        Ok(Self {
-            store: s3.clone(),
-            s3: Some(s3),
-        })
-    }
-
-    pub fn local(dir: &FsPath) -> Result<Self, StorageError> {
-        std::fs::create_dir_all(dir).map_err(backend)?;
-        let store = LocalFileSystem::new_with_prefix(dir).map_err(backend)?;
+            .map_err(super::backend)?;
         Ok(Self {
             store: Arc::new(store),
-            s3: None,
         })
-    }
-
-    pub fn memory() -> Self {
-        Self {
-            store: Arc::new(InMemory::new()),
-            s3: None,
-        }
-    }
-}
-
-fn backend(e: impl Into<BoxError>) -> StorageError {
-    StorageError::Backend(e.into())
-}
-
-fn map(e: object_store::Error) -> StorageError {
-    match e {
-        object_store::Error::NotFound { .. } => StorageError::NotFound,
-        other => backend(other),
     }
 }
 
 #[async_trait::async_trait]
-impl FileStorage for Storage {
+impl FileStorage for StorageS3 {
     async fn put(
         &self,
         key: &ObjectKey,
         bytes: Bytes,
         content_type: &str,
     ) -> Result<(), StorageError> {
-        let mut options = PutOptions::default();
-        if self.s3.is_some() {
-            let mut attributes = Attributes::new();
-            attributes.insert(Attribute::ContentType, content_type.to_owned().into());
-            options.attributes = attributes;
-        }
-        self.store
-            .put_opts(&Path::from(key.as_str()), PutPayload::from(bytes), options)
-            .await
-            .map_err(map)?;
-        Ok(())
+        let mut attributes = Attributes::new();
+        attributes.insert(Attribute::ContentType, content_type.to_owned().into());
+        let options = PutOptions {
+            attributes,
+            ..PutOptions::default()
+        };
+        super::put(self.store.as_ref(), key, bytes, options).await
     }
 
     async fn get(&self, key: &ObjectKey) -> Result<Bytes, StorageError> {
-        let found = self
-            .store
-            .get(&Path::from(key.as_str()))
-            .await
-            .map_err(map)?;
-        found.bytes().await.map_err(map)
+        super::get(self.store.as_ref(), key).await
     }
 
     async fn delete(&self, key: &ObjectKey) -> Result<(), StorageError> {
-        match self
-            .store
-            .delete(&Path::from(key.as_str()))
-            .await
-            .map_err(map)
-        {
-            Ok(()) | Err(StorageError::NotFound) => Ok(()),
-            Err(e) => Err(e),
-        }
+        super::delete(self.store.as_ref(), key).await
     }
 
     async fn download_url(
@@ -187,15 +116,11 @@ impl FileStorage for Storage {
         key: &ObjectKey,
         expires_in: Duration,
     ) -> Result<Option<String>, StorageError> {
-        let Some(s3) = &self.s3 else { return Ok(None) };
-        let url = s3
-            .signed_url(
-                axum::http::Method::GET,
-                &Path::from(key.as_str()),
-                expires_in,
-            )
+        let url = self
+            .store
+            .signed_url(http::Method::GET, &super::path(key), expires_in)
             .await
-            .map_err(map)?;
+            .map_err(super::map)?;
         Ok(Some(url.to_string()))
     }
 }

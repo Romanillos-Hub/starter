@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use crate::storage::FileStorage;
 use bytes::Bytes;
-use common::storage::FileStorage;
 
 use super::FileReadModel;
 use crate::blob::{blob_key, storage_error};

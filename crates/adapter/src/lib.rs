@@ -16,4 +16,5 @@ pub mod identity; // users + refresh tokens: one store per backend
 pub mod mailer; // outbound email: memory, log, SMTP
 pub mod note; // notes: repository + read model per backend
 pub mod password_hasher; // Argon2id
+pub mod storage; // file bytes: memory, local folder, S3
 pub mod token_signer; // Ed25519 JWT access tokens + OS randomness

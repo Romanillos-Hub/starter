@@ -1,7 +1,7 @@
 //! The bytes of stored files: where each version lives in storage, and the
 //! steps the file commands share to put them there or take them away.
+use crate::storage::{FileStorage, ObjectKey, StorageError};
 use bytes::Bytes;
-use common::storage::{FileStorage, ObjectKey, StorageError};
 use domain::file::{BlobId, ByteSize, Content, ContentType, FileError, FileId, FileName};
 
 /// Where the bytes of one version of a file live. Made only from ids this

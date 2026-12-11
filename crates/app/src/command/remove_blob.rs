@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::storage::FileStorage;
+use crate::storage::FileStorage;
 
 use crate::blob::{blob_key, storage_error};
 use domain::file::{BlobId, FileError, FileId};

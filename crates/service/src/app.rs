@@ -9,11 +9,11 @@ use app::{
     Application, Outputs,
     command::BootstrapAdmin,
     identity::{AccessTokenSigner, IdentityOutputs, TokenConfig},
+    storage::FileStorage,
 };
 use common::{
     auth::{Authenticator, JwtAuthenticator},
     clock::SystemClock,
-    storage::FileStorage,
 };
 
 use crate::{

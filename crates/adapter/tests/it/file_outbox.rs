@@ -12,18 +12,18 @@
 //! not keep.
 use std::sync::Arc;
 
-use adapter::note::NoteMemoryRepository;
+use adapter::{note::NoteMemoryRepository, storage::StorageMemory};
 use app::{
     Application, Outputs, blob_key,
     command::{DeleteFile, RemoveBlobHandler, ReplaceFile, UploadFile},
     query::FileReadModel,
+    storage::{FileStorage, StorageError},
 };
 use bytes::Bytes;
 use common::clock::SystemClock;
 use common::{
     messaging::{Envelope, EventHandler, HandlerError, RetryPolicy},
     outbox::{OutboxStore, dispatch_pending},
-    storage::{FileStorage, Storage, StorageError},
 };
 use domain::{
     Actor, Role, UserId,
@@ -65,7 +65,7 @@ async fn unused_content_is_removed_after_delivery(
     read: Arc<dyn FileReadModel>,
     outbox: &dyn OutboxStore,
 ) {
-    let storage: Arc<dyn FileStorage> = Arc::new(Storage::memory());
+    let storage: Arc<dyn FileStorage> = Arc::new(StorageMemory::new());
     let app = Arc::new(Application::new(Outputs {
         notes: Arc::new(NoteMemoryRepository::default()),
         note_read: Arc::new(NoteMemoryRepository::default()),
@@ -135,7 +135,7 @@ async fn unused_content_is_removed_after_delivery(
 #[tokio::test]
 async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
     let files = Arc::new(adapter::file::FileMemoryRepository::default());
-    let storage: Arc<dyn FileStorage> = Arc::new(Storage::memory());
+    let storage: Arc<dyn FileStorage> = Arc::new(StorageMemory::new());
     let app = Arc::new(Application::new(Outputs {
         notes: Arc::new(NoteMemoryRepository::default()),
         note_read: Arc::new(NoteMemoryRepository::default()),
