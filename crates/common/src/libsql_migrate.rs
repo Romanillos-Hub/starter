@@ -2,7 +2,7 @@
 //!
 //! The `libsql` crate has no runner and sqlx cannot talk to libSQL over
 //! HTTP, so this small one applies the SAME files as the SQLite backend
-//! (`migrations/sqlite/*.sql`, embedded at compile time by
+//! (`db/migration/sqlite/*.sql`, embedded at compile time by
 //! `libsql_build.rs`). It keeps sqlx's bookkeeping on purpose: the same
 //! `_sqlx_migrations` table, columns and SHA-384 checksums as sqlx's SQLite
 //! migrator, so a database can move between the `sqlite:` file backend and
@@ -25,7 +25,7 @@ use std::time::Instant;
 use libsql::TransactionBehavior;
 use sha2::{Digest, Sha384};
 
-/// One embedded `migrations/sqlite/<version>_<description>.sql` file.
+/// One embedded `db/migration/sqlite/<version>_<description>.sql` file.
 #[derive(Debug, Clone, Copy)]
 pub struct Migration {
     pub version: i64,

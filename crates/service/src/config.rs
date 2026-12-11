@@ -10,7 +10,9 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 use adapter::storage::S3Config;
-use common::{config::Env, db, rate_limit::RateLimit, telemetry::TelemetryConfig};
+use common::{config::Env, rate_limit::RateLimit, telemetry::TelemetryConfig};
+
+use crate::db;
 use domain::identity::{Email, Locale, PlainPassword};
 // kind:site:begin
 use app::mailer::EmailAddress;

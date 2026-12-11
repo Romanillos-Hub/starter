@@ -22,7 +22,13 @@ port.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+# db:libsql:begin
+libsql.workspace = true
+# db:libsql:end
 rust-embed.workspace = true
+# db:sqlite,postgres:begin
+sqlx.workspace = true
+# db:sqlite,postgres:end
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

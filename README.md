@@ -42,7 +42,7 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 | `api/openapi/` | the HTTP contract, one file per resource and `shared/` | hub-backend |
 | `crates/` | one crate per layer: `common`, `domain`, `app`, `adapter`, `port`, and `service` (the binary) | hub-backend |
 | `crates/adapter/src/` | outputs grouped by entity or capability, one file per implementation: `note/note_sqlite_repository.rs`, `identity/`, `mailer/`, `storage/`, `token_signer.rs`... | hub-backend |
-| `migrations/` | SQLite and Postgres | hub-backend |
+| `db/migration/` | SQLite and Postgres migrations | hub-backend |
 | `features/`, `docs/domain.md` | acceptance criteria, domain model | hub-backend |
 | `web/` | the app | hub-frontend |
 | `site/` | the public site's content and templates (`--kind site`) | hub-backend |

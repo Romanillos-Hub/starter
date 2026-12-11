@@ -1,4 +1,4 @@
-//! Embeds `migrations/sqlite/*.sql` for the libSQL migration runner
+//! Embeds `db/migration/sqlite/*.sql` for the libSQL migration runner
 //! (`libsql_migrate.rs`), the way `sqlx::migrate!` embeds them
 //! for the sqlx backends: the binary carries its schema and needs nothing
 //! on disk at runtime.
@@ -7,7 +7,7 @@
 //! no third folder. Only `DIR` differs between the copies of this file.
 use std::{env, fmt::Write as _, fs, path::Path};
 
-const DIR: &str = "../../migrations/sqlite";
+const DIR: &str = "../../db/migration/sqlite";
 
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(DIR);

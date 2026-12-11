@@ -15,10 +15,9 @@ use app::{
     query::{FileReadModel, NoteReadModel},
     storage::{FileStorage, StorageError},
 };
-use common::{
-    db::Db,
-    outbox::{self, OutboxStore},
-};
+use common::outbox::{self, OutboxStore};
+
+use crate::db::Db;
 use domain::{
     file::FileRepository,
     identity::{RefreshStore, UserStore},

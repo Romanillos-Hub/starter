@@ -10,16 +10,14 @@
 use std::sync::{Arc, Mutex};
 
 use app::{Application, mailer::Mailer, storage::FileStorage};
-use common::{
-    db::{self, Db},
-    telemetry::Telemetry,
-};
+use common::telemetry::Telemetry;
 use tokio::sync::{Notify, OnceCell};
 
 use crate::{
     adapter::Adapters,
     app::Auth,
     config::{BootstrapAdminConfig, Config},
+    db::{self, Db},
 };
 
 pub struct Service {
