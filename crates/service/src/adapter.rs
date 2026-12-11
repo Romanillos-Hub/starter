@@ -1,6 +1,6 @@
 //! Which adapter implements each port, chosen from the configuration: the
 //! repositories for the backend `DATABASE_URL` chose (one match, one arm
-//! per backend, each between `db:<backend>` markers, `scripts/prune.sh`)
+//! per backend, each between `db:<backend>` markers, `script/prune.sh`)
 //! the file storage for `S3_BUCKET` and the mailer for `SMTP_URL`.
 use std::sync::Arc;
 
@@ -26,7 +26,7 @@ use domain::{
 use tokio::sync::Notify;
 
 /// Every adapter, for the backend `DATABASE_URL` chose. One arm per backend,
-/// each between `db:<backend>` markers (`scripts/prune.sh`).
+/// each between `db:<backend>` markers (`script/prune.sh`).
 pub struct Adapters {
     pub users: Arc<dyn UserStore>,
     pub refresh: Arc<dyn RefreshStore>,

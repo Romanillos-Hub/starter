@@ -3,7 +3,7 @@
 # (sqlite, libsql or postgres) and ONE kind (app, or site = public site + app).
 # The in-memory adapters always stay (tests use them).
 #
-#   scripts/prune.sh --db <sqlite|libsql|postgres> --kind <app|site>
+#   script/prune.sh --db <sqlite|libsql|postgres> --kind <app|site>
 #
 # Run it once, on a fresh copy of the starter (new-project.sh does, then
 # deletes it). Running it again with the same choices changes nothing; asking
@@ -86,7 +86,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 marker_re='(db|kind):[a-z,]+:(begin|end|enable)'
-self="scripts/prune.sh"
+self="script/prune.sh"
 
 # Files of every text file that carries a marker (this script excluded).
 marked_files() {

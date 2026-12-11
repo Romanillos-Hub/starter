@@ -7,7 +7,7 @@
 //! events and has a fresh name (a fresh delivery history) per run.
 //!
 //! Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to
-//! one backend: `scripts/prune.sh` deletes the backends a project does
+//! one backend: `script/prune.sh` deletes the backends a project does
 //! not keep.
 use std::sync::{
     Arc,
