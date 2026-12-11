@@ -6,7 +6,7 @@
 #   http       ApiError/ErrorBody, the JWT extractor, correlation id, uploads
 #              and signed links, health and rate-limit routers, the embedded
 #              frontend
-#   db         DATABASE_URL rule, pools, migrations, DbHealth
+#   db         a pool per backend with its migrations applied
 #   outbox     durable event delivery from the outbox table (implies db)
 #   telemetry  logs, traces, metrics, /metrics (implies http)
 [package]
@@ -15,7 +15,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 # db:libsql:begin
-# Embeds migrations/sqlite for the libSQL migration runner.
+# Embeds db/migration/sqlite for the libSQL migration runner.
 build = "libsql_build.rs"
 # db:libsql:end
 

@@ -14,12 +14,12 @@ pub mod messaging; // event envelope, handler contract, retry, in-process bus
 pub mod paginate; // page requests and pages of results
 
 #[cfg(feature = "db")]
-pub mod db; // DATABASE_URL rule, SQLite pragmas, migrations, DbHealth
+pub mod db; // a pool per backend: SQLite pragmas, migrations applied
 #[cfg(feature = "http")]
 pub mod file; // uploads, content sniffing, signed links, safe file responses
 // db:libsql:begin
 #[cfg(feature = "db")]
-pub mod libsql_migrate; // migrations/sqlite applied over HTTP to libSQL
+pub mod libsql_migrate; // db/migration/sqlite applied over HTTP to libSQL
 // db:libsql:end
 #[cfg(feature = "outbox")]
 pub mod outbox; // durable, broker-free event delivery from the outbox table

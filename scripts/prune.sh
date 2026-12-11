@@ -35,8 +35,8 @@
 #      becomes `<text>` (same indentation) when V is kept, and is deleted
 #      otherwise. Names may be a comma-separated list here too. This keeps one
 #      configuration active in the template while the others wait commented.
-#   4. Migrations: migrations/postgres unless postgres is kept;
-#      migrations/sqlite only when postgres is kept (libsql reuses it).
+#   4. Migrations: db/migration/postgres unless postgres is kept;
+#      db/migration/sqlite only when postgres is kept (libsql reuses it).
 #
 # Then it runs `cargo fmt --all` if cargo is installed (removed regions can
 # leave two blank lines in a row) and fails if any marker is left. Nothing
@@ -221,13 +221,13 @@ done < <(marked_files)
 [ "$status" -eq 0 ] || exit 1
 
 # 4. Migrations.
-if [ "$db" != postgres ] && [ -d migrations/postgres ]; then
-  rm -rf migrations/postgres
-  echo "prune: deleted migrations/postgres"
+if [ "$db" != postgres ] && [ -d db/migration/postgres ]; then
+  rm -rf db/migration/postgres
+  echo "prune: deleted db/migration/postgres"
 fi
-if [ "$db" = postgres ] && [ -d migrations/sqlite ]; then
-  rm -rf migrations/sqlite
-  echo "prune: deleted migrations/sqlite"
+if [ "$db" = postgres ] && [ -d db/migration/sqlite ]; then
+  rm -rf db/migration/sqlite
+  echo "prune: deleted db/migration/sqlite"
 fi
 
 if [ -f Cargo.toml ] && command -v cargo >/dev/null 2>&1; then
