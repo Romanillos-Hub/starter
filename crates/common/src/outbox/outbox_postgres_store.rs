@@ -5,10 +5,10 @@ use uuid::Uuid;
 use super::OutboxStore;
 use crate::messaging::{BoxError, Envelope};
 
-pub struct PgOutbox(pub PgPool);
+pub struct OutboxPostgresStore(pub PgPool);
 
 #[async_trait::async_trait]
-impl OutboxStore for PgOutbox {
+impl OutboxStore for OutboxPostgresStore {
     async fn pending(
         &self,
         handler: &str,
