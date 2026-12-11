@@ -1,7 +1,9 @@
-//! The business rules, one module per aggregate (`note.rs` + `note/`):
-//! entities and value objects with private fields and constructors
-//! (`Note::write` for the business, `Note::rehydrate` for repositories),
-//! events, errors, and the repository trait each is stored through. No I/O.
+//! The business rules, one module per aggregate (`note.rs` + `note/`), one
+//! file per concept: `note.rs` holds the entity (private fields, getters)
+//! and re-exports the rest; `note/factory.rs` its constructors (`Note::write`
+//! for the business, `Note::rehydrate` for repositories); `note/update.rs`
+//! the changes; then a file per value object, the access policy, events,
+//! errors and the repository trait it is stored through. No I/O.
 // kind:site:begin
 pub mod contact;
 // kind:site:end
