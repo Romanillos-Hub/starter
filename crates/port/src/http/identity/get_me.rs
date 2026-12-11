@@ -1,5 +1,5 @@
 //! `GET /me` (under `/api`): the caller, as stored now.
-use app::query::CurrentUser;
+use app::query::GetMe;
 use axum::{Json, extract::State, http::StatusCode};
 use common::{auth::AuthActor, error::ApiError};
 use serde::Serialize;
@@ -22,8 +22,8 @@ pub(super) async fn handle(
     match state
         .app
         .query
-        .current_user
-        .handle(CurrentUser { user_id: actor.id })
+        .get_me
+        .handle(GetMe { user_id: actor.id })
         .await
     {
         Ok(Some(me)) => Ok(Json(MeResponse {

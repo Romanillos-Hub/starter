@@ -14,9 +14,9 @@ use adapter::{
     random_bytes_os::RandomBytesOs, token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
-    Application, Clock, Outputs,
+    Application, Clock, IdentityOutputs, Outputs,
     command::{CreateUser, PasswordGrant},
-    identity::{IdentityOutputs, TokenConfig},
+    token_issuer::TokenConfig,
 };
 use axum::{
     Router,

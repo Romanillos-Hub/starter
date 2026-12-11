@@ -11,10 +11,10 @@ use adapter::{
     storage::StorageMemory, token_signer_ed25519::TokenSignerEd25519,
 };
 use app::{
-    Application, Outputs,
+    Application, IdentityOutputs, Outputs,
     command::{BootstrapAdmin, CreateUser, PasswordGrant, RefreshGrant, Revoke},
-    identity::{IdentityOutputs, TokenConfig},
-    query::CurrentUser,
+    query::GetMe,
+    token_issuer::TokenConfig,
 };
 use common::clock::SystemClock;
 use domain::{UserId, identity::*};
@@ -367,8 +367,8 @@ async fn me_shows_stored_roles_and_hides_disabled_users(store: Arc<dyn Store>) {
     store.create(&active).await.unwrap();
     let me = identity
         .query
-        .current_user
-        .handle(CurrentUser {
+        .get_me
+        .handle(GetMe {
             user_id: active.id(),
         })
         .await
@@ -390,8 +390,8 @@ async fn me_shows_stored_roles_and_hides_disabled_users(store: Arc<dyn Store>) {
     assert_eq!(
         identity
             .query
-            .current_user
-            .handle(CurrentUser { user_id: off.id() })
+            .get_me
+            .handle(GetMe { user_id: off.id() })
             .await
             .unwrap(),
         None
@@ -399,8 +399,8 @@ async fn me_shows_stored_roles_and_hides_disabled_users(store: Arc<dyn Store>) {
     assert_eq!(
         identity
             .query
-            .current_user
-            .handle(CurrentUser {
+            .get_me
+            .handle(GetMe {
                 user_id: UserId::generate()
             })
             .await

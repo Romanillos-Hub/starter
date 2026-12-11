@@ -15,9 +15,10 @@ use adapter::{
     token_signer_ed25519::{AccessClaims, TokenSignerEd25519},
 };
 use app::{
-    Application, Clock, Outputs,
+    Application, Clock, IdentityOutputs, Outputs,
+    access_token_signer::AccessTokenSigner,
     command::{CreateUser, PasswordGrant, RefreshGrant, RevokeAll},
-    identity::{AccessTokenSigner, IdentityOutputs, TokenConfig},
+    token_issuer::TokenConfig,
 };
 use axum::{
     body::Body,
@@ -152,7 +153,7 @@ async fn every_credential_failure_looks_the_same() {
         UserId::generate(),
         Email::parse("off@example.es").unwrap(),
         Locale::parse("es").unwrap(),
-        app::identity::PasswordHasher::hash(&PasswordHasherArgon2, PASSWORD),
+        app::password_hasher::PasswordHasher::hash(&PasswordHasherArgon2, PASSWORD),
         vec![],
         true,
     );

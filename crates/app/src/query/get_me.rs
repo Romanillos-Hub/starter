@@ -1,29 +1,29 @@
 use std::sync::Arc;
 
-use crate::dto::Me;
+use crate::io::Me;
 use domain::{
     UserId,
     identity::{IdentityError, UserStore},
 };
 
 /// The caller of `GET /api/me`.
-pub struct CurrentUser {
+pub struct GetMe {
     pub user_id: UserId,
 }
 
-pub struct CurrentUserHandler {
+pub struct GetMeHandler {
     users: Arc<dyn UserStore>,
 }
 
-impl CurrentUserHandler {
+impl GetMeHandler {
     pub fn new(users: Arc<dyn UserStore>) -> Self {
         Self { users }
     }
 
     /// `None` when the user no longer exists or is disabled: a
     /// still-unexpired token must not reveal their account.
-    #[tracing::instrument(name = "query.current_user", skip_all, err)]
-    pub async fn handle(&self, q: CurrentUser) -> Result<Option<Me>, IdentityError> {
+    #[tracing::instrument(name = "query.get_me", skip_all, err)]
+    pub async fn handle(&self, q: GetMe) -> Result<Option<Me>, IdentityError> {
         Ok(self
             .users
             .by_id(q.user_id)

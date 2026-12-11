@@ -9,7 +9,7 @@ pub struct FileView {
     pub name: String,
     pub content_type: String,
     pub size: u64,
-    /// Which stored object holds the bytes (for `FileContent`; not sent to
+    /// Which stored object holds the bytes (for `GetFileContent`; not sent to
     /// clients).
     pub blob_id: Uuid,
     pub uploaded_at: OffsetDateTime,

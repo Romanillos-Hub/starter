@@ -1,6 +1,6 @@
 //! Randomness: the operating system's CSPRNG (`getrandom`), where refresh
 //! tokens come from.
-use app::identity::RandomBytes;
+use app::random_bytes::RandomBytes;
 
 /// The operating system's CSPRNG.
 pub struct RandomBytesOs;

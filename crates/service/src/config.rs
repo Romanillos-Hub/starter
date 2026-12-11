@@ -278,7 +278,7 @@ fn test_access_token_ttl<L: Fn(&str) -> Option<String>>(
     env: &Env<L>,
     set: bool,
 ) -> Result<Option<i64>, String> {
-    let max_ttl = app::identity::TokenConfig::default().access_ttl_secs;
+    let max_ttl = app::token_issuer::TokenConfig::default().access_ttl_secs;
     if !set {
         return Ok(None);
     }

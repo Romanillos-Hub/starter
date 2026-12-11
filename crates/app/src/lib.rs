@@ -4,21 +4,31 @@
 //!
 //! `Application` is a plain struct of handlers, no trait: ports are tested
 //! with the real one built over the memory adapters.
+pub mod access_token_signer;
 mod blob;
 pub mod command;
-pub mod dto;
-pub mod identity;
+pub mod io;
 pub mod mailer;
+pub mod password_hasher;
 pub mod query;
+pub mod random_bytes;
 pub mod storage;
+pub mod token_issuer;
 
 use std::sync::Arc;
 
+use access_token_signer::AccessTokenSigner;
 pub use blob::blob_key;
 pub use common::clock::Clock;
-use domain::{file::FileRepository, note::NoteRepository};
-use identity::{IdentityOutputs, TokenIssuer};
+use domain::{
+    file::FileRepository,
+    identity::{RefreshStore, UserStore},
+    note::NoteRepository,
+};
+use password_hasher::PasswordHasher;
+use random_bytes::RandomBytes;
 use storage::FileStorage;
+use token_issuer::{TokenConfig, TokenIssuer};
 
 /// Everything a port (HTTP, CLI, event handler) may call.
 pub struct Application {
@@ -43,12 +53,12 @@ pub struct Commands {
 }
 
 pub struct Queries {
-    pub visible_notes: query::VisibleNotesHandler,
-    pub note_by_id: query::NoteByIdHandler,
-    pub visible_files: query::VisibleFilesHandler,
-    pub file_by_id: query::FileByIdHandler,
-    pub file_content: query::FileContentHandler,
-    pub current_user: query::CurrentUserHandler,
+    pub list_notes: query::ListNotesHandler,
+    pub get_note: query::GetNoteHandler,
+    pub list_files: query::ListFilesHandler,
+    pub get_file: query::GetFileHandler,
+    pub get_file_content: query::GetFileContentHandler,
+    pub get_me: query::GetMeHandler,
 }
 
 /// What the application is built over: the outputs the adapters provide.
@@ -61,6 +71,17 @@ pub struct Outputs {
     pub storage: Arc<dyn FileStorage>,
     pub clock: Arc<dyn Clock>,
     pub identity: IdentityOutputs,
+}
+
+/// What identity is built over (part of `Outputs`). The dependencies that
+/// involve secrets or time are traits, so tests can control them.
+pub struct IdentityOutputs {
+    pub users: Arc<dyn UserStore>,
+    pub refresh: Arc<dyn RefreshStore>,
+    pub hasher: Arc<dyn PasswordHasher>,
+    pub signer: Arc<dyn AccessTokenSigner>,
+    pub random: Arc<dyn RandomBytes>,
+    pub tokens: TokenConfig,
 }
 
 impl Application {
@@ -127,12 +148,12 @@ impl Application {
                 revoke_all: command::RevokeAllHandler::new(refresh),
             },
             query: Queries {
-                visible_notes: query::VisibleNotesHandler::new(note_read.clone()),
-                note_by_id: query::NoteByIdHandler::new(note_read),
-                visible_files: query::VisibleFilesHandler::new(file_read.clone()),
-                file_by_id: query::FileByIdHandler::new(file_read.clone()),
-                file_content: query::FileContentHandler::new(file_read, storage),
-                current_user: query::CurrentUserHandler::new(users),
+                list_notes: query::ListNotesHandler::new(note_read.clone()),
+                get_note: query::GetNoteHandler::new(note_read),
+                list_files: query::ListFilesHandler::new(file_read.clone()),
+                get_file: query::GetFileHandler::new(file_read.clone()),
+                get_file_content: query::GetFileContentHandler::new(file_read, storage),
+                get_me: query::GetMeHandler::new(users),
             },
         }
     }

@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::Mutex};
 use async_trait::async_trait;
 use common::messaging::Envelope;
 
-use app::{dto::FileView, query::FileReadModel};
+use app::{io::FileView, query::FileReadModel};
 use common::messaging::to_envelopes;
 use domain::{
     Actor, Role,

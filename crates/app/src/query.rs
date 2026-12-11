@@ -1,22 +1,22 @@
 //! Queries return data and change nothing. They return the read types of
-//! `crate::dto` (public fields; not domain entities, not `OpenAPI` types)
+//! `crate::io` (public fields; not domain entities, not `OpenAPI` types)
 //! from a read-model trait declared here, by its consumer, and implemented
 //! by an adapter with whatever SQL is fastest.
-mod current_user;
-mod file_by_id;
-mod file_content;
-mod note_by_id;
-mod visible_files;
-mod visible_notes;
+mod get_file;
+mod get_file_content;
+mod get_me;
+mod get_note;
+mod list_files;
+mod list_notes;
 
-pub use current_user::{CurrentUser, CurrentUserHandler};
-pub use file_by_id::{FileById, FileByIdHandler};
-pub use file_content::{FileBytes, FileContent, FileContentHandler};
-pub use note_by_id::{NoteById, NoteByIdHandler};
-pub use visible_files::{VisibleFiles, VisibleFilesHandler};
-pub use visible_notes::{VisibleNotes, VisibleNotesHandler};
+pub use get_file::{GetFile, GetFileHandler};
+pub use get_file_content::{GetFileContent, GetFileContentHandler};
+pub use get_me::{GetMe, GetMeHandler};
+pub use get_note::{GetNote, GetNoteHandler};
+pub use list_files::{ListFiles, ListFilesHandler};
+pub use list_notes::{ListNotes, ListNotesHandler};
 
-use crate::dto::{FileView, NoteView};
+use crate::io::{FileView, NoteView};
 
 use domain::{
     Actor,

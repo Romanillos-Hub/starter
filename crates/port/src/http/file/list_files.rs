@@ -1,5 +1,5 @@
 //! `GET /files`: the files the caller may see.
-use app::query::VisibleFiles;
+use app::query::ListFiles;
 use axum::{Json, extract::State};
 use common::{auth::AuthActor, error::ApiError};
 
@@ -13,8 +13,8 @@ pub(super) async fn handle(
     let files = state
         .app
         .query
-        .visible_files
-        .handle(VisibleFiles { actor })
+        .list_files
+        .handle(ListFiles { actor })
         .await?;
     Ok(Json(files.into_iter().map(to_wire).collect()))
 }

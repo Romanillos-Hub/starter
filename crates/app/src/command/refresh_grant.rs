@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::identity::{TokenIssuer, TokenPair, hash_token};
+use crate::token_issuer::{TokenIssuer, TokenPair, hash_token};
 use common::clock::Clock;
 use domain::identity::{Consumed, IdentityError, RefreshStore, UserStore};
 

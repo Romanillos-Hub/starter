@@ -18,7 +18,7 @@ mod send_contact_message;
 mod upload_file;
 mod write_note;
 
-pub use bootstrap_admin::{BootstrapAdmin, BootstrapAdminHandler};
+pub use bootstrap_admin::{ADMIN_ROLE, BootstrapAdmin, BootstrapAdminHandler};
 pub use create_user::{CreateUser, CreateUserHandler};
 pub use delete_file::{DeleteFile, DeleteFileHandler};
 pub use delete_note::{DeleteNote, DeleteNoteHandler};

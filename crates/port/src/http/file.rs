@@ -9,9 +9,9 @@
 //! is what lets an `<img>` or a plain link fetch a file without a bearer
 //! token, on this origin, under the app's strict security policy.
 mod delete_file;
-mod file_content;
-mod file_links;
 mod get_file;
+mod get_file_content;
+mod get_file_links;
 mod list_files;
 mod replace_file;
 mod upload_file;
@@ -22,7 +22,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use app::dto::FileView;
+use app::io::FileView;
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Multipart, multipart::MultipartRejection},
@@ -96,8 +96,8 @@ pub fn router(config: &FileHttpConfig) -> Router<HttpState> {
             "/files/{id}/content",
             put(replace_file::handle).layer(upload_limit),
         )
-        .route("/files/{id}/links", get(file_links::handle))
-        .route("/files/{id}/content/{token}", get(file_content::handle))
+        .route("/files/{id}/links", get(get_file_links::handle))
+        .route("/files/{id}/content/{token}", get(get_file_content::handle))
 }
 
 async fn read_form(

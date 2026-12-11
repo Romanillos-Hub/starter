@@ -10,7 +10,7 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use app::identity::AccessTokenSigner;
+use app::access_token_signer::AccessTokenSigner;
 use domain::{BoxError, identity::User};
 
 /// The claims every hub API expects (`common::auth::JwtAuthenticator`

@@ -1,6 +1,6 @@
 //! Password hashing: Argon2id through the vetted `password-auth` crate.
 //! Nothing here is hand-rolled cryptography.
-use app::identity::PasswordHasher;
+use app::password_hasher::PasswordHasher;
 
 /// Argon2id with the `password-auth` crate's recommended parameters.
 pub struct PasswordHasherArgon2;

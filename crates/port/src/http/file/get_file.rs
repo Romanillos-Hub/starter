@@ -1,5 +1,5 @@
 //! `GET /files/{id}`: one file's facts.
-use app::query::FileById;
+use app::query::GetFile;
 use axum::{
     Json,
     extract::{Path, State, rejection::PathRejection},
@@ -20,8 +20,8 @@ pub(super) async fn handle(
     let file = state
         .app
         .query
-        .file_by_id
-        .handle(FileById {
+        .get_file
+        .handle(GetFile {
             file_id: FileId::from_uuid(id),
             actor,
         })

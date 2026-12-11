@@ -1,5 +1,5 @@
 //! `GET /files/{id}/content/{token}`: the bytes, for whoever holds a signed link.
-use app::query::FileContent;
+use app::query::GetFileContent;
 use axum::{
     extract::{Path, State},
     http::{HeaderValue, header},
@@ -38,8 +38,8 @@ pub(super) async fn handle(
         let found = state
             .app
             .query
-            .file_content
-            .handle(FileContent {
+            .get_file_content
+            .handle(GetFileContent {
                 file_id: FileId::from_uuid(claims.file),
                 actor: claims.actor,
             })

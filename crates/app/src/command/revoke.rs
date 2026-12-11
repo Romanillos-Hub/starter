@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::identity::hash_token;
+use crate::token_issuer::hash_token;
 use domain::identity::{IdentityError, RefreshStore};
 
 /// Sign-out, `POST /oauth/revoke` (RFC 7009): the refresh token and every
