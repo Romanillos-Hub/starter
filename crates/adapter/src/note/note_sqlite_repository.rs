@@ -21,7 +21,7 @@ use domain::{
     },
 };
 
-pub struct SqliteNotes {
+pub struct NoteSqliteRepository {
     pool: SqlitePool,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -80,7 +80,7 @@ fn to_view(
     })
 }
 
-impl SqliteNotes {
+impl NoteSqliteRepository {
     pub fn new(pool: SqlitePool, outbox_wake: Arc<Notify>) -> Self {
         Self { pool, outbox_wake }
     }
@@ -138,7 +138,7 @@ impl SqliteNotes {
 }
 
 #[async_trait]
-impl NoteRepository for SqliteNotes {
+impl NoteRepository for NoteSqliteRepository {
     async fn add(&self, note: &Note, events: &[NoteEvent]) -> Result<(), NoteError> {
         let mut tx = self.begin().await?;
         sqlx::query(
@@ -204,7 +204,7 @@ impl NoteRepository for SqliteNotes {
 }
 
 #[async_trait]
-impl NoteReadModel for SqliteNotes {
+impl NoteReadModel for NoteSqliteRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
         let rows: Vec<Row> = if actor.role == Role::Admin {
             sqlx::query_as(select!("ORDER BY updated_at DESC, id DESC"))

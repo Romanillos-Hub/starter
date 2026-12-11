@@ -24,7 +24,7 @@ use domain::{
     },
 };
 
-pub struct LibsqlNotes {
+pub struct NoteLibsqlRepository {
     db: std::sync::Arc<libsql::Database>,
     /// Pinged after each commit so the outbox dispatcher runs immediately
     /// instead of waiting for its next poll.
@@ -128,7 +128,7 @@ async fn fetch_all(
     Ok(out)
 }
 
-impl LibsqlNotes {
+impl NoteLibsqlRepository {
     pub fn new(db: std::sync::Arc<libsql::Database>, outbox_wake: Arc<Notify>) -> Self {
         Self { db, outbox_wake }
     }
@@ -263,7 +263,7 @@ impl LibsqlNotes {
 }
 
 #[async_trait]
-impl NoteRepository for LibsqlNotes {
+impl NoteRepository for NoteLibsqlRepository {
     async fn add(&self, note: &Note, events: &[NoteEvent]) -> Result<(), NoteError> {
         let tx = self.begin().await?;
         let result = Self::insert(&tx, note, events).await;
@@ -293,7 +293,7 @@ impl NoteRepository for LibsqlNotes {
 }
 
 #[async_trait]
-impl NoteReadModel for LibsqlNotes {
+impl NoteReadModel for NoteLibsqlRepository {
     async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
         let conn = self.conn()?;
         let rows = if actor.role == Role::Admin {
