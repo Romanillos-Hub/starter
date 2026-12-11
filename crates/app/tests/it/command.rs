@@ -1,0 +1,16 @@
+mod bootstrap_admin;
+mod create_user;
+mod delete_file;
+mod delete_note;
+mod edit_note;
+mod password_grant;
+mod refresh_grant;
+mod remove_blob;
+mod replace_file;
+mod revoke;
+mod revoke_all;
+// kind:site:begin
+mod send_contact_message;
+// kind:site:end
+mod upload_file;
+mod write_note;
