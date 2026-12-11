@@ -27,7 +27,7 @@ if [ "$(sed -n 's/^DEPLOY_BACKUP=//p' "$work/all.env" | tail -n 1)" = none ]; th
   exit 0
 fi
 grep -E '^BACKUP_S3_[A-Z_]+=' "$work/all.env" >"$work/backup.env" || die "no BACKUP_S3_* variables for $env_name"
-version=$(sed -n 's/^ARG LITESTREAM_VERSION=//p' Dockerfile)
+version=$(sed -n 's/^ARG LITESTREAM_VERSION=//p' docker/Dockerfile)
 
 echo "==> Restoring the $env_name backup into a throwaway volume"
 # shellcheck disable=SC2086  # RESTORE_DRILL_DOCKER_ARGS is a list of extra docker arguments

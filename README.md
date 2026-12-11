@@ -47,8 +47,8 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 | `web/` | the app | hub-frontend |
 | `site/` | the public site's content and templates (`--kind site`) | hub-backend |
 | `brand/` | copy of the hub brand | hub-brand |
-| `Dockerfile`, `deploy/` | image, `just ship`, targets, `bunny.toml` (desired bunny.net state), backups | hub-devops |
-| `compose.yaml`, `dev/`, `compose.prod.yaml` | local environments | hub-starter |
+| `docker/Dockerfile`, `deploy/` | image, `just ship`, targets, `bunny.toml` (desired bunny.net state), backups | hub-devops |
+| `compose.yaml`, `dev/`, `docker/dev_*.Dockerfile`, `compose.prod.yaml` | local environments | hub-starter |
 | `scripts/` | feature, toolchain and coverage checks, test services, `bunny-apply.py` | hub-devops |
 | `.githooks/`, `deny.toml`, `rustfmt.toml` | pre-push gate, dependency policy, formatting | hub-devops |
 | `docs/badges/` | the README badges (rewritten by `just coverage`) | hub-devops |
