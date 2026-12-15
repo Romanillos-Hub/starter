@@ -100,12 +100,12 @@ impl FileReadModel for FileMemoryRepository {
 fn view(file: &StoredFile) -> FileView {
     let c = file.content();
     FileView {
-        id: file.id().as_uuid(),
-        owner_id: file.owner().as_uuid(),
+        id: file.id(),
+        owner_id: file.owner(),
         name: c.name.as_str().to_owned(),
         content_type: c.content_type.as_str().to_owned(),
         size: c.size.get(),
-        blob_id: c.blob.as_uuid(),
+        blob_id: c.blob,
         uploaded_at: file.uploaded_at(),
         updated_at: file.updated_at(),
     }

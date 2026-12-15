@@ -94,8 +94,8 @@ impl Row {
 
     fn into_view(self) -> Result<NoteView, NoteError> {
         Ok(NoteView {
-            id: self.id,
-            owner_id: self.owner,
+            id: NoteId::from_uuid(self.id),
+            owner_id: UserId::from_uuid(self.owner),
             title: self.title,
             body: self.body,
             created_at: from_text(&self.created_at)?,

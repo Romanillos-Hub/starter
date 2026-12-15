@@ -6,20 +6,16 @@ use axum::{
 };
 use common::{auth::AuthActor, error::ApiError};
 use domain::file::FileId;
-use uuid::Uuid;
 
 use crate::http::HttpState;
 
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
-    id: Result<Path<Uuid>, PathRejection>,
+    id: Result<Path<FileId>, PathRejection>,
 ) -> Result<StatusCode, ApiError> {
     let Path(id) = id.map_err(ApiError::invalid_request)?;
-    let cmd = DeleteFile {
-        file_id: FileId::from_uuid(id),
-        actor,
-    };
+    let cmd = DeleteFile { file_id: id, actor };
     state.app.command.delete_file.handle(cmd).await?;
     Ok(StatusCode::NO_CONTENT)
 }

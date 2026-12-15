@@ -86,12 +86,12 @@ fn to_view(
     (id, owner_id, name, content_type, size, blob_id, uploaded_at, updated_at): Row,
 ) -> Result<FileView, FileError> {
     Ok(FileView {
-        id,
-        owner_id,
+        id: FileId::from_uuid(id),
+        owner_id: UserId::from_uuid(owner_id),
         name,
         content_type,
         size: size_from_db(size)?,
-        blob_id,
+        blob_id: BlobId::from_uuid(blob_id),
         uploaded_at: from_text(&uploaded_at)?,
         updated_at: from_text(&updated_at)?,
     })

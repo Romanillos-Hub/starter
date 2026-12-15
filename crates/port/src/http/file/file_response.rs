@@ -3,20 +3,20 @@
 //! (camelCase). Shared by every operation that answers with a file.
 use app::io::FileView;
 use common::file;
+use domain::{UserId, file::FileId};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 /// `File`.
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FileResponse {
-    pub id: Uuid,
+    pub id: FileId,
     pub name: String,
     pub content_type: String,
     pub size: u64,
     pub previewable: bool,
-    pub owner_id: Uuid,
+    pub owner_id: UserId,
     #[serde(with = "time::serde::rfc3339")]
     pub uploaded_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]

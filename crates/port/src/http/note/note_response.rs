@@ -1,21 +1,21 @@
 //! `Note` of `api/openapi/note.yaml`, written by hand to match it (the hub
 //! has not adopted a server code generator; see the hub-backend skill,
 //! references/openapi.md). Field names follow the spec (camelCase). Wire
-//! types hold primitives and derive serde; they go no further inward than
+//! types hold primitives and ids and derive serde; they go no further inward than
 //! the port. Shared by every operation that answers with a note.
 use app::io::NoteView;
+use domain::{UserId, note::NoteId};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 /// `Note`.
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteResponse {
-    pub id: Uuid,
+    pub id: NoteId,
     pub title: String,
     pub body: String,
-    pub owner_id: Uuid,
+    pub owner_id: UserId,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]

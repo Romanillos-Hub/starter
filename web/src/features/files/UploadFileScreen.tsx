@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { uuidv7 } from "@/lib/uuid";
+import { newId } from "@/lib/prefixed-id";
 import { useUploadFile } from "./queries";
 import { UploadForm } from "./UploadForm";
 
-/** A new file. The id is chosen here (UUID v7), as hub commands expect. */
+/** A new file. The id is chosen here (`file_...`), as hub commands expect. */
 export function UploadFileScreen({
   cancel,
   onUploaded,
@@ -22,7 +22,7 @@ export function UploadFileScreen({
         cancel={cancel}
         onSubmit={async (file, onProgress, signal) => {
           // A new id on every attempt: one that already exists is never sent twice.
-          const id = uuidv7();
+          const id = newId("file");
           await send.mutateAsync({ id, file, onProgress, signal });
           onUploaded(id, file.name);
         }}

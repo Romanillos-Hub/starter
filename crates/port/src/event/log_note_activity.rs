@@ -6,9 +6,8 @@
 //! it with a real policy ("when a note is written, notify...") or delete it.
 use common::messaging::{Envelope, EventHandler, HandlerError};
 use serde::Deserialize;
-use uuid::Uuid;
 
-use domain::note::NoteEvent;
+use domain::note::{NoteEvent, NoteId};
 
 /// Writes one `info` line per note event: the audit trail an operator
 /// greps by correlation id. Idempotent in the only way a log can be: a
@@ -20,7 +19,7 @@ pub struct LogNoteActivity;
 /// this context's event types.
 #[derive(Deserialize)]
 struct Activity {
-    note_id: Uuid,
+    note_id: NoteId,
 }
 
 #[async_trait::async_trait]

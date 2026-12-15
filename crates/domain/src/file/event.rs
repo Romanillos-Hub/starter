@@ -1,36 +1,38 @@
 //! Domain events are facts in the past tense. They are a wire contract, so
-//! they carry primitives (not value objects) and are the only domain types
-//! that derive serde. Never rename one in production: add `...V2`.
+//! they carry primitives and ids, never other value objects. Besides the ids,
+//! they are the only domain types that derive serde. Never rename one in production: add `...V2`.
 //!
 //! `blob_id` names the stored object that held the bytes: the event handler
 //! that removes it from storage needs nothing else.
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
+
+use super::{BlobId, FileId};
+use crate::UserId;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileUploaded {
-    pub file_id: Uuid,
-    pub owner_id: Uuid,
-    pub blob_id: Uuid,
+    pub file_id: FileId,
+    pub owner_id: UserId,
+    pub blob_id: BlobId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileReplaced {
-    pub file_id: Uuid,
+    pub file_id: FileId,
     /// The owner, or an admin.
-    pub replaced_by: Uuid,
+    pub replaced_by: UserId,
     /// The object that held the previous bytes; nothing points at it now.
-    pub old_blob_id: Uuid,
-    pub blob_id: Uuid,
+    pub old_blob_id: BlobId,
+    pub blob_id: BlobId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileDeleted {
-    pub file_id: Uuid,
-    pub owner_id: Uuid,
-    pub deleted_by: Uuid,
+    pub file_id: FileId,
+    pub owner_id: UserId,
+    pub deleted_by: UserId,
     /// The object that held the bytes; nothing points at it now.
-    pub blob_id: Uuid,
+    pub blob_id: BlobId,
 }
 
 #[derive(Debug, Clone, PartialEq)]

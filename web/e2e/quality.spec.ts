@@ -68,7 +68,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
       await expectNoA11yViolations(page, "list");
 
-      await page.goto("/app/notes/0190f5a0-0000-7000-8000-000000000000");
+      await page.goto("/app/notes/note_2HtQUwPKVvfDfZquL3oTVM");
       await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" })).toBeVisible();
       await expectNoA11yViolations(page, "note not found");
 

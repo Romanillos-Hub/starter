@@ -12,6 +12,7 @@ pub mod error; // ErrorKind and the slug contract; with `http`, ApiError
 pub mod health; // dependency checks; with `http`, /health and /healthz
 pub mod messaging; // event envelope, handler contract, retry, in-process bus
 pub mod paginate; // page requests and pages of results
+pub mod prefixed_id; // `note_<shortuuid>`: the id type every stored entity declares
 
 #[cfg(feature = "db")]
 pub mod db; // a pool per backend: SQLite pragmas, migrations applied

@@ -15,9 +15,9 @@ impl StoredFile {
         now: OffsetDateTime,
     ) -> (Self, Vec<FileEvent>) {
         let event = FileEvent::Uploaded(FileUploaded {
-            file_id: id.as_uuid(),
-            owner_id: by.id.as_uuid(),
-            blob_id: content.blob.as_uuid(),
+            file_id: id,
+            owner_id: by.id,
+            blob_id: content.blob,
         });
         let file = Self {
             id,
@@ -50,7 +50,6 @@ impl StoredFile {
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
 
     use super::*;
     use crate::Role;
@@ -58,7 +57,7 @@ mod tests {
     #[test]
     fn uploading_makes_the_uploader_the_owner_and_records_it() {
         let ana = Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role: Role::Member,
         };
         let at = OffsetDateTime::now_utc();
@@ -70,9 +69,9 @@ mod tests {
         assert_eq!(
             events,
             vec![FileEvent::Uploaded(FileUploaded {
-                file_id: file.id().as_uuid(),
-                owner_id: ana.id.as_uuid(),
-                blob_id: c.blob.as_uuid(),
+                file_id: file.id(),
+                owner_id: ana.id,
+                blob_id: c.blob,
             })]
         );
     }

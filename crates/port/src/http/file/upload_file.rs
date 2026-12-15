@@ -7,7 +7,6 @@ use axum::{
 };
 use common::{auth::AuthActor, error::ApiError};
 use domain::file::{FileId, FileName};
-use uuid::Uuid;
 
 use super::read_upload_form::read_upload_form;
 use crate::http::HttpState;
@@ -20,11 +19,11 @@ pub(super) async fn handle(
     let form = read_upload_form(multipart, state.file.max_bytes).await?;
     let id = form
         .field("id")
-        .and_then(|id| Uuid::parse_str(id.trim()).ok())
-        .ok_or_else(|| ApiError::invalid_request("the form needs an `id` that is a UUID"))?;
+        .and_then(|id| id.trim().parse::<FileId>().ok())
+        .ok_or_else(|| ApiError::invalid_request("the form needs an `id` like `file_...`"))?;
     let file = form.file.expect("read_upload guarantees the file");
     let cmd = UploadFile {
-        file_id: FileId::from_uuid(id),
+        file_id: id,
         actor,
         name: FileName::new(&file.file_name)?,
         bytes: file.bytes,

@@ -49,8 +49,8 @@ fn to_domain((id, owner, title, body, created_at, updated_at): Row) -> Result<No
 
 fn to_view((id, owner_id, title, body, created_at, updated_at): Row) -> NoteView {
     NoteView {
-        id,
-        owner_id,
+        id: NoteId::from_uuid(id),
+        owner_id: UserId::from_uuid(owner_id),
         title,
         body,
         created_at,

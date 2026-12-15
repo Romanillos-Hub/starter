@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use common::messaging::{Envelope, EventHandler, HandlerError};
 use serde::Deserialize;
-use uuid::Uuid;
 
 use app::command::{RemoveBlob, RemoveBlobHandler};
 use domain::{
@@ -32,11 +31,11 @@ impl RemoveUnusedContent {
 #[derive(Deserialize)]
 struct Unused {
     #[serde(rename = "file_id")]
-    file: Uuid,
+    file: FileId,
     #[serde(rename = "blob_id")]
-    blob: Uuid,
+    blob: BlobId,
     #[serde(rename = "old_blob_id")]
-    old_blob: Option<Uuid>,
+    old_blob: Option<BlobId>,
 }
 
 #[async_trait::async_trait]
@@ -59,8 +58,8 @@ impl EventHandler for RemoveUnusedContent {
             unused.blob
         };
         let cmd = RemoveBlob {
-            file_id: FileId::from_uuid(unused.file),
-            blob: BlobId::from_uuid(blob),
+            file_id: unused.file,
+            blob,
         };
         self.remove_blob
             .handle(cmd)

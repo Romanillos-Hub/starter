@@ -18,5 +18,8 @@ components:
       name: id
       in: path
       required: true
-      description: The resource's id, chosen by the client when it was created.
-      schema: { type: string, format: uuid }
+      description: |
+        The resource's id, chosen by the client when it was created:
+        `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+        resource's prefix is a 400.
+      schema: { type: string, pattern: "^[a-z]{2,4}_[2-9A-HJ-NP-Za-km-z]{22}$" }
