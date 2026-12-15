@@ -71,7 +71,7 @@ async fn note_events_reach_the_handler_once(
         identity: crate::unused_identity(),
     });
     let actor = Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role: Role::Member,
     };
     let note_id = NoteId::generate();
@@ -106,7 +106,7 @@ async fn note_events_reach_the_handler_once(
 
     let handler = OwnNote {
         name: Box::leak(format!("test.own_note_{}", Uuid::now_v7().simple()).into_boxed_str()),
-        note: note_id.as_uuid().to_string(),
+        note: note_id.to_string(),
         delivered: AtomicUsize::new(0),
     };
     let policy = RetryPolicy::default();
@@ -176,7 +176,7 @@ async fn the_handler_accepts_every_note_event_twice() {
     use common::messaging::EventHandler;
     let notes = NoteMemoryRepository::default();
     let actor = Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role: Role::Admin,
     };
     let (note, events) = domain::note::Note::write(

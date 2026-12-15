@@ -26,7 +26,7 @@ impl WriteNoteHandler {
     }
 
     #[tracing::instrument(name = "command.write_note", skip_all, err,
-        fields(note_id = %cmd.note_id.as_uuid()))]
+        fields(note_id = %cmd.note_id))]
     pub async fn handle(&self, cmd: WriteNote) -> Result<(), NoteError> {
         let (note, events) = Note::write(
             cmd.note_id,

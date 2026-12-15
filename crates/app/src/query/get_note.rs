@@ -22,7 +22,7 @@ impl GetNoteHandler {
     }
 
     #[tracing::instrument(name = "query.get_note", skip_all, err,
-        fields(note_id = %q.note_id.as_uuid()))]
+        fields(note_id = %q.note_id))]
     pub async fn handle(&self, q: GetNote) -> Result<NoteView, NoteError> {
         self.read_model.by_id(q.note_id, &q.actor).await
     }

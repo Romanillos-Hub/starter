@@ -2,15 +2,15 @@
 use app::query::GetMe;
 use axum::{Json, extract::State, http::StatusCode};
 use common::{auth::AuthActor, error::ApiError};
+use domain::UserId;
 use serde::Serialize;
-use uuid::Uuid;
 
 use crate::http::HttpState;
 
 /// Wire types, matching `api/openapi/identity.yaml`.
 #[derive(Serialize)]
 pub(super) struct MeResponse {
-    id: Uuid,
+    id: UserId,
     email: String,
     roles: Vec<String>,
 }
@@ -27,7 +27,7 @@ pub(super) async fn handle(
         .await
     {
         Ok(Some(me)) => Ok(Json(MeResponse {
-            id: me.id.as_uuid(),
+            id: me.id,
             email: me.email.as_str().to_owned(),
             roles: me.roles.iter().map(|r| r.as_str().to_owned()).collect(),
         })),

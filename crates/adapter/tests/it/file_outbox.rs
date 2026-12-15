@@ -76,7 +76,7 @@ async fn unused_content_is_removed_after_delivery(
         identity: crate::unused_identity(),
     }));
     let actor = Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role: Role::Member,
     };
     let file_id = FileId::generate();
@@ -91,7 +91,7 @@ async fn unused_content_is_removed_after_delivery(
         })
         .await
         .unwrap();
-    let first = BlobId::from_uuid(read.by_id(file_id, &actor).await.unwrap().blob_id);
+    let first = read.by_id(file_id, &actor).await.unwrap().blob_id;
     app.command
         .replace_file
         .handle(ReplaceFile {
@@ -102,7 +102,7 @@ async fn unused_content_is_removed_after_delivery(
         })
         .await
         .unwrap();
-    let second = BlobId::from_uuid(read.by_id(file_id, &actor).await.unwrap().blob_id);
+    let second = read.by_id(file_id, &actor).await.unwrap().blob_id;
     assert!(
         exists(&*storage, file_id, first).await,
         "removed only on delivery"
@@ -146,7 +146,7 @@ async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
         identity: crate::unused_identity(),
     }));
     let actor = Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role: Role::Admin,
     };
     let file_id = FileId::generate();

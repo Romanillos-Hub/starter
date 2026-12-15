@@ -53,7 +53,7 @@ impl BootstrapAdminHandler {
             Ok(()) => {
                 // Never the password, and not the email either: logs travel.
                 tracing::warn!(
-                    user_id = %id.as_uuid(),
+                    user_id = %id,
                     "created the bootstrap admin user from BOOTSTRAP_ADMIN_EMAIL; \
                      change its password and unset BOOTSTRAP_ADMIN_PASSWORD"
                 );

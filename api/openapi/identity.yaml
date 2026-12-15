@@ -39,7 +39,7 @@ components:
       type: object
       required: [id, email, roles]
       properties:
-        id: { type: string, format: uuid }
+        id: { $ref: "./component/id.yaml#/components/schemas/UserId" }
         email: { type: string, format: email }
         roles:
           type: array

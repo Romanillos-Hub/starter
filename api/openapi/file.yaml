@@ -44,7 +44,7 @@ paths:
     post:
       operationId: uploadFile
       tags: [Files]
-      summary: Upload a new file. The client chooses the id (UUID v7 recommended).
+      summary: Upload a new file. The client chooses the id (`file_` and the shortuuid of a UUID v7).
       x-error-slugs: [file-name-required, file-name-too-long, file-empty, file-too-large, file-already-exists, file-missing]
       requestBody:
         required: true
@@ -168,23 +168,28 @@ components:
   securitySchemes:
     bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
+    FileId:
+      type: string
+      pattern: "^file_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: "`file_`, then a UUID (v7 recommended) written as a shortuuid."
+      examples: [file_2HtQUwPKVvfDfZquL3oTVM]
     File:
       type: object
       required: [id, name, contentType, size, previewable, ownerId, uploadedAt, updatedAt]
       properties:
-        id: { type: string, format: uuid }
+        id: { $ref: "#/components/schemas/FileId" }
         name: { type: string, minLength: 1, maxLength: 255, description: The name it was uploaded with, without any path. }
         contentType: { type: string, description: Decided by the server from the bytes. }
         size: { type: integer, minimum: 1, description: In bytes. }
         previewable: { type: boolean, description: "The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link." }
-        ownerId: { type: string, format: uuid }
+        ownerId: { $ref: "./component/id.yaml#/components/schemas/UserId" }
         uploadedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     UploadFile:
       type: object
       required: [id, file]
       properties:
-        id: { type: string, format: uuid }
+        id: { $ref: "#/components/schemas/FileId" }
         file: { type: string, format: binary, description: "At most `maxBytes` (10 MB by default). Its file name is kept, without any path." }
     ReplaceFile:
       type: object

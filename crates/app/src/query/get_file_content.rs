@@ -7,7 +7,7 @@ use crate::blob::{blob_key, storage_error};
 use crate::io::FileBytes;
 use domain::{
     Actor,
-    file::{BlobId, FileError, FileId},
+    file::{FileError, FileId},
 };
 
 /// The bytes of a file, for someone who may see it. The access check is
@@ -32,10 +32,10 @@ impl GetFileContentHandler {
     }
 
     #[tracing::instrument(name = "query.get_file_content", skip_all, err,
-        fields(file_id = %q.file_id.as_uuid()))]
+        fields(file_id = %q.file_id))]
     pub async fn handle(&self, q: GetFileContent) -> Result<FileBytes, FileError> {
         let file = self.read_model.by_id(q.file_id, &q.actor).await?;
-        let key = blob_key(q.file_id, BlobId::from_uuid(file.blob_id))?;
+        let key = blob_key(q.file_id, file.blob_id)?;
         // A record whose bytes are missing is a fault, not a "not found".
         let bytes = self.storage.get(&key).await.map_err(storage_error)?;
         Ok(FileBytes { file, bytes })

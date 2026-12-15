@@ -38,7 +38,7 @@ paths:
     post:
       operationId: writeNote
       tags: [Notes]
-      summary: Write a new note. The client chooses the id (UUID v7 recommended).
+      summary: Write a new note. The client chooses the id (`note_` and the shortuuid of a UUID v7).
       x-error-slugs: [note-title-required, note-title-too-long, note-body-too-long, note-already-exists]
       requestBody:
         required: true
@@ -104,21 +104,26 @@ components:
   securitySchemes:
     bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
+    NoteId:
+      type: string
+      pattern: "^note_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: "`note_`, then a UUID (v7 recommended) written as a shortuuid."
+      examples: [note_2HtQUwPKVvfDfZquL3oTVM]
     Note:
       type: object
       required: [id, title, body, ownerId, createdAt, updatedAt]
       properties:
-        id: { type: string, format: uuid }
+        id: { $ref: "#/components/schemas/NoteId" }
         title: { type: string, minLength: 1, maxLength: 120 }
         body: { type: string, maxLength: 10000 }
-        ownerId: { type: string, format: uuid }
+        ownerId: { $ref: "./component/id.yaml#/components/schemas/UserId" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     WriteNote:
       type: object
       required: [id, title, body]
       properties:
-        id: { type: string, format: uuid }
+        id: { $ref: "#/components/schemas/NoteId" }
         title: { type: string, minLength: 1, maxLength: 120, description: Trimmed by the server. }
         body: { type: string, maxLength: 10000 }
     EditNote:

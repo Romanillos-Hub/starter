@@ -9,7 +9,6 @@ use axum::{
 use common::{auth::AuthActor, error::ApiError};
 use domain::note::{Body, NoteId, Title};
 use serde::Deserialize;
-use uuid::Uuid;
 
 use crate::http::HttpState;
 
@@ -17,7 +16,7 @@ use crate::http::HttpState;
 /// are the one place that knows the rules.
 #[derive(Debug, Deserialize)]
 pub(super) struct WriteNoteBody {
-    id: Uuid,
+    id: NoteId,
     title: String,
     body: String,
 }
@@ -30,12 +29,12 @@ pub(super) async fn handle(
     let Json(body) = body.map_err(ApiError::invalid_request)?;
     // Wire primitives -> value objects. A failure here is the 400.
     let cmd = WriteNote {
-        note_id: NoteId::from_uuid(body.id),
+        note_id: body.id,
         actor,
         title: Title::new(&body.title)?,
         body: Body::new(&body.body)?,
     };
-    let id = cmd.note_id.as_uuid();
+    let id = cmd.note_id;
     state.app.command.write_note.handle(cmd).await?;
     // Relative to the API base, as the spec says.
     let location = format!("/notes/{id}");

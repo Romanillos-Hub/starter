@@ -21,7 +21,6 @@ use domain::{
 };
 use time::{Duration, OffsetDateTime};
 use tokio::sync::Notify;
-use uuid::Uuid;
 
 /// Where a backend's outbox can be read from, to check that events are
 /// stored with the change that caused them.
@@ -40,7 +39,7 @@ enum Outbox {
 
 impl Outbox {
     async fn events_for(&self, note: NoteId) -> Vec<String> {
-        let id = note.as_uuid().to_string();
+        let id = note.to_string();
         match self {
             Self::Memory(m) => m
                 .outbox()
@@ -170,7 +169,7 @@ async fn libsql() -> Option<Backend> {
 
 fn person(role: Role) -> Actor {
     Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role,
     }
 }
@@ -210,8 +209,8 @@ async fn add_then_get_round_trips_every_field(b: Backend) {
 
     assert_eq!(b.repo.get(note.id(), &ana).await.unwrap(), note);
     let view = b.read.by_id(note.id(), &ana).await.unwrap();
-    assert_eq!(view.id, note.id().as_uuid());
-    assert_eq!(view.owner_id, ana.id.as_uuid());
+    assert_eq!(view.id, note.id());
+    assert_eq!(view.owner_id, ana.id);
     assert_eq!(view.title, "Lista de la compra");
     assert_eq!(view.body, note.body().as_str());
     assert_eq!(
@@ -379,7 +378,7 @@ async fn delete_removes_the_note_and_stores_its_event(b: Backend) {
             .await
             .unwrap()
             .iter()
-            .any(|v| v.id == note.id().as_uuid())
+            .any(|v| v.id == note.id())
     );
     assert_eq!(
         b.outbox.events_for(note.id()).await,
@@ -408,7 +407,7 @@ async fn the_list_shows_own_notes_most_recently_updated_first(b: Backend) {
         .await
         .unwrap();
 
-    let mine: Vec<Uuid> = b
+    let mine: Vec<NoteId> = b
         .read
         .visible_to(&ana)
         .await
@@ -416,11 +415,11 @@ async fn the_list_shows_own_notes_most_recently_updated_first(b: Backend) {
         .into_iter()
         .map(|v| v.id)
         .collect();
-    assert_eq!(mine, vec![monday.id().as_uuid(), tuesday.id().as_uuid()]);
+    assert_eq!(mine, vec![monday.id(), tuesday.id()]);
 
     // An admin sees everyone's, in the same order (other tests' notes may
     // be interleaved on a shared database, so compare relative order only).
-    let all: Vec<Uuid> = b
+    let all: Vec<NoteId> = b
         .read
         .visible_to(&person(Role::Admin))
         .await
@@ -428,7 +427,7 @@ async fn the_list_shows_own_notes_most_recently_updated_first(b: Backend) {
         .into_iter()
         .map(|v| v.id)
         .collect();
-    let pos = |id: NoteId| all.iter().position(|x| *x == id.as_uuid()).unwrap();
+    let pos = |id: NoteId| all.iter().position(|x| *x == id).unwrap();
     assert!(pos(monday.id()) < pos(theirs.id()));
     assert!(pos(theirs.id()) < pos(tuesday.id()));
 }

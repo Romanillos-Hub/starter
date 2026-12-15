@@ -8,16 +8,15 @@ use ed25519_dalek::{
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use app::access_token_signer::AccessTokenSigner;
-use domain::{BoxError, identity::User};
+use domain::{BoxError, UserId, identity::User};
 
 /// The claims every hub API expects (`common::auth::JwtAuthenticator`
 /// verifies exactly these).
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AccessClaims {
-    pub sub: Uuid,
+    pub sub: UserId,
     pub roles: Vec<String>,
     pub iat: i64,
     pub exp: i64,
@@ -80,7 +79,7 @@ impl TokenSignerEd25519 {
 impl AccessTokenSigner for TokenSignerEd25519 {
     fn sign(&self, user: &User, now: i64, ttl: i64) -> Result<String, BoxError> {
         let claims = AccessClaims {
-            sub: user.id().as_uuid(),
+            sub: user.id(),
             roles: user.roles().iter().map(|r| r.as_str().to_owned()).collect(),
             iat: now,
             exp: now + ttl,

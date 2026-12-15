@@ -44,7 +44,7 @@ impl UploadFileHandler {
     /// Bytes first, then the record: a crash in between leaves an orphaned
     /// object, never a record pointing at nothing.
     #[tracing::instrument(name = "command.upload_file", skip_all, err,
-        fields(file_id = %cmd.file_id.as_uuid(), size = cmd.bytes.len()))]
+        fields(file_id = %cmd.file_id, size = cmd.bytes.len()))]
     pub async fn handle(&self, cmd: UploadFile) -> Result<(), FileError> {
         let (content, key) = store(&*self.storage, cmd.file_id, cmd.name, cmd.bytes).await?;
         let (file, events) = StoredFile::upload(cmd.file_id, &cmd.actor, content, self.clock.now());

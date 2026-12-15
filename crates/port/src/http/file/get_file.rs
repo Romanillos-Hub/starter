@@ -6,7 +6,6 @@ use axum::{
 };
 use common::{auth::AuthActor, error::ApiError};
 use domain::file::FileId;
-use uuid::Uuid;
 
 use super::file_response::FileResponse;
 use crate::http::HttpState;
@@ -14,17 +13,14 @@ use crate::http::HttpState;
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
-    id: Result<Path<Uuid>, PathRejection>,
+    id: Result<Path<FileId>, PathRejection>,
 ) -> Result<Json<FileResponse>, ApiError> {
     let Path(id) = id.map_err(ApiError::invalid_request)?;
     let file = state
         .app
         .query
         .get_file
-        .handle(GetFile {
-            file_id: FileId::from_uuid(id),
-            actor,
-        })
+        .handle(GetFile { file_id: id, actor })
         .await?;
     Ok(Json(file.into()))
 }

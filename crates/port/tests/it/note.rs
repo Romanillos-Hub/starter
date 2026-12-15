@@ -24,9 +24,10 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use common::file::{DEFAULT_MAX_UPLOAD_BYTES, LinkSigner};
-use domain::note::NoteEvent;
+use domain::note::{NoteEvent, NoteId};
 use domain::{
     UserId,
+    file::FileId,
     identity::{Email, Locale, PlainPassword, RoleName},
 };
 use http_body_util::BodyExt;
@@ -164,8 +165,8 @@ impl World {
     }
 
     /// Write a note and return its id.
-    async fn write(&self, bearer: &str, title: &str, body: &str) -> Uuid {
-        let id = Uuid::now_v7();
+    async fn write(&self, bearer: &str, title: &str, body: &str) -> NoteId {
+        let id = NoteId::generate();
         let (status, _, _) = self
             .call(
                 Method::POST,
@@ -186,7 +187,7 @@ impl World {
         body.as_array().unwrap().clone()
     }
 
-    fn events_for(&self, id: Uuid) -> Vec<String> {
+    fn events_for(&self, id: NoteId) -> Vec<String> {
         self.notes
             .outbox()
             .into_iter()
@@ -205,7 +206,7 @@ fn titles(notes: &[Value]) -> Vec<&str> {
 async fn writing_a_note_answers_201_with_its_location() {
     let w = World::new();
     let ana = w.sign_in("member").await;
-    let id = Uuid::now_v7();
+    let id = NoteId::generate();
     let (status, location, _) = w
         .call(
             Method::POST,
@@ -349,7 +350,7 @@ async fn invalid_notes_are_refused_with_a_slug_and_its_params() {
                 Method::POST,
                 "/api/notes",
                 Some(&ana),
-                Some(json!({ "id": Uuid::now_v7(), "title": title, "body": body })),
+                Some(json!({ "id": NoteId::generate(), "title": title, "body": body })),
             )
             .await;
         assert_eq!(
@@ -499,7 +500,7 @@ async fn writing_the_same_id_twice_is_409() {
 #[tokio::test]
 async fn without_a_token_every_operation_is_401() {
     let w = World::new();
-    let id = Uuid::now_v7();
+    let id = NoteId::generate();
     for (method, path) in [
         (Method::GET, "/api/notes".to_owned()),
         (Method::POST, "/api/notes".to_owned()),
@@ -534,10 +535,22 @@ async fn a_malformed_request_is_400_invalid_request() {
             Some(json!({ "id": "nope", "title": "x", "body": "" })),
         ),
         (Method::POST, "/api/notes".to_owned(), None),
-        (Method::GET, "/api/notes/not-a-uuid".to_owned(), None),
+        // An id has one form: not another entity's, nor a bare UUID.
+        (
+            Method::POST,
+            "/api/notes".to_owned(),
+            Some(json!({ "id": FileId::generate(), "title": "x", "body": "" })),
+        ),
+        (Method::GET, "/api/notes/not-an-id".to_owned(), None),
+        (
+            Method::GET,
+            format!("/api/notes/{}", FileId::generate()),
+            None,
+        ),
+        (Method::GET, format!("/api/notes/{}", Uuid::now_v7()), None),
         (
             Method::PUT,
-            format!("/api/notes/{}", Uuid::now_v7()),
+            format!("/api/notes/{}", NoteId::generate()),
             Some(json!({ "title": "x" })),
         ),
     ];
@@ -555,7 +568,7 @@ async fn a_malformed_request_is_400_invalid_request() {
 async fn the_request_id_becomes_the_events_correlation_id() {
     let w = World::new();
     let ana = w.sign_in("member").await;
-    let id = Uuid::now_v7();
+    let id = NoteId::generate();
     let req = Request::builder()
         .method(Method::POST)
         .uri("/api/notes")

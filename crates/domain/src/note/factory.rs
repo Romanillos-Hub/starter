@@ -24,8 +24,8 @@ impl Note {
             updated_at: now,
         };
         let event = NoteEvent::Written(NoteWritten {
-            note_id: id.as_uuid(),
-            owner_id: by.id.as_uuid(),
+            note_id: id,
+            owner_id: by.id,
         });
         (note, vec![event])
     }
@@ -54,7 +54,6 @@ impl Note {
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
 
     use super::*;
     use crate::Role;
@@ -62,7 +61,7 @@ mod tests {
     #[test]
     fn writing_makes_the_writer_the_owner_and_records_it() {
         let ana = Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role: Role::Member,
         };
         let at = OffsetDateTime::now_utc();
@@ -78,8 +77,8 @@ mod tests {
         assert_eq!(
             events,
             vec![NoteEvent::Written(NoteWritten {
-                note_id: note.id().as_uuid(),
-                owner_id: ana.id.as_uuid(),
+                note_id: note.id(),
+                owner_id: ana.id,
             })]
         );
     }
