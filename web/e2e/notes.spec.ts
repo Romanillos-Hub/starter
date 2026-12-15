@@ -17,8 +17,8 @@ test("write a note, find it in the list, read it, edit it and delete it", async 
   );
   await expect(page.getByText("Pan\nLeche")).toBeVisible();
   const id = page.url().split("/").pop() as string;
-  // The client chose the id: a UUID v7 (version nibble 7).
-  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  // The client chose the id: `note_` and a shortuuid.
+  expect(id).toMatch(/^note_[2-9A-HJ-NP-Za-km-z]{22}$/);
 
   // List
   await page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: "Notas" }).click();
@@ -76,12 +76,12 @@ test("a note that does not exist is not found inside the shell, saying what was 
   page,
 }) => {
   await signIn(page);
-  for (const id of ["0190f5a0-0000-7000-8000-000000000000", "not-a-note-id"]) {
+  for (const id of ["note_2HtQUwPKVvfDfZquL3oTVM", "file_2HtQUwPKVvfDfZquL3oTVM", "not-a-note-id"]) {
     await page.goto(`/app/notes/${id}`);
     await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" }), id).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Navegación" })).toBeVisible();
   }
-  await page.goto("/app/notes/0190f5a0-0000-7000-8000-000000000000/edit");
+  await page.goto("/app/notes/note_2HtQUwPKVvfDfZquL3oTVM/edit");
   await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" })).toBeVisible();
   await page.getByRole("link", { name: "Ver las notas" }).click();
   await expect(page).toHaveURL(/\/app\/notes$/);

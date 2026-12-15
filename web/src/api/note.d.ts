@@ -14,7 +14,7 @@ export interface paths {
         /** The notes the caller may see, most recently updated first. */
         get: operations["listNotes"];
         put?: never;
-        /** Write a new note. The client chooses the id (UUID v7 recommended). */
+        /** Write a new note. The client chooses the id (`note_` and the shortuuid of a UUID v7). */
         post: operations["writeNote"];
         delete?: never;
         options?: never;
@@ -27,7 +27,11 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -48,21 +52,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description `note_`, then a UUID (v7 recommended) written as a shortuuid.
+         * @example note_2HtQUwPKVvfDfZquL3oTVM
+         */
+        NoteId: string;
         Note: {
-            /** Format: uuid */
-            id: string;
+            id: components["schemas"]["NoteId"];
             title: string;
             body: string;
-            /** Format: uuid */
-            ownerId: string;
+            ownerId: components["schemas"]["UserId"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
         };
         WriteNote: {
-            /** Format: uuid */
-            id: string;
+            id: components["schemas"]["NoteId"];
             /** @description Trimmed by the server. */
             title: string;
             body: string;
@@ -72,6 +78,11 @@ export interface components {
             title: string;
             body: string;
         };
+        /**
+         * @description A person's id.
+         * @example user_2HtQUwPKVvfDfZquL3oTVM
+         */
+        UserId: string;
         Error: {
             /** @description Stable identifier; translate this. */
             slug: string;
@@ -106,7 +117,11 @@ export interface components {
         };
     };
     parameters: {
-        /** @description The resource's id, chosen by the client when it was created. */
+        /**
+         * @description The resource's id, chosen by the client when it was created:
+         *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+         *     resource's prefix is a 400.
+         */
         Id: string;
     };
     requestBodies: never;
@@ -169,7 +184,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -195,7 +214,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -224,7 +247,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;

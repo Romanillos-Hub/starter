@@ -1,6 +1,6 @@
 use app::{blob_key, command::UploadFile, query::GetFile, storage::FileStorage};
 use bytes::Bytes;
-use domain::file::{BlobId, FileError, FileEvent, FileId, FileName};
+use domain::file::{FileError, FileEvent, FileId, FileName};
 
 use crate::memory_application::{MemoryApplication, member};
 
@@ -19,13 +19,13 @@ async fn the_bytes_are_stored_and_the_uploader_owns_the_record() {
         })
         .await
         .unwrap();
-    assert_eq!(file.owner_id, ana.id.as_uuid());
+    assert_eq!(file.owner_id, ana.id);
     assert_eq!((file.name.as_str(), file.size), ("acta.txt", 4));
     assert!(
         file.content_type.starts_with("text/plain"),
         "decided from the bytes"
     );
-    let key = blob_key(file_id, BlobId::from_uuid(file.blob_id)).unwrap();
+    let key = blob_key(file_id, file.blob_id).unwrap();
     assert_eq!(
         m.storage.get(&key).await.unwrap(),
         Bytes::from_static(b"hola")

@@ -1,0 +1,23 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# Ids that more than one spec uses (hub-backend, references/openapi.md,
+# "Ids"). Every id is `<prefix>_<shortuuid>`: a prefix of 2 to 4 letters that
+# says what it names, then a UUID in the 22 characters of the Python
+# `shortuuid` package. An id only one spec uses is defined in that spec.
+# Not an API itself: it has no paths, and the generators only read the specs
+# in the folder above, which point here with
+#   $ref: "./component/id.yaml#/components/schemas/<name>"
+openapi: 3.1.0
+info:
+  title: Id components
+  version: 0.1.0
+paths: {}
+components:
+  schemas:
+    UserId:
+      type: string
+      pattern: "^user_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: A person's id.
+      examples: [user_2HtQUwPKVvfDfZquL3oTVM]

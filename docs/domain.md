@@ -26,7 +26,7 @@ real stories arrive, model them here (hub-backend skill,
 
 - **identity** (copied from the hub-backend skill): accounts, roles, sign-in
   and sign-out (`/oauth/token`, `/oauth/revoke`), `GET /api/me`, and the
-  first admin from `BOOTSTRAP_ADMIN_*`. Other contexts never import it: they
+  first admin from `BOOTSTRAP_ADMIN_*`. A user's id is `user_...`. Other contexts never import it: they
   read the user id (`sub`) and role names from the access token.
 - **notes**: the example. Knows the roles `admin` and `member`; any other
   role name grants nothing.
@@ -38,6 +38,7 @@ real stories arrive, model them here (hub-backend skill,
 
 ### Note (notes)
 
+- Id: `note_...` (every id is a prefix and a shortuuid; stored as a UUID).
 - Commands: `WriteNote` (client-chosen id), `EditNote`, `DeleteNote`.
 - Rules (`features/notes.feature`):
   - the title is required and has at most 120 characters, after trimming;
@@ -59,6 +60,7 @@ real stories arrive, model them here (hub-backend skill,
 
 ### StoredFile (files)
 
+- Id: `file_...`; each stored version of its bytes is a `blob_...`.
 - Commands: `UploadFile` (client-chosen id), `ReplaceFile`, `DeleteFile`,
   and `RemoveBlob` (from the policy below).
 - Rules (`features/files.feature`):

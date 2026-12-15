@@ -14,7 +14,7 @@ export interface paths {
         /** The files the caller may see, most recently changed first. */
         get: operations["listFiles"];
         put?: never;
-        /** Upload a new file. The client chooses the id (UUID v7 recommended). */
+        /** Upload a new file. The client chooses the id (`file_` and the shortuuid of a UUID v7). */
         post: operations["uploadFile"];
         delete?: never;
         options?: never;
@@ -27,7 +27,11 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -48,7 +52,11 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -68,7 +76,11 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -94,7 +106,11 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
                 /** @description The signed part of a link from `getFileLinks`. */
                 token: string;
@@ -115,9 +131,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description `file_`, then a UUID (v7 recommended) written as a shortuuid.
+         * @example file_2HtQUwPKVvfDfZquL3oTVM
+         */
+        FileId: string;
         File: {
-            /** Format: uuid */
-            id: string;
+            id: components["schemas"]["FileId"];
             /** @description The name it was uploaded with */
             name: string;
             /** @description Decided by the server from the bytes. */
@@ -126,16 +146,14 @@ export interface components {
             size: number;
             /** @description The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link. */
             previewable: boolean;
-            /** Format: uuid */
-            ownerId: string;
+            ownerId: components["schemas"]["UserId"];
             /** Format: date-time */
             uploadedAt: string;
             /** Format: date-time */
             updatedAt: string;
         };
         UploadFile: {
-            /** Format: uuid */
-            id: string;
+            id: components["schemas"]["FileId"];
             /**
              * Format: binary
              * @description At most `maxBytes` (10 MB by default). Its file name is kept, without any path.
@@ -154,6 +172,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /**
+         * @description A person's id.
+         * @example user_2HtQUwPKVvfDfZquL3oTVM
+         */
+        UserId: string;
         Error: {
             /** @description Stable identifier; translate this. */
             slug: string;
@@ -188,7 +211,11 @@ export interface components {
         };
     };
     parameters: {
-        /** @description The resource's id, chosen by the client when it was created. */
+        /**
+         * @description The resource's id, chosen by the client when it was created:
+         *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+         *     resource's prefix is a 400.
+         */
         Id: string;
     };
     requestBodies: never;
@@ -253,7 +280,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -279,7 +310,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -303,7 +338,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -334,7 +373,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
             };
             cookie?: never;
@@ -360,7 +403,11 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The resource's id, chosen by the client when it was created. */
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
                 id: components["parameters"]["Id"];
                 /** @description The signed part of a link from `getFileLinks`. */
                 token: string;

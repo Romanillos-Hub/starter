@@ -21,7 +21,7 @@ impl RevokeAllHandler {
     }
 
     #[tracing::instrument(name = "command.revoke_all", skip_all, err,
-        fields(user_id = %cmd.user_id.as_uuid()))]
+        fields(user_id = %cmd.user_id))]
     pub async fn handle(&self, cmd: RevokeAll) -> Result<(), IdentityError> {
         self.refresh.revoke_user(cmd.user_id).await
     }

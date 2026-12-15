@@ -139,7 +139,7 @@ async fn password_grant_issues_a_verifiable_token_with_roles() {
         .await
         .unwrap();
     let claims = verify(&w, &pair.access_token);
-    assert_eq!(claims.sub, id.as_uuid());
+    assert_eq!(claims.sub, id);
     assert_eq!(claims.roles, vec!["staff"]);
     assert_eq!(claims.exp - claims.iat, 600);
     assert_eq!(pair.expires_in, 600);
@@ -502,7 +502,7 @@ async fn me_returns_the_caller() {
     assert_eq!(
         body,
         serde_json::json!({
-            "id": id.as_uuid(),
+            "id": id,
             "email": "ana@example.es",
             "roles": ["admin", "member"],
         })

@@ -29,7 +29,7 @@ async fn the_writer_owns_the_new_note_and_it_is_recorded() {
         })
         .await
         .unwrap();
-    assert_eq!(note.owner_id, ana.id.as_uuid());
+    assert_eq!(note.owner_id, ana.id);
     assert_eq!(note.title, "Lista de la compra");
     let names: Vec<_> = m.notes.outbox().into_iter().map(|e| e.name).collect();
     assert_eq!(names, [NoteEvent::WRITTEN]);

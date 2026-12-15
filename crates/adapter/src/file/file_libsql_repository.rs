@@ -109,12 +109,12 @@ impl Row {
 
     fn into_view(self) -> Result<FileView, FileError> {
         Ok(FileView {
-            id: self.id,
-            owner_id: self.owner,
+            id: FileId::from_uuid(self.id),
+            owner_id: UserId::from_uuid(self.owner),
             name: self.name,
             content_type: self.content_type,
             size: self.size,
-            blob_id: self.blob,
+            blob_id: BlobId::from_uuid(self.blob),
             uploaded_at: from_text(&self.uploaded_at)?,
             updated_at: from_text(&self.updated_at)?,
         })

@@ -23,8 +23,8 @@ impl Note {
         self.body = body;
         self.updated_at = now;
         vec![NoteEvent::Edited(NoteEdited {
-            note_id: self.id.as_uuid(),
-            edited_by: by.id.as_uuid(),
+            note_id: self.id,
+            edited_by: by.id,
         })]
     }
 
@@ -32,23 +32,22 @@ impl Note {
     /// removes the row and stores this event in the same transaction.
     pub fn delete(&self, by: &Actor) -> Vec<NoteEvent> {
         vec![NoteEvent::Deleted(NoteDeleted {
-            note_id: self.id.as_uuid(),
-            owner_id: self.owner.as_uuid(),
-            deleted_by: by.id.as_uuid(),
+            note_id: self.id,
+            owner_id: self.owner,
+            deleted_by: by.id,
         })]
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
 
     use super::*;
     use crate::{Role, UserId, note::NoteId};
 
     fn person(role: Role) -> Actor {
         Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role,
         }
     }
@@ -103,9 +102,9 @@ mod tests {
         assert_eq!(
             note.delete(&admin),
             vec![NoteEvent::Deleted(NoteDeleted {
-                note_id: note.id().as_uuid(),
-                owner_id: ana.id.as_uuid(),
-                deleted_by: admin.id.as_uuid(),
+                note_id: note.id(),
+                owner_id: ana.id,
+                deleted_by: admin.id,
             })]
         );
     }

@@ -39,7 +39,7 @@ the app updates in place on every frontend change. Emails land in Mailpit at
 
 | Path | What | Conventions |
 |---|---|---|
-| `api/openapi/` | the HTTP contract, one file per resource; `component/` holds what they share (security, parameters, errors) | hub-backend |
+| `api/openapi/` | the HTTP contract, one file per resource; `component/` holds what they share (security, parameters, ids, errors) | hub-backend |
 | `crates/` | one crate per layer: `common`, `domain`, `app`, `adapter`, `port`, and `service` (the binary) | hub-backend |
 | `crates/domain/src/` | one module per entity: `note.rs` (the entity) + `note/factory.rs`, `note/update.rs`, a file per value object, events, errors, repository | hub-backend |
 | `crates/app/src/` | `command/` and `query/` (one file per operation, named as the API names it: `get_note.rs`, `list_notes.rs`...), `io/` (what they return), outbound ports (`storage.rs`, `password_hasher.rs`...); tests in `tests/it/`, one per operation, over the memory adapters | hub-backend |

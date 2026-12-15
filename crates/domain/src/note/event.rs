@@ -1,27 +1,29 @@
 //! Domain events are facts in the past tense. They are a wire contract, so
-//! they carry primitives (not value objects) and are the only domain types
-//! that derive serde. Never rename one in production: add `...V2`.
+//! they carry primitives and ids, never other value objects. Besides the ids,
+//! they are the only domain types that derive serde. Never rename one in production: add `...V2`.
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
+
+use super::NoteId;
+use crate::UserId;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteWritten {
-    pub note_id: Uuid,
-    pub owner_id: Uuid,
+    pub note_id: NoteId,
+    pub owner_id: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteEdited {
-    pub note_id: Uuid,
+    pub note_id: NoteId,
     /// The owner, or an admin.
-    pub edited_by: Uuid,
+    pub edited_by: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteDeleted {
-    pub note_id: Uuid,
-    pub owner_id: Uuid,
-    pub deleted_by: Uuid,
+    pub note_id: NoteId,
+    pub owner_id: UserId,
+    pub deleted_by: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq)]

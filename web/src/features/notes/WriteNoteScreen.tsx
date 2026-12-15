@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { uuidv7 } from "@/lib/uuid";
+import { newId } from "@/lib/prefixed-id";
 import { NoteForm } from "./NoteForm";
 import { useWriteNote } from "./queries";
 
-/** A new note. The id is chosen here (UUID v7), as hub commands expect. */
+/** A new note. The id is chosen here (`note_...`), as hub commands expect. */
 export function WriteNoteScreen({
   cancel,
   onWritten,
@@ -23,7 +23,7 @@ export function WriteNoteScreen({
         cancel={cancel}
         onSubmit={async (note) => {
           // A new id on every attempt: one that already exists is never sent twice.
-          const id = uuidv7();
+          const id = newId("note");
           await write.mutateAsync({ id, ...note });
           await onWritten(id, note.title);
         }}

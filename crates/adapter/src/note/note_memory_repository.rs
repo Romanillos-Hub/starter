@@ -36,8 +36,8 @@ impl NoteMemoryRepository {
 
 fn view(note: &Note) -> NoteView {
     NoteView {
-        id: note.id().as_uuid(),
-        owner_id: note.owner().as_uuid(),
+        id: note.id(),
+        owner_id: note.owner(),
         title: note.title().as_str().to_owned(),
         body: note.body().as_str().to_owned(),
         created_at: note.created_at(),

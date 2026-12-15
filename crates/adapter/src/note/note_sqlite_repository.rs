@@ -71,8 +71,8 @@ fn to_view(
     (id, owner_id, title, body, created_at, updated_at): Row,
 ) -> Result<NoteView, NoteError> {
     Ok(NoteView {
-        id,
-        owner_id,
+        id: NoteId::from_uuid(id),
+        owner_id: UserId::from_uuid(owner_id),
         title,
         body,
         created_at: from_text(&created_at)?,

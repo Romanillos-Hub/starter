@@ -20,14 +20,13 @@ pub fn can_access(actor: &Actor, file: &StoredFile) -> Result<(), FileError> {
 #[cfg(test)]
 mod tests {
     use time::OffsetDateTime;
-    use uuid::Uuid;
 
     use super::*;
     use crate::file::{Content, FileId};
 
     fn person(role: Role) -> Actor {
         Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role,
         }
     }
