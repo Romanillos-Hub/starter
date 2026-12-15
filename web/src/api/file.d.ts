@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The files the caller may see, most recently changed first. */
+        /** The files the caller may see, most recently changed first. A page at a time. */
         get: operations["listFiles"];
         put?: never;
         /** Upload a new file. The client chooses the id (`file_` and the shortuuid of a UUID v7). */
@@ -152,6 +152,10 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        FilePage: {
+            items: components["schemas"]["File"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
         UploadFile: {
             id: components["schemas"]["FileId"];
             /**
@@ -172,6 +176,15 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /**
+         * @description A position in the list. Opaque: send it back as it came, never build,
+         *     read or store it. On an answer it is absent when there is nothing more.
+         *
+         *     An item changed while the pages are being read moves to the top of the
+         *     list: it is never repeated, but if its page had not been read yet it is
+         *     only seen by starting again without a cursor.
+         */
+        Cursor: string;
         /**
          * @description A person's id.
          * @example user_2HtQUwPKVvfDfZquL3oTVM
@@ -211,6 +224,14 @@ export interface components {
         };
     };
     parameters: {
+        /** @description How many items at most. A value out of range is brought into it, not refused. */
+        Limit: number;
+        /**
+         * @description Where to go on from: the `nextCursor` of the previous page. Absent,
+         *     the list starts at its newest item. One the server did not write is
+         *     a 400 `invalid-request`.
+         */
+        Cursor: components["schemas"]["Cursor"];
         /**
          * @description The resource's id, chosen by the client when it was created:
          *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
@@ -226,22 +247,32 @@ export type $defs = Record<string, never>;
 export interface operations {
     listFiles: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How many items at most. A value out of range is brought into it, not refused. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Where to go on from: the `nextCursor` of the previous page. Absent,
+                 *     the list starts at its newest item. One the server did not write is
+                 *     a 400 `invalid-request`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The files. */
+            /** @description One page of files. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["File"][];
+                    "application/json": components["schemas"]["FilePage"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };

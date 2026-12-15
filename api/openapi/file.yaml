@@ -30,15 +30,17 @@ paths:
     get:
       operationId: listFiles
       tags: [Files]
-      summary: The files the caller may see, most recently changed first.
+      summary: The files the caller may see, most recently changed first. A page at a time.
+      parameters:
+        - $ref: "./component/pagination.yaml#/components/parameters/Limit"
+        - $ref: "./component/pagination.yaml#/components/parameters/Cursor"
       responses:
         "200":
-          description: The files.
+          description: One page of files.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/File" }
+              schema: { $ref: "#/components/schemas/FilePage" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
     post:
@@ -185,6 +187,12 @@ components:
         ownerId: { $ref: "./component/id.yaml#/components/schemas/UserId" }
         uploadedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    FilePage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/File" } }
+        nextCursor: { $ref: "./component/pagination.yaml#/components/schemas/Cursor" }
     UploadFile:
       type: object
       required: [id, file]

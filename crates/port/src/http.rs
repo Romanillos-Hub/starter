@@ -5,6 +5,8 @@
 pub mod file;
 pub mod identity;
 pub mod note;
+mod page_query;
+mod page_response;
 
 use std::sync::Arc;
 

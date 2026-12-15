@@ -91,9 +91,11 @@ real stories arrive, model them here (hub-backend skill,
 
 ## Read models
 
-- `visible_to(actor)` (query `list_notes`): the actor's notes, or every
-  note for an admin, most recently updated first (ties: newest id first).
-  Filtered in SQL.
+- `visible_to(actor, page)` (query `list_notes`): the actor's notes, or every
+  note for an admin, most recently updated first (ties: newest id first),
+  a page at a time (`common::paginate`). Filtered in SQL. A note edited while
+  someone is paging moves to the top: it is never repeated, but if it had not
+  been reached it is only seen when the list is read again.
 - `by_id(id, actor)` (query `get_note`): one note, `NotFound` unless
   `may_access`.
 - Files: `list_files` and `get_file` the same way over `FileReadModel`;

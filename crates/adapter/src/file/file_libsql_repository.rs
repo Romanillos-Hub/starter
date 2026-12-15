@@ -16,7 +16,10 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 
 use app::{io::FileView, query::FileReadModel};
-use common::messaging::to_envelopes;
+use common::{
+    messaging::to_envelopes,
+    paginate::{Cursor, Page, PageRequest},
+};
 use domain::{
     Actor, Role, UserId,
     file::{
@@ -322,26 +325,50 @@ impl FileRepository for FileLibsqlRepository {
     }
 }
 
+/// Where a file is in the list: what `visible_to` orders by.
+fn position(file: &FileView) -> Cursor {
+    Cursor {
+        at: file.updated_at,
+        id: file.id.as_uuid(),
+    }
+}
+
 #[async_trait]
 impl FileReadModel for FileLibsqlRepository {
-    async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
+    async fn visible_to(
+        &self,
+        actor: &Actor,
+        page: PageRequest,
+    ) -> Result<Page<FileView>, FileError> {
         let conn = self.conn()?;
+        let after = page.after();
+        let (at, id, limit) = (to_text(after.at)?, blob(after.id), page.fetch());
         let rows = if actor.role == Role::Admin {
             fetch_all(
                 &conn,
-                &format!("{SELECT} ORDER BY updated_at DESC, id DESC"),
-                (),
+                &format!(
+                    "{SELECT} WHERE (updated_at, id) < (?1, ?2)
+                     ORDER BY updated_at DESC, id DESC LIMIT ?3"
+                ),
+                params![at, id, limit],
             )
             .await?
         } else {
             fetch_all(
                 &conn,
-                &format!("{SELECT} WHERE owner_id = ?1 ORDER BY updated_at DESC, id DESC"),
-                [blob(actor.id.as_uuid())],
+                &format!(
+                    "{SELECT} WHERE owner_id = ?1 AND (updated_at, id) < (?2, ?3)
+                     ORDER BY updated_at DESC, id DESC LIMIT ?4"
+                ),
+                params![blob(actor.id.as_uuid()), at, id, limit],
             )
             .await?
         };
-        rows.into_iter().map(Row::into_view).collect()
+        let files = rows
+            .into_iter()
+            .map(Row::into_view)
+            .collect::<Result<_, _>>()?;
+        Ok(Page::from_fetched(page, files, position))
     }
 
     async fn by_id(&self, id: FileId, actor: &Actor) -> Result<FileView, FileError> {

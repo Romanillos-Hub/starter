@@ -4,6 +4,8 @@
   },
   "common": {
     "retry": "Reintentar",
+    "loadMore": "Cargar más",
+    "loadingMore": "Cargando…",
     "close": "Cerrar",
     "saving": "Guardando…",
     "deleting": "Borrando…",
@@ -106,6 +108,7 @@
     "new": "Escribir una nota",
     "loading": "Cargo las notas…",
     "loadError": "No he podido cargar las notas.",
+    "moreError": "No he podido cargar más notas.",
     "empty": {
       "title": "Aún no hay notas",
       "body": "Escribe la primera y aparecerá aquí."
@@ -146,6 +149,7 @@
     "new": "Subir un archivo",
     "loading": "Cargo los archivos…",
     "loadError": "No he podido cargar los archivos.",
+    "moreError": "No he podido cargar más archivos.",
     "empty": {
       "title": "Aún no hay archivos",
       "body": "Sube el primero y aparecerá aquí."

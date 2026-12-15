@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { data, notesApi } from "@/api";
 import type { components } from "@/api/note";
 
@@ -17,9 +17,14 @@ const keys = {
   one: (id: string) => ["notes", "one", id] as const,
 };
 
-export const notesQuery = queryOptions({
+/** The list, a page at a time; `data` is every row loaded so far. */
+export const notesQuery = infiniteQueryOptions({
   queryKey: keys.list,
-  queryFn: ({ signal }) => data(notesApi.GET("/notes", { signal })),
+  queryFn: ({ pageParam, signal }) =>
+    data(notesApi.GET("/notes", { params: { query: { cursor: pageParam } }, signal })),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (page) => page.nextCursor,
+  select: ({ pages }) => pages.flatMap((page) => page.items),
 });
 
 export const noteQuery = (id: string) =>

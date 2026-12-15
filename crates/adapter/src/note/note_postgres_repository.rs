@@ -9,7 +9,10 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 
 use app::{io::NoteView, query::NoteReadModel};
-use common::messaging::to_envelopes;
+use common::{
+    messaging::to_envelopes,
+    paginate::{Cursor, Page, PageRequest},
+};
 use domain::{
     Actor, Role, UserId,
     note::{
@@ -178,23 +181,47 @@ impl NoteRepository for NotePostgresRepository {
     }
 }
 
+/// Where a note is in the list: what `visible_to` orders by.
+fn position(note: &NoteView) -> Cursor {
+    Cursor {
+        at: note.updated_at,
+        id: note.id.as_uuid(),
+    }
+}
+
 #[async_trait]
 impl NoteReadModel for NotePostgresRepository {
-    async fn visible_to(&self, actor: &Actor) -> Result<Vec<NoteView>, NoteError> {
+    async fn visible_to(
+        &self,
+        actor: &Actor,
+        page: PageRequest,
+    ) -> Result<Page<NoteView>, NoteError> {
+        let after = page.after();
         let rows: Vec<Row> = if actor.role == Role::Admin {
-            sqlx::query_as(select!("ORDER BY updated_at DESC, id DESC"))
-                .fetch_all(&self.pool)
-                .await
+            sqlx::query_as(select!(
+                "WHERE (updated_at, id) < ($1, $2)
+                 ORDER BY updated_at DESC, id DESC LIMIT $3"
+            ))
+            .bind(after.at)
+            .bind(after.id)
+            .bind(i64::from(page.fetch()))
+            .fetch_all(&self.pool)
+            .await
         } else {
             sqlx::query_as(select!(
-                "WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC"
+                "WHERE owner_id = $1 AND (updated_at, id) < ($2, $3)
+                 ORDER BY updated_at DESC, id DESC LIMIT $4"
             ))
             .bind(actor.id.as_uuid())
+            .bind(after.at)
+            .bind(after.id)
+            .bind(i64::from(page.fetch()))
             .fetch_all(&self.pool)
             .await
         }
         .map_err(NoteError::infra)?;
-        Ok(rows.into_iter().map(to_view).collect())
+        let notes = rows.into_iter().map(to_view).collect();
+        Ok(Page::from_fetched(page, notes, position))
     }
 
     async fn by_id(&self, id: NoteId, actor: &Actor) -> Result<NoteView, NoteError> {
