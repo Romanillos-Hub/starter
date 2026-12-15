@@ -23,8 +23,7 @@ script/with-services.sh "$name" cargo llvm-cov --workspace \
 cargo llvm-cov report --html --output-dir target/coverage/html \
   --ignore-filename-regex '(/tests/|/build\.rs$|libsql_build\.rs$)' >/dev/null
 
-# Frontend unit tests.
-pnpm --dir web install --frozen-lockfile >/dev/null
-pnpm --dir web coverage
+# Frontend unit tests. From inside web/, so corepack runs the pnpm it pins.
+(cd web && pnpm install --frozen-lockfile >/dev/null && pnpm coverage)
 
 python3 -I -B script/badges.py --coverage target/coverage/rust.json web/coverage/coverage-summary.json
