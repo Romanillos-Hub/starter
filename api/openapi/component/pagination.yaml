@@ -1,0 +1,41 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+#
+# How every list is read a page at a time (hub-backend,
+# references/openapi.md). A list operation takes both parameters and answers
+# a named object of its own spec (`NotePage`) with `items` and, unless it is
+# the last page, `nextCursor`.
+# Not an API itself: it has no paths, and the generators only read the specs
+# in the folder above, which point here with
+#   $ref: "./component/pagination.yaml#/components/<kind>/<name>"
+openapi: 3.1.0
+info:
+  title: Pagination components
+  version: 0.1.0
+paths: {}
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: How many items at most. A value out of range is brought into it, not refused.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        Where to go on from: the `nextCursor` of the previous page. Absent,
+        the list starts at its newest item. One the server did not write is
+        a 400 `invalid-request`.
+      schema: { $ref: "#/components/schemas/Cursor" }
+  schemas:
+    Cursor:
+      type: string
+      description: |
+        A position in the list. Opaque: send it back as it came, never build,
+        read or store it. On an answer it is absent when there is nothing more.
+
+        An item changed while the pages are being read moves to the top of the
+        list: it is never repeated, but if its page had not been read yet it is
+        only seen by starting again without a cursor.

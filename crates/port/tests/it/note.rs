@@ -184,7 +184,7 @@ impl World {
             .call(Method::GET, "/api/notes", Some(bearer), None)
             .await;
         assert_eq!(status, StatusCode::OK);
-        body.as_array().unwrap().clone()
+        body["items"].as_array().unwrap().clone()
     }
 
     fn events_for(&self, id: NoteId) -> Vec<String> {
@@ -248,6 +248,38 @@ async fn the_list_shows_my_notes_most_recently_edited_first() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(titles(&w.list(&ana).await), ["Lunes", "Martes"]);
+}
+
+// scenario: notes / Si tengo muchas notas, las veo por partes
+#[tokio::test]
+async fn the_cursor_of_a_page_leads_to_the_next_until_there_is_none() {
+    let w = World::new();
+    let ana = w.sign_in("member").await;
+    for n in 0..51 {
+        // Several notes share each second.
+        if n % 4 == 0 {
+            w.tick();
+        }
+        w.write(&ana, &format!("Nota {n}"), "").await;
+    }
+    let get = async |query: &str| {
+        let path = format!("/api/notes{query}");
+        let (status, _, page) = w.call(Method::GET, &path, Some(&ana), None).await;
+        assert_eq!(status, StatusCode::OK);
+        page
+    };
+
+    let first = get("").await;
+    assert_eq!(first["items"].as_array().unwrap().len(), 50, "the default");
+    let cursor = first["nextCursor"].as_str().unwrap();
+    let last = get(&format!("?cursor={cursor}")).await;
+    assert_eq!(titles(last["items"].as_array().unwrap()), ["Nota 0"]);
+    assert!(last.get("nextCursor").is_none(), "absent, not null");
+
+    let two = get("?limit=2").await;
+    assert_eq!(two["items"].as_array().unwrap().len(), 2);
+    let all = get("?limit=100000").await;
+    assert_eq!(all["items"].as_array().unwrap().len(), 51);
 }
 
 // scenario: notes / Leo una de mis notas
@@ -542,6 +574,14 @@ async fn a_malformed_request_is_400_invalid_request() {
             Some(json!({ "id": FileId::generate(), "title": "x", "body": "" })),
         ),
         (Method::GET, "/api/notes/not-an-id".to_owned(), None),
+        (Method::GET, "/api/notes?cursor=nope".to_owned(), None),
+        (Method::GET, "/api/notes?cursor=".to_owned(), None),
+        (
+            Method::GET,
+            format!("/api/notes?cursor={}", Uuid::now_v7()),
+            None,
+        ),
+        (Method::GET, "/api/notes?limit=many".to_owned(), None),
         (
             Method::GET,
             format!("/api/notes/{}", FileId::generate()),

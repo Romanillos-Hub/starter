@@ -35,7 +35,7 @@ pub use uuid::Uuid;
 const ALPHABET: &[u8; 57] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const BASE: u128 = ALPHABET.len() as u128;
 /// What 128 bits need in base 57.
-const LEN: usize = 22;
+pub(crate) const LEN: usize = 22;
 
 /// The text is not an id of the expected kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -44,19 +44,31 @@ pub struct ParseIdError {
     prefix: &'static str,
 }
 
+/// 128 bits as `LEN` letters and digits, always the same ones.
+pub(crate) fn to_short(mut number: u128) -> String {
+    let mut short = [ALPHABET[0]; LEN];
+    for place in short.iter_mut().rev() {
+        *place = ALPHABET[(number % BASE) as usize];
+        number /= BASE;
+    }
+    short.map(char::from).iter().collect()
+}
+
+/// The reverse of [`to_short`]; `None` for anything it does not write.
+pub(crate) fn from_short(short: &str) -> Option<u128> {
+    if short.len() != LEN {
+        return None;
+    }
+    short.bytes().try_fold(0u128, |number, letter| {
+        let digit = ALPHABET.binary_search(&letter).ok()?;
+        // Overflow: 22 letters can say a little more than 128 bits.
+        number.checked_mul(BASE)?.checked_add(digit as u128)
+    })
+}
+
 /// `<prefix>_<shortuuid>`. Used by the `prefixed_id!` types.
 pub fn format(prefix: &str, id: Uuid) -> String {
-    let mut short = [ALPHABET[0]; LEN];
-    let mut rest = id.as_u128();
-    for place in short.iter_mut().rev() {
-        *place = ALPHABET[(rest % BASE) as usize];
-        rest /= BASE;
-    }
-    let mut text = String::with_capacity(prefix.len() + 1 + LEN);
-    text.push_str(prefix);
-    text.push('_');
-    text.extend(short.map(char::from));
-    text
+    format!("{prefix}_{}", to_short(id.as_u128()))
 }
 
 /// The reverse of [`format`], and strict: every id has exactly one text
@@ -64,14 +76,7 @@ pub fn format(prefix: &str, id: Uuid) -> String {
 pub fn parse(prefix: &'static str, text: &str) -> Result<Uuid, ParseIdError> {
     text.strip_prefix(prefix)
         .and_then(|rest| rest.strip_prefix('_'))
-        .filter(|short| short.len() == LEN)
-        .and_then(|short| {
-            short.bytes().try_fold(0u128, |number, letter| {
-                let digit = ALPHABET.binary_search(&letter).ok()?;
-                // Overflow: 22 letters can say a little more than 128 bits.
-                number.checked_mul(BASE)?.checked_add(digit as u128)
-            })
-        })
+        .and_then(from_short)
         .map(Uuid::from_u128)
         .ok_or(ParseIdError { prefix })
 }

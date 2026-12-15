@@ -10,7 +10,7 @@ pub mod content; // what uploaded bytes are (sniffing), for any layer
 pub mod error; // ErrorKind and the slug contract; with `http`, ApiError
 pub mod health; // dependency checks; with `http`, /health and /healthz
 pub mod messaging; // event envelope, handler contract, retry, in-process bus
-pub mod paginate; // page requests and pages of results
+pub mod paginate; // page requests, pages of results and the cursor between them
 pub mod prefixed_id; // `note_<shortuuid>`: the id type every stored entity declares
 
 #[cfg(feature = "db")]

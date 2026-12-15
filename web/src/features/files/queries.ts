@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { data, filesApi, upload } from "@/api";
 import type { components } from "@/api/file";
 
@@ -22,9 +22,14 @@ const keys = {
   links: (id: string) => ["files", "links", id] as const,
 };
 
-export const filesQuery = queryOptions({
+/** The list, a page at a time; `data` is every row loaded so far. */
+export const filesQuery = infiniteQueryOptions({
   queryKey: keys.list,
-  queryFn: ({ signal }) => data(filesApi.GET("/files", { signal })),
+  queryFn: ({ pageParam, signal }) =>
+    data(filesApi.GET("/files", { params: { query: { cursor: pageParam } }, signal })),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (page) => page.nextCursor,
+  select: ({ pages }) => pages.flatMap((page) => page.items),
 });
 
 export const fileQuery = (id: string) =>

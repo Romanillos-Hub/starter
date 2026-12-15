@@ -4,6 +4,8 @@
   },
   "common": {
     "retry": "Try again",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
     "close": "Close",
     "saving": "Saving…",
     "deleting": "Deleting…",
@@ -106,6 +108,7 @@
     "new": "Write a note",
     "loading": "Loading the notes…",
     "loadError": "I couldn't load the notes.",
+    "moreError": "I couldn't load more notes.",
     "empty": {
       "title": "No notes yet",
       "body": "Write the first one and it will show up here."
@@ -146,6 +149,7 @@
     "new": "Upload a file",
     "loading": "Loading your files…",
     "loadError": "I couldn't load the files.",
+    "moreError": "I couldn't load more files.",
     "empty": {
       "title": "No files yet",
       "body": "Upload the first one and it will show up here."

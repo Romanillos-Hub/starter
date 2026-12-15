@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use super::NoteReadModel;
 use crate::io::NoteView;
+use common::paginate::{Page, PageRequest};
 use domain::{Actor, note::NoteError};
 
 pub struct ListNotes {
     pub actor: Actor,
+    pub page: PageRequest,
 }
 
 pub struct ListNotesHandler {
@@ -18,7 +20,7 @@ impl ListNotesHandler {
     }
 
     #[tracing::instrument(name = "query.list_notes", skip_all, err)]
-    pub async fn handle(&self, q: ListNotes) -> Result<Vec<NoteView>, NoteError> {
-        self.read_model.visible_to(&q.actor).await
+    pub async fn handle(&self, q: ListNotes) -> Result<Page<NoteView>, NoteError> {
+        self.read_model.visible_to(&q.actor, q.page).await
     }
 }

@@ -255,7 +255,7 @@ impl World {
     async fn list(&self, bearer: &str) -> Vec<Value> {
         let (status, _, body) = self.call(Method::GET, "/api/files", Some(bearer)).await;
         assert_eq!(status, StatusCode::OK);
-        body.as_array().unwrap().clone()
+        body["items"].as_array().unwrap().clone()
     }
 
     async fn links(&self, bearer: &str, id: FileId) -> Value {
@@ -395,6 +395,36 @@ async fn the_list_shows_own_files_most_recently_changed_first() {
     );
 
     assert_eq!(names(&w.list(&ana).await), vec!["lunes.txt", "martes.txt"]);
+}
+
+#[tokio::test]
+async fn the_list_is_read_a_page_at_a_time() {
+    let w = World::new();
+    let ana = w.sign_in("member").await;
+    for name in ["uno.txt", "dos.txt", "tres.txt"] {
+        w.upload(&ana, name, b"x").await;
+    }
+    let get = async |query: String| {
+        let path = format!("/api/files{query}");
+        let (status, _, page) = w.call(Method::GET, &path, Some(&ana)).await;
+        (status, page)
+    };
+    let (_, first) = get("?limit=2".to_owned()).await;
+    let cursor = first["nextCursor"].as_str().unwrap();
+    let (_, last) = get(format!("?limit=2&cursor={cursor}")).await;
+    assert!(last.get("nextCursor").is_none(), "absent, not null");
+    let names: Vec<&str> = [&first, &last]
+        .into_iter()
+        .flat_map(|page| page["items"].as_array().unwrap())
+        .map(|file| file["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["tres.txt", "dos.txt", "uno.txt"]);
+
+    let (status, error) = get("?cursor=nope".to_owned()).await;
+    assert_eq!(
+        (status, error["slug"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid-request"))
+    );
 }
 
 // scenario: files / Veo los detalles de uno de mis archivos

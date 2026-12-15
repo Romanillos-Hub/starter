@@ -7,7 +7,10 @@ use async_trait::async_trait;
 use common::messaging::Envelope;
 
 use app::{io::FileView, query::FileReadModel};
-use common::messaging::to_envelopes;
+use common::{
+    messaging::to_envelopes,
+    paginate::{Cursor, Page, PageRequest},
+};
 use domain::{
     Actor, Role,
     file::{
@@ -75,17 +78,32 @@ impl FileRepository for FileMemoryRepository {
     }
 }
 
+/// Where a file is in the list: what `visible_to` orders by.
+fn position(file: &FileView) -> Cursor {
+    Cursor {
+        at: file.updated_at,
+        id: file.id.as_uuid(),
+    }
+}
+
 #[async_trait]
 impl FileReadModel for FileMemoryRepository {
-    async fn visible_to(&self, actor: &Actor) -> Result<Vec<FileView>, FileError> {
+    async fn visible_to(
+        &self,
+        actor: &Actor,
+        page: PageRequest,
+    ) -> Result<Page<FileView>, FileError> {
         let state = self.state.lock().unwrap();
-        let mut files: Vec<&StoredFile> = state
+        let mut files: Vec<FileView> = state
             .files
             .values()
             .filter(|f| actor.role == Role::Admin || f.owner() == actor.id)
+            .map(view)
+            .filter(|f| position(f) < page.after())
             .collect();
-        files.sort_by_key(|f| std::cmp::Reverse((f.updated_at(), f.id())));
-        Ok(files.into_iter().map(view).collect())
+        files.sort_by_key(|f| std::cmp::Reverse(position(f)));
+        files.truncate(page.fetch() as usize);
+        Ok(Page::from_fetched(page, files, position))
     }
 
     async fn by_id(&self, id: FileId, actor: &Actor) -> Result<FileView, FileError> {

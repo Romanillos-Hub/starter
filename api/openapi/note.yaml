@@ -24,15 +24,17 @@ paths:
     get:
       operationId: listNotes
       tags: [Notes]
-      summary: The notes the caller may see, most recently updated first.
+      summary: The notes the caller may see, most recently updated first. A page at a time.
+      parameters:
+        - $ref: "./component/pagination.yaml#/components/parameters/Limit"
+        - $ref: "./component/pagination.yaml#/components/parameters/Cursor"
       responses:
         "200":
-          description: The notes.
+          description: One page of notes.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Note" }
+              schema: { $ref: "#/components/schemas/NotePage" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
     post:
@@ -119,6 +121,12 @@ components:
         ownerId: { $ref: "./component/id.yaml#/components/schemas/UserId" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    NotePage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Note" } }
+        nextCursor: { $ref: "./component/pagination.yaml#/components/schemas/Cursor" }
     WriteNote:
       type: object
       required: [id, title, body]

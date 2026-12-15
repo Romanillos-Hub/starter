@@ -14,7 +14,10 @@ use std::{any::Any, sync::Arc};
 
 use adapter::file::FileMemoryRepository;
 use app::query::FileReadModel;
-use common::clock::truncate_to_micros;
+use common::{
+    clock::truncate_to_micros,
+    paginate::{Cursor, PageRequest},
+};
 use domain::{
     Actor, Role, UserId,
     file::{
@@ -207,6 +210,24 @@ fn replace_with(by: Actor, name: &'static str, at: OffsetDateTime) -> UpdateFn<'
     })
 }
 
+/// Read `actor`'s whole list, `limit` at a time. Each cursor goes through its
+/// text form, as it does between two requests.
+async fn ids_by_page(b: &Backend, actor: &Actor, limit: u32) -> Vec<FileId> {
+    let mut ids = Vec::new();
+    let mut after: Option<Cursor> = None;
+    loop {
+        let request = PageRequest::new(Some(limit), after);
+        let page = b.read.visible_to(actor, request).await.unwrap();
+        ids.extend(page.items.iter().map(|file| file.id));
+        let Some(next) = page.next else {
+            return ids;
+        };
+        assert_eq!(page.items.len(), limit as usize, "only the last is short");
+        assert_ne!(after, Some(next), "each page ends further on");
+        after = Some(next.to_string().parse().unwrap());
+    }
+}
+
 // --- Cases -------------------------------------------------------------------
 
 async fn add_then_get_round_trips_every_field(b: Backend) {
@@ -385,14 +406,7 @@ async fn delete_removes_the_file_and_stores_its_event(b: Backend) {
         b.repo.get(file.id(), &ana).await,
         Err(FileError::NotFound)
     ));
-    assert!(
-        !b.read
-            .visible_to(&ana)
-            .await
-            .unwrap()
-            .iter()
-            .any(|v| v.id == file.id())
-    );
+    assert!(!ids_by_page(&b, &ana, 50).await.contains(&file.id()));
     assert_eq!(
         b.outbox.events_for(file.id()).await,
         vec![FileEvent::UPLOADED, FileEvent::DELETED]
@@ -414,29 +428,88 @@ async fn the_list_shows_own_files_most_recently_changed_first(b: Backend) {
         .await
         .unwrap();
 
-    let mine: Vec<FileId> = b
-        .read
-        .visible_to(&ana)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|v| v.id)
-        .collect();
+    let mine = ids_by_page(&b, &ana, 50).await;
     assert_eq!(mine, vec![monday.id(), tuesday.id()]);
 
     // An admin sees everyone's, in the same order (other tests' files may
     // be interleaved on a shared database, so compare relative order only).
-    let all: Vec<FileId> = b
-        .read
-        .visible_to(&person(Role::Admin))
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|v| v.id)
-        .collect();
+    let all = ids_by_page(&b, &person(Role::Admin), 200).await;
     let pos = |id: FileId| all.iter().position(|x| *x == id).unwrap();
     assert!(pos(monday.id()) < pos(theirs.id()));
     assert!(pos(theirs.id()) < pos(tuesday.id()));
+}
+
+/// The comparison and the order must agree on the id as well as the time, to
+/// the last microsecond: otherwise rows are skipped or repeated at the seams.
+async fn walking_the_pages_yields_every_file_once_and_in_order(b: Backend) {
+    let (ana, bea) = (person(Role::Member), person(Role::Member));
+    let at = t0();
+    let mut expected = Vec::new();
+    // Three share each time, and the times are one microsecond apart.
+    for n in 0..6 {
+        let when = at + Duration::microseconds(n / 3);
+        let file = added(&b, &ana, "De Ana.txt", when).await;
+        expected.push((when, file.id()));
+    }
+    added(&b, &bea, "De Bea.txt", at).await;
+    expected.sort_unstable_by(|a, b| b.cmp(a));
+    let expected: Vec<FileId> = expected.into_iter().map(|(_, id)| id).collect();
+
+    // 6 is exactly one full page: no empty page follows it.
+    for limit in [1, 2, 4, 6, 50] {
+        assert_eq!(ids_by_page(&b, &ana, limit).await, expected, "{limit}");
+    }
+    // An admin walks over everyone's (and other tests', on a shared database).
+    let mut all = ids_by_page(&b, &person(Role::Admin), 7).await;
+    all.retain(|id| expected.contains(id));
+    assert_eq!(all, expected);
+    assert_eq!(ids_by_page(&b, &person(Role::Member), 5).await, []);
+}
+
+/// What happens to files that change while someone is paging.
+async fn a_cursor_outlives_changes_to_the_list(b: Backend) {
+    let ana = person(Role::Member);
+    let at = t0();
+    let mut files = Vec::new();
+    for n in 0..5 {
+        files.push(
+            added(&b, &ana, "Una.txt", at + Duration::seconds(n))
+                .await
+                .id(),
+        );
+    }
+    files.reverse();
+    let request = PageRequest::new(Some(2), None);
+    let first = b.read.visible_to(&ana, request).await.unwrap();
+    assert_eq!(first.items[1].id, files[1]);
+
+    // The file the cursor was made from is deleted; one already shown and one
+    // still to come are changed, so both are now at the top.
+    b.repo
+        .delete(files[1], &ana, Box::new(move |f| Ok(f.delete(&ana))))
+        .await
+        .unwrap();
+    let later = at + Duration::seconds(60);
+    for id in [files[0], files[3]] {
+        b.repo
+            .update(id, &ana, replace_with(ana, "cambiado.txt", later))
+            .await
+            .unwrap();
+    }
+
+    let request = PageRequest::new(Some(50), first.next);
+    let rest = b.read.visible_to(&ana, request).await.unwrap();
+    let rest: Vec<FileId> = rest.items.iter().map(|file| file.id).collect();
+    assert_eq!(
+        rest,
+        [files[2], files[4]],
+        "none twice, the moved one not seen"
+    );
+    let again = ids_by_page(&b, &ana, 50).await;
+    assert!(
+        again[..2].contains(&files[3]),
+        "it is at the top of a new reading"
+    );
 }
 
 /// Twenty concurrent read-modify-write replaces of one file: if the lock
@@ -498,6 +571,8 @@ macro_rules! all_backends {
             a_failing_closure_changes_nothing,
             delete_removes_the_file_and_stores_its_event,
             the_list_shows_own_files_most_recently_changed_first,
+            walking_the_pages_yields_every_file_once_and_in_order,
+            a_cursor_outlives_changes_to_the_list,
             concurrent_replaces_never_lose_an_update,
         );)+
     };
