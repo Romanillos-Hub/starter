@@ -9,8 +9,7 @@ use common::{
     error::ApiError,
     file::{self, LinkError},
 };
-use domain::file::{FileError, FileId};
-use uuid::Uuid;
+use domain::file::FileError;
 
 use super::file_link_claims::FileLinkClaims;
 use crate::http::HttpState;
@@ -32,7 +31,7 @@ pub(super) async fn handle(
             })?;
         let claims = FileLinkClaims::decode(&claims).ok_or(FileError::NotFound)?;
         // A link is for one file: the id in the path must be the signed one.
-        if Uuid::parse_str(&id).ok() != Some(claims.file) {
+        if id.parse().ok() != Some(claims.file) {
             return Err(FileError::NotFound);
         }
         let found = state
@@ -40,7 +39,7 @@ pub(super) async fn handle(
             .query
             .get_file_content
             .handle(GetFileContent {
-                file_id: FileId::from_uuid(claims.file),
+                file_id: claims.file,
                 actor: claims.actor,
             })
             .await?;

@@ -20,7 +20,7 @@ impl DeleteNoteHandler {
     }
 
     #[tracing::instrument(name = "command.delete_note", skip_all, err,
-        fields(note_id = %cmd.note_id.as_uuid()))]
+        fields(note_id = %cmd.note_id))]
     pub async fn handle(&self, cmd: DeleteNote) -> Result<(), NoteError> {
         let actor = cmd.actor;
         self.repo

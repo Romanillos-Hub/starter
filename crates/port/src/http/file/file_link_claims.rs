@@ -1,11 +1,10 @@
 use common::file::Disposition;
-use domain::{Actor, Role, UserId};
-use uuid::Uuid;
+use domain::{Actor, Role, file::FileId};
 
 /// What a signed link says: which file, for whom, shown or saved. Written
 /// as `<file>|<user>|<a or m>|<i or a>`; only `get_file_content` reads it back.
 pub(super) struct FileLinkClaims {
-    pub(super) file: Uuid,
+    pub(super) file: FileId,
     pub(super) actor: Actor,
     pub(super) disposition: Disposition,
 }
@@ -20,17 +19,13 @@ impl FileLinkClaims {
             Disposition::Inline => 'i',
             Disposition::Attachment => 'a',
         };
-        format!(
-            "{}|{}|{role}|{disposition}",
-            self.file,
-            self.actor.id.as_uuid()
-        )
+        format!("{}|{}|{role}|{disposition}", self.file, self.actor.id)
     }
 
     pub(super) fn decode(raw: &str) -> Option<Self> {
         let mut parts = raw.split('|');
-        let file = Uuid::parse_str(parts.next()?).ok()?;
-        let user = Uuid::parse_str(parts.next()?).ok()?;
+        let file = parts.next()?.parse().ok()?;
+        let user = parts.next()?.parse().ok()?;
         let role = match parts.next()? {
             "a" => Role::Admin,
             "m" => Role::Member,
@@ -43,10 +38,7 @@ impl FileLinkClaims {
         };
         parts.next().is_none().then_some(Self {
             file,
-            actor: Actor {
-                id: UserId::from_uuid(user),
-                role,
-            },
+            actor: Actor { id: user, role },
             disposition,
         })
     }

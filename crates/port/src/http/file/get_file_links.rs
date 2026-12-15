@@ -14,7 +14,6 @@ use common::{
 use domain::file::{FileError, FileId};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use uuid::Uuid;
 
 use super::file_link_claims::FileLinkClaims;
 use crate::http::HttpState;
@@ -34,17 +33,14 @@ pub(super) struct FileLinksResponse {
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
-    id: Result<Path<Uuid>, PathRejection>,
+    id: Result<Path<FileId>, PathRejection>,
 ) -> Result<Response, ApiError> {
     let Path(id) = id.map_err(ApiError::invalid_request)?;
     let file = state
         .app
         .query
         .get_file
-        .handle(GetFile {
-            file_id: FileId::from_uuid(id),
-            actor,
-        })
+        .handle(GetFile { file_id: id, actor })
         .await?;
     let config = &state.file;
     let expires = (config.now)() + config.link_lifetime.as_secs();

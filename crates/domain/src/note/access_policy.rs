@@ -20,14 +20,13 @@ pub fn can_access(actor: &Actor, note: &Note) -> Result<(), NoteError> {
 #[cfg(test)]
 mod tests {
     use time::OffsetDateTime;
-    use uuid::Uuid;
 
     use super::*;
     use crate::note::{Body, NoteId, Title};
 
     fn person(role: Role) -> Actor {
         Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role,
         }
     }

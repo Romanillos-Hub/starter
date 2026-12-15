@@ -7,22 +7,9 @@
 //! token offline with the issuer's PUBLIC key and `AuthActor` is the
 //! extractor that makes a handler unreachable without one. The port
 //! authenticates; it does not authorize (that is the domain policy's job).
-use uuid::Uuid;
-
-/// A person's id: the `sub` of their access token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct UserId(Uuid);
-
-impl UserId {
-    pub fn generate() -> Self {
-        Self(Uuid::now_v7())
-    }
-    pub fn from_uuid(id: Uuid) -> Self {
-        Self(id)
-    }
-    pub fn as_uuid(&self) -> Uuid {
-        self.0
-    }
+crate::prefixed_id! {
+    /// A person's id: the `sub` of their access token.
+    pub struct UserId("user");
 }
 
 /// The roles the business rules know. A role name never heard of grants
@@ -66,7 +53,6 @@ mod http {
     };
     use jsonwebtoken::{Algorithm, DecodingKey, Validation};
     use serde::{Deserialize, Serialize};
-    use uuid::Uuid;
 
     use super::{Actor, Role, UserId};
     use crate::error::ApiError;
@@ -106,7 +92,7 @@ mod http {
     #[derive(Debug, Serialize, Deserialize)]
     pub struct AccessClaims {
         /// The user's id.
-        pub sub: Uuid,
+        pub sub: UserId,
         /// Role names from the identity service's RBAC tables.
         pub roles: Vec<String>,
         pub exp: u64,
@@ -166,7 +152,7 @@ mod http {
                 .strip_prefix("Bearer ")?;
             let claims = self.verify(token)?;
             Some(Actor {
-                id: UserId::from_uuid(claims.sub),
+                id: claims.sub,
                 role: Role::from_names(&claims.roles),
             })
         }

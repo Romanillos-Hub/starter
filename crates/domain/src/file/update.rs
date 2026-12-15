@@ -15,10 +15,10 @@ impl StoredFile {
         self.content = content;
         self.updated_at = now;
         vec![FileEvent::Replaced(FileReplaced {
-            file_id: self.id.as_uuid(),
-            replaced_by: by.id.as_uuid(),
-            old_blob_id: old_blob.as_uuid(),
-            blob_id: blob.as_uuid(),
+            file_id: self.id,
+            replaced_by: by.id,
+            old_blob_id: old_blob,
+            blob_id: blob,
         })]
     }
 
@@ -27,24 +27,23 @@ impl StoredFile {
     /// handler then removes the bytes.
     pub fn delete(&self, by: &Actor) -> Vec<FileEvent> {
         vec![FileEvent::Deleted(FileDeleted {
-            file_id: self.id.as_uuid(),
-            owner_id: self.owner.as_uuid(),
-            deleted_by: by.id.as_uuid(),
-            blob_id: self.content.blob.as_uuid(),
+            file_id: self.id,
+            owner_id: self.owner,
+            deleted_by: by.id,
+            blob_id: self.content.blob,
         })]
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
 
     use super::*;
     use crate::{Role, UserId, file::FileId};
 
     fn person(role: Role) -> Actor {
         Actor {
-            id: UserId::from_uuid(Uuid::now_v7()),
+            id: UserId::generate(),
             role,
         }
     }
@@ -72,10 +71,10 @@ mod tests {
         assert_eq!(
             events,
             vec![FileEvent::Replaced(FileReplaced {
-                file_id: file.id().as_uuid(),
-                replaced_by: ana.id.as_uuid(),
-                old_blob_id: old.as_uuid(),
-                blob_id: new.blob.as_uuid(),
+                file_id: file.id(),
+                replaced_by: ana.id,
+                old_blob_id: old,
+                blob_id: new.blob,
             })]
         );
     }
@@ -88,10 +87,10 @@ mod tests {
         assert_eq!(
             file.delete(&admin),
             vec![FileEvent::Deleted(FileDeleted {
-                file_id: file.id().as_uuid(),
-                owner_id: ana.id.as_uuid(),
-                deleted_by: admin.id.as_uuid(),
-                blob_id: file.content().blob.as_uuid(),
+                file_id: file.id(),
+                owner_id: ana.id,
+                deleted_by: admin.id,
+                blob_id: file.content().blob,
             })]
         );
     }

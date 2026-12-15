@@ -4,7 +4,6 @@ use app::{
     query::GetFile,
     storage::{FileStorage, StorageError},
 };
-use domain::file::BlobId;
 
 use crate::memory_application::{MemoryApplication, member};
 
@@ -23,7 +22,7 @@ async fn the_bytes_go_and_removing_them_again_is_fine() {
         })
         .await
         .unwrap();
-    let blob = BlobId::from_uuid(file.blob_id);
+    let blob = file.blob_id;
     for _ in 0..2 {
         m.app
             .command

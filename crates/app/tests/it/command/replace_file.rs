@@ -39,7 +39,7 @@ async fn the_record_points_at_new_bytes_and_the_old_ones_stay_until_the_event() 
     assert_eq!((after.name.as_str(), after.size), ("nueva.txt", 5));
     assert_ne!(after.blob_id, before.blob_id);
     assert!(after.updated_at > before.updated_at);
-    let old = blob_key(file_id, BlobId::from_uuid(before.blob_id)).unwrap();
+    let old = blob_key(file_id, before.blob_id).unwrap();
     assert!(
         m.storage.get(&old).await.is_ok(),
         "removed by the event handler"

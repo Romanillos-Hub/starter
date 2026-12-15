@@ -42,7 +42,7 @@ test("upload a file, find it, look at it, download it, replace it and delete it"
   expect(answer.headers()["x-content-type-options"]).toBe("nosniff");
   expect(await answer.text()).toBe("Pan\nLeche\n");
   // The link is for this file only: another id in the path is refused.
-  const other = href.replace(id, "0190f5a0-0000-7000-8000-000000000000");
+  const other = href.replace(id, "file_2HtQUwPKVvfDfZquL3oTVM");
   expect((await page.request.get(other)).status()).toBe(404);
 
   // List
@@ -100,7 +100,7 @@ test("a file over the limit or empty is refused before it is sent", async ({ pag
 });
 
 test("a file that does not exist is not found, inside the shell", async ({ page }) => {
-  await signIn(page, "/app/files/0190f5a0-0000-7000-8000-000000000000");
+  await signIn(page, "/app/files/file_2HtQUwPKVvfDfZquL3oTVM");
   await expect(page.getByRole("heading", { level: 1, name: "No encuentro ese archivo" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver los archivos" })).toBeVisible();
 });

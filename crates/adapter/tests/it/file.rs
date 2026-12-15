@@ -24,7 +24,6 @@ use domain::{
 };
 use time::{Duration, OffsetDateTime};
 use tokio::sync::Notify;
-use uuid::Uuid;
 
 /// Where a backend's outbox can be read from, to check that events are
 /// stored with the change that caused them.
@@ -43,7 +42,7 @@ enum Outbox {
 
 impl Outbox {
     async fn events_for(&self, file: FileId) -> Vec<String> {
-        let id = file.as_uuid().to_string();
+        let id = file.to_string();
         match self {
             Self::Memory(m) => m
                 .outbox()
@@ -173,7 +172,7 @@ async fn libsql() -> Option<Backend> {
 
 fn person(role: Role) -> Actor {
     Actor {
-        id: UserId::from_uuid(Uuid::now_v7()),
+        id: UserId::generate(),
         role,
     }
 }
@@ -216,12 +215,12 @@ async fn add_then_get_round_trips_every_field(b: Backend) {
 
     assert_eq!(b.repo.get(file.id(), &ana).await.unwrap(), file);
     let view = b.read.by_id(file.id(), &ana).await.unwrap();
-    assert_eq!(view.id, file.id().as_uuid());
-    assert_eq!(view.owner_id, ana.id.as_uuid());
+    assert_eq!(view.id, file.id());
+    assert_eq!(view.owner_id, ana.id);
     assert_eq!(view.name, "informe año 2026.txt");
     assert_eq!(view.content_type, "text/plain; charset=utf-8");
     assert_eq!(view.size, 42);
-    assert_eq!(view.blob_id, file.content().blob.as_uuid());
+    assert_eq!(view.blob_id, file.content().blob);
     assert_eq!(
         (view.uploaded_at, view.updated_at),
         (file.uploaded_at(), file.updated_at())
@@ -392,7 +391,7 @@ async fn delete_removes_the_file_and_stores_its_event(b: Backend) {
             .await
             .unwrap()
             .iter()
-            .any(|v| v.id == file.id().as_uuid())
+            .any(|v| v.id == file.id())
     );
     assert_eq!(
         b.outbox.events_for(file.id()).await,
@@ -415,7 +414,7 @@ async fn the_list_shows_own_files_most_recently_changed_first(b: Backend) {
         .await
         .unwrap();
 
-    let mine: Vec<Uuid> = b
+    let mine: Vec<FileId> = b
         .read
         .visible_to(&ana)
         .await
@@ -423,11 +422,11 @@ async fn the_list_shows_own_files_most_recently_changed_first(b: Backend) {
         .into_iter()
         .map(|v| v.id)
         .collect();
-    assert_eq!(mine, vec![monday.id().as_uuid(), tuesday.id().as_uuid()]);
+    assert_eq!(mine, vec![monday.id(), tuesday.id()]);
 
     // An admin sees everyone's, in the same order (other tests' files may
     // be interleaved on a shared database, so compare relative order only).
-    let all: Vec<Uuid> = b
+    let all: Vec<FileId> = b
         .read
         .visible_to(&person(Role::Admin))
         .await
@@ -435,7 +434,7 @@ async fn the_list_shows_own_files_most_recently_changed_first(b: Backend) {
         .into_iter()
         .map(|v| v.id)
         .collect();
-    let pos = |id: FileId| all.iter().position(|x| *x == id.as_uuid()).unwrap();
+    let pos = |id: FileId| all.iter().position(|x| *x == id).unwrap();
     assert!(pos(monday.id()) < pos(theirs.id()));
     assert!(pos(theirs.id()) < pos(tuesday.id()));
 }

@@ -1,5 +1,5 @@
 use app::{blob_key, command::DeleteFile, query::GetFile, storage::FileStorage};
-use domain::file::{BlobId, FileError, FileEvent};
+use domain::file::{FileError, FileEvent};
 
 use crate::memory_application::{MemoryApplication, admin, member};
 
@@ -37,7 +37,7 @@ async fn the_record_goes_now_and_the_bytes_when_the_event_is_handled() {
         })
         .await;
     assert!(matches!(gone, Err(FileError::NotFound)));
-    let key = blob_key(file_id, BlobId::from_uuid(file.blob_id)).unwrap();
+    let key = blob_key(file_id, file.blob_id).unwrap();
     assert!(m.storage.get(&key).await.is_ok());
     let names: Vec<_> = m.files.outbox().into_iter().map(|e| e.name).collect();
     assert_eq!(names, [FileEvent::UPLOADED, FileEvent::DELETED]);

@@ -190,7 +190,7 @@ impl World {
         method: Method,
         path: &str,
         bearer: &str,
-        id: Option<Uuid>,
+        id: Option<FileId>,
         file_name: &str,
         bytes: &[u8],
     ) -> (StatusCode, HeaderMap, Value) {
@@ -228,8 +228,8 @@ impl World {
     }
 
     /// Upload a file and return its id.
-    async fn upload(&self, bearer: &str, file_name: &str, bytes: &[u8]) -> Uuid {
-        let id = Uuid::now_v7();
+    async fn upload(&self, bearer: &str, file_name: &str, bytes: &[u8]) -> FileId {
+        let id = FileId::generate();
         let (status, _, body) = self
             .send_file(
                 Method::POST,
@@ -244,7 +244,7 @@ impl World {
         id
     }
 
-    async fn replace(&self, bearer: &str, id: Uuid, file_name: &str, bytes: &[u8]) -> StatusCode {
+    async fn replace(&self, bearer: &str, id: FileId, file_name: &str, bytes: &[u8]) -> StatusCode {
         let path = format!("/api/files/{id}/content");
         let (status, _, _) = self
             .send_file(Method::PUT, &path, bearer, None, file_name, bytes)
@@ -258,7 +258,7 @@ impl World {
         body.as_array().unwrap().clone()
     }
 
-    async fn links(&self, bearer: &str, id: Uuid) -> Value {
+    async fn links(&self, bearer: &str, id: FileId) -> Value {
         let (status, headers, body) = self
             .call(Method::GET, &format!("/api/files/{id}/links"), Some(bearer))
             .await;
@@ -273,12 +273,12 @@ impl World {
             .await
     }
 
-    async fn download(&self, bearer: &str, id: Uuid) -> (StatusCode, HeaderMap, Vec<u8>) {
+    async fn download(&self, bearer: &str, id: FileId) -> (StatusCode, HeaderMap, Vec<u8>) {
         let links = self.links(bearer, id).await;
         self.open(links["download"].as_str().unwrap()).await
     }
 
-    fn events_for(&self, id: Uuid) -> Vec<String> {
+    fn events_for(&self, id: FileId) -> Vec<String> {
         self.files
             .outbox()
             .into_iter()
@@ -288,18 +288,18 @@ impl World {
     }
 
     /// The stored objects this file has had, in upload order.
-    fn blobs_of(&self, id: Uuid) -> Vec<BlobId> {
+    fn blobs_of(&self, id: FileId) -> Vec<BlobId> {
         self.files
             .outbox()
             .into_iter()
             .filter(|e| e.payload["file_id"] == id.to_string().as_str())
             .filter(|e| e.name != FileEvent::DELETED)
-            .map(|e| BlobId::from_uuid(e.payload["blob_id"].as_str().unwrap().parse().unwrap()))
+            .map(|e| e.payload["blob_id"].as_str().unwrap().parse().unwrap())
             .collect()
     }
 
-    async fn stored(&self, id: Uuid, blob: BlobId) -> Result<Vec<u8>, StorageError> {
-        let key = blob_key(FileId::from_uuid(id), blob).unwrap();
+    async fn stored(&self, id: FileId, blob: BlobId) -> Result<Vec<u8>, StorageError> {
+        let key = blob_key(id, blob).unwrap();
         self.storage.get(&key).await.map(|b| b.to_vec())
     }
 
@@ -338,7 +338,7 @@ fn disposition(headers: &HeaderMap) -> &str {
 async fn uploading_a_file_answers_201_and_lists_it_with_name_type_and_size() {
     let w = World::new();
     let ana = w.sign_in("member").await;
-    let id = Uuid::now_v7();
+    let id = FileId::generate();
     let (status, headers, _) = w
         .send_file(Method::POST, "/api/files", &ana, Some(id), "acta.pdf", PDF)
         .await;
@@ -614,7 +614,7 @@ async fn a_file_over_10_mb_is_refused_with_the_limit() {
             Method::POST,
             "/api/files",
             &ana,
-            Some(Uuid::now_v7()),
+            Some(FileId::generate()),
             "big.txt",
             &big,
         )
@@ -640,7 +640,7 @@ async fn an_empty_file_or_a_form_without_one_is_refused() {
             Method::POST,
             "/api/files",
             &ana,
-            Some(Uuid::now_v7()),
+            Some(FileId::generate()),
             "vacio.txt",
             b"",
         )
@@ -759,7 +759,7 @@ async fn an_admin_sees_downloads_and_replaces_anyones_file() {
 #[tokio::test]
 async fn without_a_token_nothing_is_answered() {
     let w = World::new();
-    let id = Uuid::now_v7();
+    let id = FileId::generate();
     for (method, path) in [
         (Method::GET, "/api/files".to_owned()),
         (Method::POST, "/api/files".to_owned()),

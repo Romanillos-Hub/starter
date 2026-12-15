@@ -26,12 +26,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Me: {
-            /** Format: uuid */
-            id: string;
+            id: components["schemas"]["UserId"];
             /** Format: email */
             email: string;
             roles: string[];
         };
+        /**
+         * @description A person's id.
+         * @example user_2HtQUwPKVvfDfZquL3oTVM
+         */
+        UserId: string;
         Error: {
             /** @description Stable identifier; translate this. */
             slug: string;

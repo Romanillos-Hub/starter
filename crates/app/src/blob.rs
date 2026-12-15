@@ -6,6 +6,7 @@ use domain::file::{BlobId, ByteSize, Content, ContentType, FileError, FileId, Fi
 
 /// Where the bytes of one version of a file live. Made only from ids this
 /// context generated: the name a person gave the file is never part of it.
+/// Bare UUIDs, not the prefixed ids: the keys of stored objects never change.
 pub fn blob_key(file: FileId, blob: BlobId) -> Result<ObjectKey, FileError> {
     ObjectKey::new([
         "files",
