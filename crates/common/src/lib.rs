@@ -7,7 +7,6 @@ pub mod auth; // Actor, Role, UserId; with `http`, the bearer-JWT extractor
 pub mod clock; // where "now" comes from, so tests can control it
 pub mod config; // reading environment variables into typed values
 pub mod content; // what uploaded bytes are (sniffing), for any layer
-pub mod decorator; // span + metrics around every command and query
 pub mod error; // ErrorKind and the slug contract; with `http`, ApiError
 pub mod health; // dependency checks; with `http`, /health and /healthz
 pub mod messaging; // event envelope, handler contract, retry, in-process bus

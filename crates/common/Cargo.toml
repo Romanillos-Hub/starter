@@ -1,6 +1,6 @@
 # What every layer shares and no business concept lives in. With default
-# features it is pure (errors, actor, clock, pagination, the handler
-# decorator, env config, the event envelope); each piece of infrastructure
+# features it is pure (errors, actor, clock, pagination, env config, the
+# event envelope); each piece of infrastructure
 # is a cargo feature, so the domain and app crates never compile axum or
 # sqlx:
 #   http       ApiError/ErrorBody, the JWT extractor, correlation id, uploads
@@ -32,12 +32,11 @@ db = [
     # db:libsql:end
 ]
 outbox = ["db"]
-telemetry = ["http", "dep:opentelemetry-otlp", "dep:opentelemetry-prometheus", "dep:opentelemetry_sdk", "dep:prometheus", "dep:tracing-opentelemetry", "dep:tracing-subscriber"]
+telemetry = ["http", "dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry-prometheus", "dep:opentelemetry_sdk", "dep:prometheus", "dep:tracing-opentelemetry", "dep:tracing-subscriber"]
 
 [dependencies]
 async-trait.workspace = true
 bytes.workspace = true
-opentelemetry.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -54,6 +53,7 @@ jsonwebtoken = { workspace = true, optional = true }
 # db:libsql:begin
 libsql = { workspace = true, optional = true }
 # db:libsql:end
+opentelemetry = { workspace = true, optional = true }
 opentelemetry-otlp = { workspace = true, optional = true }
 opentelemetry-prometheus = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
