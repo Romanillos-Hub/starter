@@ -2,8 +2,9 @@
 //! domain; it implements `DomainError`, which is all a port needs: the
 //! stable `slug` the frontend translates (listed in the `OpenAPI` spec), the
 //! `params` its message mentions, and the `kind` that picks a status code.
-//! With the `http` feature, `ApiError` is the ONE place a domain error
-//! becomes an HTTP response, in the one error shape of every hub API.
+//! With the `http` feature, `ApiError` is the ONE producer of error
+//! responses, for every layer that refuses a request: the JSON:API error
+//! document (`{"errors": [...]}`), so a client reads one shape only.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,49 +32,71 @@ pub fn as_param(n: usize) -> i64 {
 }
 
 #[cfg(feature = "http")]
-pub use self::http::{ApiError, ErrorBody};
+pub use self::http::{ApiError, InvalidAttributes};
 
 #[cfg(feature = "http")]
 mod http {
     use std::collections::BTreeMap;
 
     use axum::{
-        Json,
-        http::StatusCode,
+        http::{HeaderValue, StatusCode, header},
         response::{IntoResponse, Response},
     };
-    use serde::{Deserialize, Serialize};
+    use serde::Serialize;
 
     use super::{DomainError, ErrorKind};
+    use crate::jsonapi::MEDIA_TYPE;
 
-    /// The one error shape of every hub API.
-    #[derive(Debug, Serialize, Deserialize, PartialEq)]
-    pub struct ErrorBody {
-        /// Stable identifier; the frontend translates this.
-        pub slug: String,
-        /// English text for developers; never shown to users, never parsed.
-        pub message: String,
-        /// Values for the frontend to interpolate (`{"max": 120}`). Absent
-        /// when there are none.
-        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-        pub params: BTreeMap<String, serde_json::Value>,
-    }
-
+    /// A refusal: one or more error objects and the status they answer with.
     #[derive(Debug)]
     pub struct ApiError {
         status: StatusCode,
-        body: ErrorBody,
+        errors: Vec<ErrorObject>,
+    }
+
+    /// One JSON:API error object.
+    #[derive(Debug, Serialize)]
+    struct ErrorObject {
+        /// The HTTP status, as text: the specification says so.
+        status: String,
+        /// The slug: a stable identifier the frontend translates.
+        code: String,
+        /// English text for developers; never shown to users, never parsed.
+        title: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<Source>,
+        /// The values the translation mentions (`{"max": 120}`).
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        meta: BTreeMap<&'static str, i64>,
+    }
+
+    /// Which part of the request is wrong.
+    #[derive(Debug, Serialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Source {
+        /// A JSON pointer to a value that IS in the request body. Something
+        /// missing is pointed at by what should contain it.
+        Pointer(String),
+        /// The name of a query parameter.
+        Parameter(String),
+    }
+
+    #[derive(Serialize)]
+    struct ErrorDocument {
+        errors: Vec<ErrorObject>,
     }
 
     impl ApiError {
-        pub fn plain(status: StatusCode, slug: &str, message: &str) -> Self {
+        pub fn plain(status: StatusCode, slug: &str, title: &str) -> Self {
             Self {
                 status,
-                body: ErrorBody {
-                    slug: slug.to_owned(),
-                    message: message.to_owned(),
-                    params: BTreeMap::default(),
-                },
+                errors: vec![ErrorObject {
+                    status: status.as_str().to_owned(),
+                    code: slug.to_owned(),
+                    title: title.to_owned(),
+                    source: None,
+                    meta: BTreeMap::new(),
+                }],
             }
         }
 
@@ -85,15 +108,37 @@ mod http {
             )
         }
 
-        /// Malformed JSON or multipart, a missing field, a path id that is
-        /// not a UUID.
-        pub fn invalid_request(rejection: impl std::fmt::Display) -> Self {
-            tracing::debug!(%rejection, "invalid request");
+        /// Malformed JSON or multipart, a missing member, an unknown
+        /// parameter, an id of another kind. The reason goes to the log; say
+        /// where with `at` or `at_parameter`.
+        pub fn invalid_request(reason: impl std::fmt::Display) -> Self {
+            tracing::debug!(%reason, "invalid request");
             Self::plain(
                 StatusCode::BAD_REQUEST,
                 "invalid-request",
                 "the request is malformed",
             )
+        }
+
+        /// Point at the value of the body this is about: `/data/id`.
+        #[must_use]
+        pub fn at(self, pointer: impl Into<String>) -> Self {
+            self.with_source(Source::Pointer(pointer.into()))
+        }
+
+        /// Name the query parameter this is about: `page[size]`.
+        #[must_use]
+        pub fn at_parameter(self, name: impl Into<String>) -> Self {
+            self.with_source(Source::Parameter(name.into()))
+        }
+
+        /// Every error is built with exactly one object; only
+        /// `InvalidAttributes` joins several, each with its source already.
+        fn with_source(mut self, source: Source) -> Self {
+            if let [error] = self.errors.as_mut_slice() {
+                error.source = Some(source);
+            }
+            self
         }
 
         pub fn status(&self) -> StatusCode {
@@ -119,24 +164,62 @@ mod http {
                     );
                 }
             };
-            Self {
-                status,
-                body: ErrorBody {
-                    slug: err.slug().to_owned(),
-                    message: err.to_string(),
-                    params: err
-                        .params()
-                        .into_iter()
-                        .map(|(name, value)| (name.to_owned(), value.into()))
-                        .collect(),
-                },
-            }
+            let mut error = Self::plain(status, err.slug(), &err.to_string());
+            error.errors[0].meta = err.params().into_iter().collect();
+            error
         }
     }
 
     impl IntoResponse for ApiError {
         fn into_response(self) -> Response {
-            (self.status, Json(self.body)).into_response()
+            let document = ErrorDocument {
+                errors: self.errors,
+            };
+            let body = serde_json::to_vec(&document).expect("an error is plain data");
+            let content_type = HeaderValue::from_static(MEDIA_TYPE);
+            (self.status, [(header::CONTENT_TYPE, content_type)], body).into_response()
+        }
+    }
+
+    /// Turns the attributes of a request into value objects and collects
+    /// every failure, so a form shows all its mistakes at once:
+    ///
+    /// ```ignore
+    /// let mut invalid = InvalidAttributes::default();
+    /// let title = invalid.check("title", Title::new(&attributes.title));
+    /// let body = invalid.check("body", Body::new(&attributes.body));
+    /// let (Some(title), Some(body)) = (title, body) else {
+    ///     return Err(invalid.into());
+    /// };
+    /// ```
+    #[derive(Debug, Default)]
+    pub struct InvalidAttributes(Vec<ApiError>);
+
+    impl InvalidAttributes {
+        /// `name` as the JSON writes it (camelCase).
+        pub fn check<T, E: Into<ApiError>>(
+            &mut self,
+            name: &str,
+            result: Result<T, E>,
+        ) -> Option<T> {
+            result
+                .map_err(|e| self.0.push(e.into().at(format!("/data/attributes/{name}"))))
+                .ok()
+        }
+    }
+
+    impl From<InvalidAttributes> for ApiError {
+        /// One status for all of them: the one they share, else 400.
+        fn from(invalid: InvalidAttributes) -> Self {
+            let statuses: Vec<_> = invalid.0.iter().map(|e| e.status).collect();
+            let status = match statuses.as_slice() {
+                [first, rest @ ..] if rest.iter().all(|s| s == first) => *first,
+                _ => StatusCode::BAD_REQUEST,
+            };
+            Self {
+                status,
+                errors: invalid.0.into_iter().flat_map(|e| e.errors).collect(),
+            }
         }
     }
 }

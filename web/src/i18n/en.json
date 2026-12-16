@@ -4,6 +4,8 @@
   },
   "common": {
     "retry": "Try again",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
     "close": "Close",
     "saving": "Saving…",
     "deleting": "Deleting…",
@@ -106,6 +108,7 @@
     "new": "Write a note",
     "loading": "Loading the notes…",
     "loadError": "I couldn't load the notes.",
+    "moreError": "I couldn't load more notes.",
     "empty": {
       "title": "No notes yet",
       "body": "Write the first one and it will show up here."
@@ -146,6 +149,7 @@
     "new": "Upload a file",
     "loading": "Loading your files…",
     "loadError": "I couldn't load the files.",
+    "moreError": "I couldn't load more files.",
     "empty": {
       "title": "No files yet",
       "body": "Upload the first one and it will show up here."
@@ -219,6 +223,12 @@
     "not-found": "I can't find what you're looking for.",
     "rate-limited": "Too many attempts in a row. Wait {seconds, plural, one {# second} other {# seconds}} and try again.",
     "invalid-request": "I didn't understand what was sent. Check the form and try again.",
+    "method-not-allowed": "That can't be done here. Reload the page and try again.",
+    "not-acceptable": "I can't answer in the format I'm asked for. Reload the page and try again.",
+    "unsupported-media-type": "I don't understand the format I received. Reload the page and try again.",
+    "request-too-large": "It's too big to send me. Shorten it and try again.",
+    "resource-mismatch": "What I received doesn't belong to this page. Reload it and try again.",
+    "read-only-member": "That can't be changed.",
     "note-title-required": "Write a title.",
     "note-title-too-long": "The title can be up to {max} characters long.",
     "note-body-too-long": "The text can be up to {max} characters long.",

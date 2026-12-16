@@ -1,14 +1,16 @@
 import createClient, { type Client, type Middleware } from "openapi-fetch";
 import { errorFromResponse, networkError } from "./errors";
+import { MEDIA_TYPE } from "./jsonapi";
 import type { Session } from "./session";
 
 /**
- * A typed client for one OpenAPI spec, with the two behaviours every hub
- * API call needs:
+ * A typed client for one OpenAPI spec, with the behaviours every hub API
+ * call needs:
+ * - a body is sent as JSON:API, the only type the API takes;
  * - the bearer token is attached, refreshed first when it is about to
  *   expire, and a request the API still rejects with 401 is retried once
  *   with a new token;
- * - any failure is THROWN as an `ApiError` (slug + params), so callers and
+ * - any failure is THROWN as an `ApiError` (slugs + params), so callers and
  *   TanStack Query see one error type and `data` is the success body.
  */
 export function createApiClient<Paths extends {}>(session: Session, baseUrl = "/api"): Client<Paths> {
@@ -18,6 +20,7 @@ export function createApiClient<Paths extends {}>(session: Session, baseUrl = "/
 
   const auth: Middleware = {
     async onRequest({ request, id }) {
+      if (request.headers.has("content-type")) request.headers.set("content-type", MEDIA_TYPE);
       const token = await session.accessToken();
       if (token) request.headers.set("authorization", `Bearer ${token}`);
       sent.set(id, { copy: request.clone(), token });
@@ -52,6 +55,7 @@ export function createApiClient<Paths extends {}>(session: Session, baseUrl = "/
   // Absolute, so the same code runs where relative URLs do not (tests, workers).
   const client = createClient<Paths>({
     baseUrl: new URL(baseUrl, window.location.origin).href,
+    headers: { accept: MEDIA_TYPE },
     // Looked up at call time, so a test (or a wrapper installed later) can replace it.
     fetch: (request) => globalThis.fetch(request),
   });

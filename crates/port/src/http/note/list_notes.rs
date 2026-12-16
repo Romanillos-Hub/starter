@@ -1,20 +1,26 @@
-//! `GET /notes`: the notes the caller may see.
+//! `GET /notes`: the notes the caller may see, a page at a time.
 use app::query::ListNotes;
-use axum::{Json, extract::State};
-use common::{auth::AuthActor, error::ApiError};
+use axum::extract::State;
+use common::{
+    auth::AuthActor,
+    error::ApiError,
+    jsonapi::{Document, PageQuery},
+};
 
-use super::note_response::NoteResponse;
+use super::note_resource::{NoteResource, note_resource};
 use crate::http::HttpState;
 
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
-) -> Result<Json<Vec<NoteResponse>>, ApiError> {
+    query: PageQuery,
+) -> Result<Document<Vec<NoteResource>>, ApiError> {
+    let page = query.request();
     let notes = state
         .app
         .query
         .list_notes
-        .handle(ListNotes { actor })
+        .handle(ListNotes { actor, page })
         .await?;
-    Ok(Json(notes.into_iter().map(NoteResponse::from).collect()))
+    Ok(query.document(notes, note_resource))
 }

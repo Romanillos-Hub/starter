@@ -13,8 +13,8 @@ use domain::{
 };
 
 pub struct UploadFile {
-    /// Chosen by the client, so the port can answer 201 + Location without
-    /// the command returning anything.
+    /// Chosen by the client, so sending the same request twice cannot store
+    /// two files.
     pub file_id: FileId,
     pub actor: Actor,
     pub name: FileName,
@@ -42,16 +42,16 @@ impl UploadFileHandler {
     }
 
     /// Bytes first, then the record: a crash in between leaves an orphaned
-    /// object, never a record pointing at nothing.
+    /// object, never a record pointing at nothing. Answers the file as saved.
     #[tracing::instrument(name = "command.upload_file", skip_all, err,
         fields(file_id = %cmd.file_id, size = cmd.bytes.len()))]
-    pub async fn handle(&self, cmd: UploadFile) -> Result<(), FileError> {
+    pub async fn handle(&self, cmd: UploadFile) -> Result<StoredFile, FileError> {
         let (content, key) = store(&*self.storage, cmd.file_id, cmd.name, cmd.bytes).await?;
         let (file, events) = StoredFile::upload(cmd.file_id, &cmd.actor, content, self.clock.now());
         if let Err(e) = self.repo.add(&file, &events).await {
             discard(&*self.storage, &key).await;
             return Err(e);
         }
-        Ok(())
+        Ok(file)
     }
 }

@@ -14,12 +14,12 @@ set -euo pipefail
 name=${1:?usage: with-services.sh <project-name> <command> [args...]}
 shift
 # db:postgres:begin
-pg_port=${TEST_PG_PORT:-55432}
+pg_port=${TEST_PG_PORT:-25432}
 # db:postgres:end
 # db:libsql:begin
-libsql_port=${TEST_LIBSQL_PORT:-58080}
+libsql_port=${TEST_LIBSQL_PORT:-28080}
 # db:libsql:end
-s3_port=${TEST_S3_PORT:-59000}
+s3_port=${TEST_S3_PORT:-29000}
 
 stop=()
 trap 'if [ ${#stop[@]} -gt 0 ]; then docker stop "${stop[@]}" >/dev/null; fi' EXIT

@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The notes the caller may see, most recently updated first. */
+        /** The notes the caller may see, most recently updated first. A page at a time. */
         get: operations["listNotes"];
         put?: never;
         /** Write a new note. The client chooses the id (`note_` and the shortuuid of a UUID v7). */
@@ -38,14 +38,14 @@ export interface paths {
         };
         /** One note. */
         get: operations["getNote"];
-        /** Replace the title and body of a note. */
-        put: operations["editNote"];
+        put?: never;
         post?: never;
         /** Delete a note for good. */
         delete: operations["deleteNote"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change a note's title, its body or both. What is not sent keeps its value. */
+        patch: operations["editNote"];
         trace?: never;
     };
 }
@@ -57,51 +57,124 @@ export interface components {
          * @example note_2HtQUwPKVvfDfZquL3oTVM
          */
         NoteId: string;
-        Note: {
+        /** @description Trimmed by the server. */
+        Title: string;
+        Body: string;
+        NoteResource: {
+            /** @constant */
+            type: "notes";
             id: components["schemas"]["NoteId"];
-            title: string;
-            body: string;
-            ownerId: components["schemas"]["UserId"];
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
+            attributes: {
+                title: components["schemas"]["Title"];
+                body: components["schemas"]["Body"];
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+            };
+            relationships: {
+                owner: components["schemas"]["ToOneUser"];
+            };
         };
-        WriteNote: {
-            id: components["schemas"]["NoteId"];
-            /** @description Trimmed by the server. */
-            title: string;
-            body: string;
+        NoteDocument: {
+            data: components["schemas"]["NoteResource"];
         };
-        EditNote: {
-            /** @description Trimmed by the server. */
-            title: string;
-            body: string;
+        NoteCollectionDocument: {
+            data: components["schemas"]["NoteResource"][];
+            links: components["schemas"]["PageLinks"];
         };
+        WriteNoteDocument: {
+            data: {
+                /** @constant */
+                type: "notes";
+                id: components["schemas"]["NoteId"];
+                attributes: {
+                    title: components["schemas"]["Title"];
+                    body: components["schemas"]["Body"];
+                };
+            };
+        };
+        EditNoteDocument: {
+            data: {
+                /** @constant */
+                type: "notes";
+                /** @description The same as in the path. */
+                id: components["schemas"]["NoteId"];
+                attributes?: {
+                    title?: components["schemas"]["Title"];
+                    body?: components["schemas"]["Body"];
+                };
+            };
+        };
+        /**
+         * @description A position in the list. Opaque: send it back as it came, never build,
+         *     read or store it.
+         *
+         *     An item changed while the pages are being read moves to the top of the
+         *     list: it is never repeated, but if its page had not been read yet it is
+         *     only seen by starting again from the first page.
+         */
+        Cursor: string;
         /**
          * @description A person's id.
          * @example user_2HtQUwPKVvfDfZquL3oTVM
          */
         UserId: string;
+        /** @description A relationship to one person. It names them; it does not bring their data. */
+        ToOneUser: {
+            data: {
+                /** @constant */
+                type: "users";
+                id: components["schemas"]["UserId"];
+            };
+        };
+        PageLinks: {
+            /**
+             * @description The next page: a path on this origin, to follow as it comes.
+             *     `null` when there is nothing more.
+             */
+            next: string | null;
+        };
         Error: {
-            /** @description Stable identifier; translate this. */
-            slug: string;
-            /** @description English text for developers. */
-            message: string;
+            /**
+             * @description The HTTP status, as text.
+             * @example 400
+             */
+            status: string;
+            /** @description The slug: a stable identifier. Translate this. */
+            code: string;
+            /** @description English text for developers. Never shown. */
+            title: string;
+            /** @description The part of the request that is wrong, when there is one. */
+            source?: {
+                /** @description A JSON pointer to a value of the body: `/data/attributes/title`. What is missing is pointed at by what should contain it. */
+                pointer?: string;
+                /** @description The name of a query parameter: `page[size]`. */
+                parameter?: string;
+            };
             /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
-            params?: {
+            meta?: {
                 [key: string]: unknown;
             };
         };
+        ErrorDocument: {
+            /** @description Several only when several attributes of one request are wrong. */
+            errors: components["schemas"]["Error"][];
+        };
     };
     responses: {
-        /** @description The one error shape of every hub API. */
+        /**
+         * @description The one error document of every hub API. Beyond the slugs each
+         *     operation lists, any of them can answer 400 `invalid-request` (an
+         *     unknown query parameter, a malformed body), 401, 405, 406 (a JSON:API
+         *     extension was asked for) and, when it reads a body, 413 and 415.
+         */
         Error: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/vnd.api+json": components["schemas"]["ErrorDocument"];
             };
         };
         /** @description Too many requests; `Retry-After` says when to try again. */
@@ -112,11 +185,19 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/vnd.api+json": components["schemas"]["ErrorDocument"];
             };
         };
     };
     parameters: {
+        /** @description How many items at most. A value out of range is brought into it, not refused. */
+        PageSize: number;
+        /**
+         * @description Where to go on from: it comes inside `links.next` of the previous
+         *     page. Absent, the list starts at its newest item. One the server did
+         *     not write is a 400 `invalid-request`.
+         */
+        PageAfter: components["schemas"]["Cursor"];
         /**
          * @description The resource's id, chosen by the client when it was created:
          *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
@@ -132,22 +213,32 @@ export type $defs = Record<string, never>;
 export interface operations {
     listNotes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How many items at most. A value out of range is brought into it, not refused. */
+                "page[size]"?: components["parameters"]["PageSize"];
+                /**
+                 * @description Where to go on from: it comes inside `links.next` of the previous
+                 *     page. Absent, the list starts at its newest item. One the server did
+                 *     not write is a 400 `invalid-request`.
+                 */
+                "page[after]"?: components["parameters"]["PageAfter"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The notes. */
+            /** @description One page of notes. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Note"][];
+                    "application/vnd.api+json": components["schemas"]["NoteCollectionDocument"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -161,20 +252,23 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WriteNote"];
+                "application/vnd.api+json": components["schemas"]["WriteNoteDocument"];
             };
         };
         responses: {
-            /** @description Written. `Location` is the new note, relative to the API base. */
+            /** @description Written. `Location` is the new note's path on this origin. */
             201: {
                 headers: {
                     Location?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/vnd.api+json": components["schemas"]["NoteDocument"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -201,42 +295,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Note"];
+                    "application/vnd.api+json": components["schemas"]["NoteDocument"];
                 };
             };
-            401: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            429: components["responses"]["RateLimited"];
-        };
-    };
-    editNote: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description The resource's id, chosen by the client when it was created:
-                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
-                 *     resource's prefix is a 400.
-                 */
-                id: components["parameters"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditNote"];
-            };
-        };
-        responses: {
-            /** @description Edited. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
@@ -267,6 +328,43 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    editNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The resource's id, chosen by the client when it was created:
+                 *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
+                 *     resource's prefix is a 400.
+                 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/vnd.api+json": components["schemas"]["EditNoteDocument"];
+            };
+        };
+        responses: {
+            /** @description The note as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.api+json": components["schemas"]["NoteDocument"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
     };

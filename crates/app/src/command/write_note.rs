@@ -7,8 +7,8 @@ use domain::{
 };
 
 pub struct WriteNote {
-    /// Chosen by the client, so the port can answer 201 + Location without
-    /// the command returning anything.
+    /// Chosen by the client, so sending the same request twice cannot write
+    /// two notes.
     pub note_id: NoteId,
     pub actor: Actor,
     pub title: Title,
@@ -25,9 +25,10 @@ impl WriteNoteHandler {
         Self { repo, clock }
     }
 
+    /// Answers the note as saved.
     #[tracing::instrument(name = "command.write_note", skip_all, err,
         fields(note_id = %cmd.note_id))]
-    pub async fn handle(&self, cmd: WriteNote) -> Result<(), NoteError> {
+    pub async fn handle(&self, cmd: WriteNote) -> Result<Note, NoteError> {
         let (note, events) = Note::write(
             cmd.note_id,
             &cmd.actor,
@@ -35,6 +36,7 @@ impl WriteNoteHandler {
             cmd.body,
             self.clock.now(),
         );
-        self.repo.add(&note, &events).await
+        self.repo.add(&note, &events).await?;
+        Ok(note)
     }
 }

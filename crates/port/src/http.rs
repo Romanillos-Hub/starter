@@ -1,7 +1,8 @@
 //! HTTP ports, one module per resource of `api/openapi` (`note.rs` +
 //! `note/<operation>.rs`). `router` is the JSON API the server nests under
-//! `/api`: every route behind the correlation-id middleware, every handler
-//! authenticated through `common::auth::AuthActor`.
+//! `/api`: every body a JSON:API document (`common::jsonapi`), every route
+//! behind the correlation-id middleware, every handler authenticated through
+//! `common::auth::AuthActor`.
 pub mod file;
 pub mod identity;
 pub mod note;
@@ -10,7 +11,7 @@ use std::sync::Arc;
 
 use app::Application;
 use axum::{Router, extract::FromRef, middleware};
-use common::{auth::Authenticator, web::correlation_id};
+use common::{auth::Authenticator, jsonapi, web::correlation_id};
 
 #[derive(Clone)]
 pub struct HttpState {
@@ -30,10 +31,11 @@ pub fn router(
     auth: Arc<dyn Authenticator>,
     file: file::FileHttpConfig,
 ) -> Router {
-    Router::new()
+    let routes = Router::new()
         .merge(note::router())
         .merge(file::router(&file))
-        .merge(identity::router())
+        .merge(identity::router());
+    jsonapi::layer(routes)
         .layer(middleware::from_fn(correlation_id))
         .with_state(HttpState { app, auth, file })
 }

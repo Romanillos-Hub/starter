@@ -12,8 +12,8 @@ const LENGTH = 22;
 export type IdPrefix = "note" | "file";
 
 /**
- * A new id. Hub commands take ids chosen by the client (the backend's
- * "commands return nothing"). It is a UUID version 7 (RFC 9562): 48 bits of
+ * A new id. In hub APIs the client chooses the id of what it creates, so a
+ * repeated request cannot make it twice. It is a UUID version 7 (RFC 9562): 48 bits of
  * Unix time in milliseconds, then random bits, so ids sort by creation time,
  * which keeps database indexes compact.
  */

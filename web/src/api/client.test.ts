@@ -5,9 +5,9 @@ import type { Session } from "./session";
 
 interface Paths {
   "/things": {
-    get: { responses: { 200: { content: { "application/json": { id: string }[] } } } };
+    get: { responses: { 200: { content: { "application/vnd.api+json": { id: string }[] } } } };
     post: {
-      requestBody: { content: { "application/json": { name: string } } };
+      requestBody: { content: { "application/vnd.api+json": { name: string } } };
       responses: { 201: { content?: never } };
     };
   };
@@ -28,16 +28,20 @@ function fakeSession(tokens: (string | null)[]): Session & { refreshed: (string 
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/vnd.api+json", ...headers },
+  });
 
 function stubFetch(...responses: (Response | Error)[]) {
-  const seen: { url: string; authorization: string | null; body: string }[] = [];
+  const seen: { url: string; authorization: string | null; contentType: string | null; body: string }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: Request) => {
       seen.push({
         url: input.url,
         authorization: input.headers.get("authorization"),
+        contentType: input.headers.get("content-type"),
         body: await input.text(),
       });
       const next = responses.shift();
@@ -61,7 +65,7 @@ test("sends the bearer token under /api and returns the body", async () => {
 
 test("a 401 is retried once with a new token and the same body", async () => {
   const seen = stubFetch(
-    json(401, { slug: "unauthenticated", message: "x" }),
+    json(401, { errors: [{ status: "401", code: "unauthenticated", title: "x" }] }),
     new Response(null, { status: 201 }),
   );
   const session = fakeSession(["old", "new"]);
@@ -72,22 +76,30 @@ test("a 401 is retried once with a new token and the same body", async () => {
   expect(session.refreshed).toEqual(["old"]);
   expect(seen.map((r) => r.authorization)).toEqual(["Bearer old", "Bearer new"]);
   expect(seen[1]?.body).toBe(JSON.stringify({ name: "sabina" }));
+  expect(seen[1]?.contentType).toBe("application/vnd.api+json");
 });
 
 test("when the session cannot be renewed the 401 is thrown, not retried", async () => {
-  const seen = stubFetch(json(401, { slug: "unauthenticated", message: "x" }));
+  const seen = stubFetch(json(401, { errors: [{ status: "401", code: "unauthenticated", title: "x" }] }));
   const api = createApiClient<Paths>(fakeSession(["old", null]));
 
   await expect(api.GET("/things")).rejects.toMatchObject({ status: 401, slug: "unauthenticated" });
   expect(seen).toHaveLength(1);
 });
 
-test("a failure is thrown with the slug and params the API sent", async () => {
+test("a failure is thrown with every problem the API sent", async () => {
   stubFetch(
     json(400, {
-      slug: "booking-invalid-seats",
-      message: "seats must be between 1 and 8",
-      params: { min: 1, max: 8 },
+      errors: [
+        {
+          status: "400",
+          code: "booking-invalid-seats",
+          title: "seats must be between 1 and 8",
+          source: { pointer: "/data/attributes/seats" },
+          meta: { min: 1, max: 8 },
+        },
+        { status: "400", code: "booking-no-name", title: "x", source: { pointer: "/data" } },
+      ],
     }),
   );
   const api = createApiClient<Paths>(fakeSession(["t"]));
@@ -96,10 +108,20 @@ test("a failure is thrown with the slug and params the API sent", async () => {
 
   expect(error).toBeInstanceOf(ApiError);
   expect(error).toMatchObject({ status: 400, slug: "booking-invalid-seats", params: { min: 1, max: 8 } });
+  expect(error.problems).toEqual([
+    { slug: "booking-invalid-seats", params: { min: 1, max: 8 }, attribute: "seats" },
+    { slug: "booking-no-name", params: {} },
+  ]);
 });
 
 test("rate limiting carries Retry-After", async () => {
-  stubFetch(json(429, { slug: "rate-limited", message: "slow down" }, { "retry-after": "12" }));
+  stubFetch(
+    json(
+      429,
+      { errors: [{ status: "429", code: "rate-limited", title: "slow down" }] },
+      { "retry-after": "12" },
+    ),
+  );
   const api = createApiClient<Paths>(fakeSession(["t"]));
   await expect(api.GET("/things")).rejects.toMatchObject({ slug: "rate-limited", retryAfterSeconds: 12 });
 });

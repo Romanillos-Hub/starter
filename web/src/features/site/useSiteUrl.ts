@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { data, isApiError, siteApi } from "@/api";
+import { data, flatten, isApiError, siteApi } from "@/api";
 
 /**
  * The project's public site (`GET /api/site`), for the app's ways back to
@@ -11,7 +11,7 @@ export function useSiteUrl(): string | null {
     queryKey: ["site"],
     queryFn: async () => {
       try {
-        return await data(siteApi.GET("/site"));
+        return flatten(await data(siteApi.GET("/site")));
       } catch (error) {
         if (isApiError(error) && error.status === 404) return null;
         throw error;

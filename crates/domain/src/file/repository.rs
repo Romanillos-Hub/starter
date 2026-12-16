@@ -23,8 +23,13 @@ pub trait FileRepository: Send + Sync {
 
     /// In ONE transaction: lock + load, authorize, run `f`, save the file
     /// and append the returned events to the outbox. If `f` fails, nothing
-    /// is written.
-    async fn update(&self, id: FileId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), FileError>;
+    /// is written. Answers the file exactly as saved, so nobody reads it again.
+    async fn update(
+        &self,
+        id: FileId,
+        actor: &Actor,
+        f: UpdateFn<'_>,
+    ) -> Result<StoredFile, FileError>;
 
     /// In ONE transaction: lock + load, authorize, run `f`, delete the row
     /// and append the returned events.

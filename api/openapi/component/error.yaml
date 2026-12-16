@@ -2,7 +2,8 @@
 # edited there, first, together with its handlers and tests. The frontend
 # reads it to generate types and to check translations; it never edits it.
 #
-# The one error shape of every hub API, and the responses that carry it
+# The one error document of every hub API (JSON:API 1.1), and the responses
+# that carry it
 # (hub-backend, references/openapi.md, "Shared components").
 # Not an API itself: it has no paths, and the generators only read the specs
 # in the folder above, which point here with
@@ -15,10 +16,14 @@ paths: {}
 components:
   responses:
     Error:
-      description: The one error shape of every hub API.
+      description: |
+        The one error document of every hub API. Beyond the slugs each
+        operation lists, any of them can answer 400 `invalid-request` (an
+        unknown query parameter, a malformed body), 401, 405, 406 (a JSON:API
+        extension was asked for) and, when it reads a body, 413 and 415.
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+        application/vnd.api+json:
+          schema: { $ref: "#/components/schemas/ErrorDocument" }
     RateLimited:
       description: Too many requests; `Retry-After` says when to try again.
       headers:
@@ -26,16 +31,32 @@ components:
           description: Seconds to wait before trying again.
           schema: { type: integer }
       content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
+        application/vnd.api+json:
+          schema: { $ref: "#/components/schemas/ErrorDocument" }
   schemas:
+    ErrorDocument:
+      type: object
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          minItems: 1
+          description: Several only when several attributes of one request are wrong.
+          items: { $ref: "#/components/schemas/Error" }
     Error:
       type: object
-      required: [slug, message]
+      required: [status, code, title]
       properties:
-        slug: { type: string, description: Stable identifier; translate this. }
-        message: { type: string, description: English text for developers. }
-        params:
+        status: { type: string, description: "The HTTP status, as text.", examples: ["400"] }
+        code: { type: string, description: "The slug: a stable identifier. Translate this." }
+        title: { type: string, description: English text for developers. Never shown. }
+        source:
+          type: object
+          description: The part of the request that is wrong, when there is one.
+          properties:
+            pointer: { type: string, description: "A JSON pointer to a value of the body: `/data/attributes/title`. What is missing is pointed at by what should contain it." }
+            parameter: { type: string, description: "The name of a query parameter: `page[size]`." }
+        meta:
           type: object
           additionalProperties: true
           description: 'Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own.'

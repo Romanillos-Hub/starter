@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -11,10 +11,15 @@ import { FileKindIcon } from "./FileKindIcon";
 import { FileNoticeAlert } from "./FileNotice";
 import { filesQuery, kindOf, type StoredFile } from "./queries";
 
-/** The list: loading, failed, empty and present. */
+/** The list: loading, failed, empty and present, with more to load or not. */
 export function FilesScreen() {
   const { t } = useTranslation();
-  const files = useQuery(filesQuery);
+  const files = useInfiniteQuery(filesQuery);
+  // Rows already here stay on screen whatever fails later: reading the list
+  // again, or only its next page.
+  const rows = files.data ?? [];
+  const failed = files.isError && !files.isFetching;
+  const moreFailed = failed && files.isFetchNextPageError;
   const upload = (
     <Link to="/app/files/new" className={buttonVariants()}>
       <UploadIcon aria-hidden="true" />
@@ -26,10 +31,10 @@ export function FilesScreen() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-2xl leading-tight font-bold tracking-display">{t("files.title")}</h1>
-        {files.isSuccess && files.data.length > 0 && upload}
+        {rows.length > 0 && upload}
       </div>
       <FileNoticeAlert />
-      <section aria-label={t("files.title")} aria-busy={files.isPending}>
+      <section aria-label={t("files.title")} aria-busy={files.isPending} className="flex flex-col gap-4">
         {files.isPending && (
           <div className="flex flex-col gap-2">
             <span className="sr-only" role="status">
@@ -40,7 +45,7 @@ export function FilesScreen() {
             <Skeleton className="h-16" />
           </div>
         )}
-        {files.isError && (
+        {failed && !moreFailed && (
           <Alert tone="danger">
             <AlertTitle>{t("files.loadError")}</AlertTitle>
             <AlertDescription className="flex flex-col items-start gap-3">
@@ -51,7 +56,7 @@ export function FilesScreen() {
             </AlertDescription>
           </Alert>
         )}
-        {files.isSuccess && files.data.length === 0 && (
+        {files.isSuccess && rows.length === 0 && (
           <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border-strong p-8 text-center">
             <div>
               <p className="font-medium">{t("files.empty.title")}</p>
@@ -60,12 +65,38 @@ export function FilesScreen() {
             {upload}
           </div>
         )}
-        {files.isSuccess && files.data.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {files.data.map((file) => (
-              <FileRow key={file.id} file={file} />
-            ))}
-          </ul>
+        {rows.length > 0 && (
+          <div className="flex flex-col gap-4">
+            <ul className="flex flex-col gap-2">
+              {rows.map((file) => (
+                <FileRow key={file.id} file={file} />
+              ))}
+            </ul>
+            {moreFailed && (
+              <Alert tone="danger">
+                <AlertTitle>{t("files.moreError")}</AlertTitle>
+                <AlertDescription>{errorMessage(files.error)}</AlertDescription>
+              </Alert>
+            )}
+            {files.hasNextPage && (
+              <Button
+                variant="outline"
+                className="self-center"
+                pending={files.isFetchingNextPage}
+                // Asking for more while the list is being read again would cancel that.
+                disabled={files.isFetching}
+                onClick={() => files.fetchNextPage()}
+              >
+                {t(
+                  files.isFetchingNextPage
+                    ? "common.loadingMore"
+                    : moreFailed
+                      ? "common.retry"
+                      : "common.loadMore",
+                )}
+              </Button>
+            )}
+          </div>
         )}
       </section>
     </>

@@ -1,9 +1,10 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { data, filesApi, upload } from "@/api";
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { data, type Flat, filesApi, flatten, flattenPage, upload } from "@/api";
 import type { components } from "@/api/file";
 
-export type StoredFile = components["schemas"]["File"];
-export type FileLinks = components["schemas"]["FileLinks"];
+type Schemas = components["schemas"];
+export type StoredFile = Flat<Schemas["FileResource"]>;
+export type FileLinks = Flat<Schemas["FileLinksResource"]>;
 
 /**
  * The upload limit the server enforces by default (`UPLOAD_MAX_BYTES`,
@@ -13,24 +14,30 @@ export type FileLinks = components["schemas"]["FileLinks"];
 export const MAX_MB = 10;
 export const MAX_BYTES = MAX_MB * 1024 * 1024;
 
-// Every key of this context starts with its name, so one invalidation
-// refreshes everything a command may have changed.
+// Every key of this context starts with its name.
 const keys = {
-  all: ["files"] as const,
   list: ["files", "list"] as const,
   one: (id: string) => ["files", "one", id] as const,
   links: (id: string) => ["files", "links", id] as const,
 };
 
-export const filesQuery = queryOptions({
+/** The list, a page at a time; `data` is every row loaded so far. */
+export const filesQuery = infiniteQueryOptions({
   queryKey: keys.list,
-  queryFn: ({ signal }) => data(filesApi.GET("/files", { signal })),
+  queryFn: async ({ pageParam, signal }) =>
+    flattenPage(
+      await data(filesApi.GET("/files", { params: { query: { "page[after]": pageParam } }, signal })),
+    ),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (page) => page.next,
+  select: ({ pages }) => pages.flatMap((page) => page.items),
 });
 
 export const fileQuery = (id: string) =>
   queryOptions({
     queryKey: keys.one(id),
-    queryFn: ({ signal }) => data(filesApi.GET("/files/{id}", { params: { path: { id } }, signal })),
+    queryFn: async ({ signal }) =>
+      flatten(await data(filesApi.GET("/files/{id}", { params: { path: { id } }, signal }))),
   });
 
 /**
@@ -41,7 +48,8 @@ const LINKS_FRESH_MS = 4 * 60 * 1000;
 export const fileLinksQuery = (id: string) =>
   queryOptions({
     queryKey: keys.links(id),
-    queryFn: ({ signal }) => data(filesApi.GET("/files/{id}/links", { params: { path: { id } }, signal })),
+    queryFn: async ({ signal }) =>
+      flatten(await data(filesApi.GET("/files/{id}/links", { params: { path: { id } }, signal }))),
     staleTime: LINKS_FRESH_MS,
     refetchInterval: LINKS_FRESH_MS,
     gcTime: LINKS_FRESH_MS,
@@ -73,22 +81,36 @@ export interface Sending {
   signal: AbortSignal;
 }
 
-// Commands return nothing (hub-backend rule 3): after one succeeds, ask again.
-export function useUploadFile() {
+/** Like notes: the answer is the file as saved, and the list is asked again. */
+function useSaved() {
   const queryClient = useQueryClient();
+  return (file: StoredFile) => {
+    queryClient.setQueryData(fileQuery(file.id).queryKey, file);
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.list }),
+      // Whether there is something to view depends on the new bytes.
+      queryClient.invalidateQueries({ queryKey: keys.links(file.id) }),
+    ]);
+  };
+}
+
+export function useUploadFile() {
   return useMutation({
-    mutationFn: ({ id, file, onProgress, signal }: Sending & { id: string }) =>
-      upload({ method: "POST", path: "/files", fields: { id }, file, onProgress, signal }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.list }),
+    mutationFn: async ({ id, ...sending }: Sending & { id: string }) =>
+      flatten(
+        await upload<Schemas["FileDocument"]>({ method: "POST", path: "/files", fields: { id }, ...sending }),
+      ),
+    onSuccess: useSaved(),
   });
 }
 
 export function useReplaceFile(id: string) {
-  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, onProgress, signal }: Sending) =>
-      upload({ method: "PUT", path: `/files/${id}/content`, file, onProgress, signal }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    mutationFn: async (sending: Sending) =>
+      flatten(
+        await upload<Schemas["FileDocument"]>({ method: "PUT", path: `/files/${id}/content`, ...sending }),
+      ),
+    onSuccess: useSaved(),
   });
 }
 
