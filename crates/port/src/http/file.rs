@@ -11,11 +11,11 @@
 //!
 //! One file per operation, and one per concept they share: the port's
 //! configuration, the upload form, the claims a signed link carries, and the
-//! `File` wire type.
+//! `FileResource` wire type.
 mod delete_file;
 mod file_http_config;
 mod file_link_claims;
-mod file_response;
+mod file_resource;
 mod get_file;
 mod get_file_content;
 mod get_file_links;
@@ -36,7 +36,7 @@ use super::HttpState;
 /// The paths are the API contract (plural, as in the spec).
 pub fn router(config: &FileHttpConfig) -> Router<HttpState> {
     // axum's default body limit (2 MiB) would answer first, without the hub
-    // error shape; `read_upload` enforces the real cap.
+    // error document; `read_upload` enforces the real cap.
     let upload_limit = DefaultBodyLimit::max(config.max_bytes + 64 * 1024);
     Router::new()
         .route(

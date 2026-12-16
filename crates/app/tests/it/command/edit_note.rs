@@ -1,4 +1,4 @@
-use app::{command::EditNote, query::GetNote};
+use app::{command::EditNote, io::NoteView, query::GetNote};
 use domain::note::{Body, NoteError, NoteEvent, Title};
 
 use crate::memory_application::{MemoryApplication, admin, member};
@@ -7,8 +7,8 @@ fn edit(note_id: domain::note::NoteId, actor: domain::Actor, title: &str) -> Edi
     EditNote {
         note_id,
         actor,
-        title: Title::new(title).unwrap(),
-        body: Body::new("Texto").unwrap(),
+        title: Some(Title::new(title).unwrap()),
+        body: Some(Body::new("Texto").unwrap()),
     }
 }
 
@@ -24,7 +24,8 @@ async fn the_owner_or_an_admin_edits_and_updated_at_moves() {
         .handle(edit(note_id, ana, "Nueva"))
         .await
         .unwrap();
-    m.app
+    let saved = m
+        .app
         .command
         .edit_note
         .handle(edit(note_id, admin(), "De admin"))
@@ -40,6 +41,11 @@ async fn the_owner_or_an_admin_edits_and_updated_at_moves() {
         })
         .await
         .unwrap();
+    assert_eq!(
+        NoteView::from(&saved),
+        note,
+        "the answer is what a read finds"
+    );
     assert_eq!(note.title, "De admin");
     assert!(note.updated_at > note.created_at);
     let names: Vec<_> = m.notes.outbox().into_iter().map(|e| e.name).collect();

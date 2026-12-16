@@ -1,6 +1,6 @@
 //! How the OAuth endpoints answer: never cached, and failures in the OAuth
-//! wire format (`error` / `error_description`), not the hub's
-//! `{slug, message}`.
+//! wire format (`error` / `error_description`), not
+//! JSON:API.
 use axum::{
     Json,
     http::{StatusCode, header},

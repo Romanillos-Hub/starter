@@ -1,4 +1,4 @@
-import { createMany, expect, signIn, test } from "./fixtures";
+import { createMany, expect, NEXT_NOTES, signIn, test } from "./fixtures";
 
 // This file runs alone against a server of its own, whose database starts
 // empty: the only place where "there are no notes yet" is true, and where
@@ -34,7 +34,7 @@ test.describe("a list longer than a page", () => {
     await expect(rows.first()).toContainText("Nota número 60.");
 
     // The next page fails: it says so under the rows, which stay.
-    await page.route("**/api/notes?cursor=*", (route) => route.abort("connectionrefused"));
+    await page.route(NEXT_NOTES, (route) => route.abort("connectionrefused"));
     await more.click();
     const busy = page.getByRole("button", { name: "Cargando…" });
     await expect(busy).toBeDisabled();
@@ -44,7 +44,7 @@ test.describe("a list longer than a page", () => {
     await expect(rows).toHaveCount(50);
     await expect(page.getByText("No he podido cargar las notas.")).toHaveCount(0);
 
-    await page.unroute("**/api/notes?cursor=*");
+    await page.unroute(NEXT_NOTES);
     await page.getByRole("button", { name: "Reintentar" }).click();
     // The 60, and the one the test above wrote: each once, newest first.
     await expect(rows).toHaveCount(61);

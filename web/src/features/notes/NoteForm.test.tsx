@@ -40,16 +40,22 @@ test("what is sent is trimmed", async () => {
   expect(onSubmit).toHaveBeenCalledWith({ title: "La compra", body: "Pan" });
 });
 
-test("the server's refusal lands on its field, with the server's numbers", async () => {
+test("each thing the server refuses lands on its field, with the server's numbers", async () => {
   const { user } = renderForm(
     vi.fn(async () => {
-      throw new ApiError(400, "note-body-too-long", { max: 500 });
+      throw new ApiError(400, [
+        { slug: "note-title-too-long", params: { max: 3 }, attribute: "title" },
+        { slug: "note-body-too-long", params: { max: 500 }, attribute: "body" },
+      ]);
     }),
   );
   await user.type(screen.getByLabelText("Título"), "Larga");
   await user.click(screen.getByRole("button", { name: "Guardar la nota" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("El texto puede tener hasta 500 caracteres.");
+  const [title, body] = await screen.findAllByRole("alert");
+  expect(title).toHaveTextContent("El título puede tener hasta 3 caracteres.");
+  expect(body).toHaveTextContent("El texto puede tener hasta 500 caracteres.");
+  expect(screen.getByLabelText("Título")).toHaveAttribute("aria-invalid", "true");
   expect(screen.getByLabelText("Texto")).toHaveAttribute("aria-invalid", "true");
 });
 

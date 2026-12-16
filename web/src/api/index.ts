@@ -12,9 +12,10 @@ import { createUploader } from "./upload";
 
 export { session } from "./browser-session";
 export { data } from "./client";
-export { ApiError, isApiError } from "./errors";
+export { ApiError, isApiError, type Problem } from "./errors";
+export { type Flat, flatten, flattenPage } from "./jsonapi";
 export type { SessionState, SessionUser } from "./session";
-export type { UploadRequest, UploadResult } from "./upload";
+export type { UploadRequest } from "./upload";
 export { useSession } from "./useSession";
 
 export const identityApi = createApiClient<IdentityPaths>(session);

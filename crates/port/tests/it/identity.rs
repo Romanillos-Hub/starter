@@ -501,11 +501,14 @@ async fn me_returns_the_caller() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        serde_json::json!({
+        serde_json::json!({ "data": {
+            "type": "users",
             "id": id,
-            "email": "ana@example.es",
-            "roles": ["admin", "member"],
-        })
+            "attributes": {
+                "email": "ana@example.es",
+                "roles": ["admin", "member"],
+            },
+        } })
     );
 }
 
@@ -553,8 +556,7 @@ async fn me_without_a_valid_token_is_401() {
     ] {
         let (status, body) = get_me(&w, authorization.as_deref()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{authorization:?}");
-        assert_eq!(body["slug"], "unauthenticated");
-        assert!(body["message"].is_string());
+        assert_eq!(body["errors"][0]["code"], "unauthenticated");
     }
 }
 
@@ -577,7 +579,7 @@ async fn me_for_a_disabled_user_is_401_even_with_a_valid_token() {
     let token = AccessTokenSigner::sign(&signer, &off, unix_now(), 60).unwrap();
     let (status, body) = get_me(&w, Some(&format!("Bearer {token}"))).await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, body["errors"][0]["code"].as_str()),
         (StatusCode::UNAUTHORIZED, Some("unauthenticated"))
     );
 }

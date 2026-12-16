@@ -21,7 +21,7 @@
 //!   the browser router takes it from there.
 //! - A path that looks like a file but does not exist, anything under a
 //!   reserved API prefix, and every non-GET request answer `404` in the
-//!   hub's JSON error shape. Never `index.html`: HTML answered for a missing
+//!   hub's error document. Never `index.html`: HTML answered for a missing
 //!   script is cached and executed as a broken script.
 //! - Every response carries a Content-Security-Policy that allows only this
 //!   origin. The frontend keeps its refresh token in `localStorage`, so a
@@ -33,15 +33,16 @@
 use std::{fmt::Write as _, sync::Arc};
 
 use axum::{
-    Json, Router,
+    Router,
     body::Body,
     extract::State,
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use rust_embed::RustEmbed;
-use serde_json::json;
 use tower_http::compression::CompressionLayer;
+
+use crate::error::ApiError;
 
 const INDEX: &str = "index.html";
 /// Vite puts every file whose name contains a content hash here.
@@ -77,7 +78,7 @@ impl Default for WebConfig {
 
 impl WebConfig {
     /// Another path prefix that belongs to the server, not to the frontend:
-    /// an unknown path under it answers a JSON 404 instead of the app.
+    /// an unknown path under it answers a JSON:API 404 instead of the app.
     #[must_use]
     pub fn reserve(mut self, prefix: &str) -> Self {
         self.reserved.push(prefix.trim_end_matches('/').to_owned());
@@ -224,11 +225,7 @@ fn looks_like_a_file(path: &str) -> bool {
 }
 
 fn not_found() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        Json(json!({ "slug": "not-found", "message": "no such route" })),
-    )
-        .into_response()
+    ApiError::plain(StatusCode::NOT_FOUND, "not-found", "no such route").into_response()
 }
 
 fn hex(bytes: &[u8]) -> String {

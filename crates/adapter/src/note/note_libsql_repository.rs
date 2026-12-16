@@ -153,16 +153,16 @@ impl NoteLibsqlRepository {
 
     /// Commit on `Ok`, roll back on `Err`. Explicit, because dropping a
     /// remote transaction only rolls back on a best-effort background task.
-    async fn finish(
+    async fn finish<T>(
         &self,
         tx: Transaction,
-        result: Result<(), NoteError>,
-    ) -> Result<(), NoteError> {
+        result: Result<T, NoteError>,
+    ) -> Result<T, NoteError> {
         match result {
-            Ok(()) => {
+            Ok(done) => {
                 tx.commit().await.map_err(NoteError::infra)?;
                 self.outbox_wake.notify_waiters();
-                Ok(())
+                Ok(done)
             }
             Err(e) => {
                 let _ = tx.rollback().await;
@@ -233,7 +233,7 @@ impl NoteLibsqlRepository {
         id: NoteId,
         actor: &Actor,
         f: UpdateFn<'_>,
-    ) -> Result<(), NoteError> {
+    ) -> Result<Note, NoteError> {
         let mut note = Self::load_for_write(tx, id, actor).await?;
         let events = f(&mut note)?;
         tx.execute(
@@ -247,7 +247,8 @@ impl NoteLibsqlRepository {
         )
         .await
         .map_err(NoteError::infra)?;
-        Self::append_outbox(tx, &events).await
+        Self::append_outbox(tx, &events).await?;
+        Ok(note)
     }
 
     async fn remove(
@@ -282,7 +283,7 @@ impl NoteRepository for NoteLibsqlRepository {
         Ok(note)
     }
 
-    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), NoteError> {
+    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<Note, NoteError> {
         let tx = self.begin().await?;
         let result = Self::change(&tx, id, actor, f).await;
         self.finish(tx, result).await

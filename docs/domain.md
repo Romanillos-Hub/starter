@@ -11,7 +11,7 @@ real stories arrive, model them here (hub-backend skill,
 | Note | nota | A title and a text that one person writes for themselves | notes |
 | owner | quien la escribió | The person who wrote the note; the only one, besides admins, who can see it | notes |
 | write | escribir | Create a note | notes |
-| edit | editar | Replace a note's title and text | notes |
+| edit | editar | Change a note's title, its text or both | notes |
 | delete | borrar | Remove a note for good | notes |
 | Actor | persona que actúa | Whoever makes the request: their user id and role | notes |
 | admin | administradora | Role that may see and change every note | identity, notes |

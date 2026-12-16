@@ -81,7 +81,7 @@ pub enum UploadError {
 ///
 /// Raise axum's body limit on the route to a little over `max_bytes`
 /// (`DefaultBodyLimit::max(max_bytes + 64 * 1024)`); its default (2 MiB)
-/// would otherwise answer first, without the hub error shape.
+/// would otherwise answer first, without the hub error document.
 pub async fn read_upload(
     multipart: &mut Multipart,
     file_field: &'static str,

@@ -3,7 +3,7 @@
 # event envelope); each piece of infrastructure
 # is a cargo feature, so the domain and app crates never compile axum or
 # sqlx:
-#   http       ApiError/ErrorBody, the JWT extractor, correlation id, uploads
+#   http       ApiError, JSON:API documents, the JWT extractor, correlation id, uploads
 #              and signed links, health and rate-limit routers, the embedded
 #              frontend
 #   db         a pool per backend with its migrations applied
@@ -21,7 +21,7 @@ build = "libsql_build.rs"
 
 [features]
 default = []
-http = ["dep:axum", "dep:base64", "dep:hmac", "dep:jsonwebtoken", "dep:rust-embed", "dep:sha2", "dep:tower-http"]
+http = ["dep:axum", "dep:base64", "dep:hmac", "dep:jsonwebtoken", "dep:rust-embed", "dep:serde_path_to_error", "dep:sha2", "dep:tower-http"]
 db = [
     "dep:sha2",
     # db:sqlite,postgres:begin
@@ -59,6 +59,7 @@ opentelemetry-prometheus = { workspace = true, optional = true }
 opentelemetry_sdk = { workspace = true, optional = true }
 prometheus = { workspace = true, optional = true }
 rust-embed = { workspace = true, optional = true }
+serde_path_to_error = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 # db:sqlite,postgres:begin
 sqlx = { workspace = true, optional = true }

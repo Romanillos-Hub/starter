@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { isApiError } from "@/api";
-import { errorMessage } from "@/i18n";
+import { errorMessage, problemMessage } from "@/i18n";
 import { Alert, AlertDescription } from "@/ui/alert";
 import { Button } from "@/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/ui/field";
@@ -19,15 +19,10 @@ const schema = z.object({
   body: z.string().max(BODY.max, "note-body-too-long"),
 });
 type Values = z.infer<typeof schema>;
-type Slug = "note-title-required" | "note-title-too-long" | "note-body-too-long";
-
-// Which field an API error is about. A slug that is not here is about the whole form.
-const FIELD_OF: Record<string, keyof Values> = {
-  "note-title-required": "title",
-  "note-title-too-long": "title",
-  "note-body-too-long": "body",
-};
+const SLUGS = ["note-title-required", "note-title-too-long", "note-body-too-long"] as const;
+type Slug = (typeof SLUGS)[number];
 const LIMITS = { title: TITLE, body: BODY };
+const isField = (name: string | undefined): name is keyof Values => name !== undefined && name in LIMITS;
 
 /**
  * Writing and editing are the same form; what differs is what happens on
@@ -55,8 +50,15 @@ export function NoteForm({
     try {
       await onSubmit(values);
     } catch (error) {
-      const field = isApiError(error) ? FIELD_OF[error.slug] : undefined;
-      form.setError(field ?? "root", { message: errorMessage(error, field ? LIMITS[field] : {}) });
+      // The API says which attribute each problem is about; a failure about
+      // none of these fields is about the whole form.
+      const problems = isApiError(error) ? error.problems : [];
+      for (const problem of problems) {
+        if (isField(problem.attribute))
+          form.setError(problem.attribute, { message: problemMessage(problem, LIMITS[problem.attribute]) });
+      }
+      if (!problems.some((problem) => isField(problem.attribute)))
+        form.setError("root", { message: errorMessage(error) });
     }
   });
 
@@ -64,7 +66,7 @@ export function NoteForm({
   const message = (field: keyof Values) => {
     const text = errors[field]?.message;
     if (!text) return undefined;
-    return text in FIELD_OF ? t(`errors.${text as Slug}`, LIMITS[field]) : text;
+    return (SLUGS as readonly string[]).includes(text) ? t(`errors.${text as Slug}`, LIMITS[field]) : text;
   };
 
   return (

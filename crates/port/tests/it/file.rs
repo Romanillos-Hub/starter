@@ -4,7 +4,7 @@
 //! local folder, and S3 when `TEST_S3_BUCKET` is set, for the round trip),
 //! a controllable clock for links. Each test that covers a scenario of
 //! `features/files.feature` says so.
-use common::auth::JwtAuthenticator;
+use common::{auth::JwtAuthenticator, jsonapi::MEDIA_TYPE};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -255,7 +255,7 @@ impl World {
     async fn list(&self, bearer: &str) -> Vec<Value> {
         let (status, _, body) = self.call(Method::GET, "/api/files", Some(bearer)).await;
         assert_eq!(status, StatusCode::OK);
-        body["items"].as_array().unwrap().clone()
+        body["data"].as_array().unwrap().clone()
     }
 
     async fn links(&self, bearer: &str, id: FileId) -> Value {
@@ -264,7 +264,9 @@ impl World {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
-        body
+        assert_eq!(body["data"]["type"], "file-links");
+        assert_eq!(body["data"]["id"], id.to_string());
+        body["data"]["attributes"].clone()
     }
 
     /// Follow a signed link the way a browser does: no bearer token.
@@ -326,7 +328,15 @@ fn json(bytes: &[u8]) -> Value {
 }
 
 fn names(files: &[Value]) -> Vec<&str> {
-    files.iter().map(|f| f["name"].as_str().unwrap()).collect()
+    files
+        .iter()
+        .map(|f| f["attributes"]["name"].as_str().unwrap())
+        .collect()
+}
+
+/// The slug of the first error.
+fn slug(body: &Value) -> Option<&str> {
+    body["errors"][0]["code"].as_str()
 }
 
 fn disposition(headers: &HeaderMap) -> &str {
@@ -339,19 +349,24 @@ async fn uploading_a_file_answers_201_and_lists_it_with_name_type_and_size() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     let id = FileId::generate();
-    let (status, headers, _) = w
+    let (status, headers, uploaded) = w
         .send_file(Method::POST, "/api/files", &ana, Some(id), "acta.pdf", PDF)
         .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(headers[header::LOCATION], format!("/files/{id}"));
+    let path = format!("/api/files/{id}");
+    assert_eq!(headers[header::LOCATION], path);
+    assert_eq!(headers[header::CONTENT_TYPE], MEDIA_TYPE);
+    let (_, _, read) = w.call(Method::GET, &path, Some(&ana)).await;
+    assert_eq!(uploaded, read, "the answer is what a read finds");
 
     let list = w.list(&ana).await;
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["id"], id.to_string());
-    assert_eq!(list[0]["name"], "acta.pdf");
-    assert_eq!(list[0]["contentType"], "application/pdf");
-    assert_eq!(list[0]["size"], PDF.len());
-    assert_eq!(list[0]["previewable"], true);
+    let file = &list[0]["attributes"];
+    assert_eq!(file["name"], "acta.pdf");
+    assert_eq!(file["contentType"], "application/pdf");
+    assert_eq!(file["size"], PDF.len());
+    assert_eq!(file["previewable"], true);
     assert_eq!(w.events_for(id), vec![FileEvent::UPLOADED]);
 }
 
@@ -371,7 +386,7 @@ async fn uploading_twice_with_one_id_is_refused_and_stores_nothing_more() {
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(body["slug"], "file-already-exists");
+    assert_eq!(slug(&body), Some("file-already-exists"));
     // The refused upload's bytes were removed again; the first file is intact.
     let (_, _, bytes) = w.download(&ana, id).await;
     assert_eq!(bytes, b"uno");
@@ -391,7 +406,7 @@ async fn the_list_shows_own_files_most_recently_changed_first() {
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     assert_eq!(
         w.replace(&ana, monday, "lunes.txt", b"1b").await,
-        StatusCode::NO_CONTENT
+        StatusCode::OK
     );
 
     assert_eq!(names(&w.list(&ana).await), vec!["lunes.txt", "martes.txt"]);
@@ -404,25 +419,22 @@ async fn the_list_is_read_a_page_at_a_time() {
     for name in ["uno.txt", "dos.txt", "tres.txt"] {
         w.upload(&ana, name, b"x").await;
     }
-    let get = async |query: String| {
-        let path = format!("/api/files{query}");
-        let (status, _, page) = w.call(Method::GET, &path, Some(&ana)).await;
+    let get = async |path: &str| {
+        let (status, _, page) = w.call(Method::GET, path, Some(&ana)).await;
         (status, page)
     };
-    let (_, first) = get("?limit=2".to_owned()).await;
-    let cursor = first["nextCursor"].as_str().unwrap();
-    let (_, last) = get(format!("?limit=2&cursor={cursor}")).await;
-    assert!(last.get("nextCursor").is_none(), "absent, not null");
+    let (_, first) = get("/api/files?page[size]=2").await;
+    let (_, last) = get(first["links"]["next"].as_str().unwrap()).await;
+    assert!(last["links"]["next"].is_null());
     let names: Vec<&str> = [&first, &last]
         .into_iter()
-        .flat_map(|page| page["items"].as_array().unwrap())
-        .map(|file| file["name"].as_str().unwrap())
+        .flat_map(|page| names(page["data"].as_array().unwrap()))
         .collect();
     assert_eq!(names, ["tres.txt", "dos.txt", "uno.txt"]);
 
-    let (status, error) = get("?cursor=nope".to_owned()).await;
+    let (status, error) = get("/api/files?page[after]=nope").await;
     assert_eq!(
-        (status, error["slug"].as_str()),
+        (status, slug(&error)),
         (StatusCode::BAD_REQUEST, Some("invalid-request"))
     );
 }
@@ -433,10 +445,11 @@ async fn the_details_say_name_type_size_and_when() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     let id = w.upload(&ana, "foto.png", PNG).await;
-    let (status, _, file) = w
+    let (status, _, body) = w
         .call(Method::GET, &format!("/api/files/{id}"), Some(&ana))
         .await;
     assert_eq!(status, StatusCode::OK);
+    let file = &body["data"]["attributes"];
     assert_eq!(file["name"], "foto.png");
     assert_eq!(file["contentType"], "image/png");
     assert_eq!(file["size"], PNG.len());
@@ -498,14 +511,12 @@ async fn downloading_gives_the_same_bytes_with_the_original_name() {
 async fn replacing_switches_the_content_and_removes_the_old_bytes(w: World) {
     let ana = w.sign_in("member").await;
     let id = w.upload(&ana, "borrador.txt", b"primera version").await;
-    assert_eq!(
-        w.replace(&ana, id, "final.pdf", PDF).await,
-        StatusCode::NO_CONTENT
-    );
+    assert_eq!(w.replace(&ana, id, "final.pdf", PDF).await, StatusCode::OK);
 
-    let (_, _, file) = w
+    let (_, _, body) = w
         .call(Method::GET, &format!("/api/files/{id}"), Some(&ana))
         .await;
+    let file = &body["data"]["attributes"];
     assert_eq!(file["name"], "final.pdf");
     assert_eq!(file["contentType"], "application/pdf");
     assert_eq!(file["size"], PDF.len());
@@ -566,7 +577,7 @@ async fn deleting_removes_the_record_now_and_the_bytes_after_the_event() {
         .call(Method::GET, &format!("/api/files/{id}"), Some(&ana))
         .await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, slug(&body)),
         (StatusCode::NOT_FOUND, Some("file-not-found"))
     );
     // A link signed before the delete serves nothing now.
@@ -597,9 +608,10 @@ async fn the_type_comes_from_the_bytes_and_unsafe_types_are_only_downloaded() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     let text = w.upload(&ana, "foto.png", b"esto es texto").await;
-    let (_, _, file) = w
+    let (_, _, body) = w
         .call(Method::GET, &format!("/api/files/{text}"), Some(&ana))
         .await;
+    let file = &body["data"]["attributes"];
     assert_eq!(file["contentType"], TEXT_PLAIN);
 
     for (name, bytes) in [
@@ -613,9 +625,10 @@ async fn the_type_comes_from_the_bytes_and_unsafe_types_are_only_downloaded() {
         ),
     ] {
         let id = w.upload(&ana, name, bytes).await;
-        let (_, _, file) = w
+        let (_, _, body) = w
             .call(Method::GET, &format!("/api/files/{id}"), Some(&ana))
             .await;
+        let file = &body["data"]["attributes"];
         assert_eq!(file["contentType"], OCTET_STREAM, "{name}");
         assert_eq!(file["previewable"], false, "{name}");
         let links = w.links(&ana, id).await;
@@ -650,9 +663,9 @@ async fn a_file_over_10_mb_is_refused_with_the_limit() {
         )
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(body["slug"], "file-too-large");
-    assert_eq!(body["params"]["max"], 10_485_760);
-    assert_eq!(body["params"]["maxMb"], 10);
+    assert_eq!(slug(&body), Some("file-too-large"));
+    assert_eq!(body["errors"][0]["meta"]["max"], 10_485_760);
+    assert_eq!(body["errors"][0]["meta"]["maxMb"], 10);
     assert_eq!(names(&w.list(&ana).await), Vec::<&str>::new());
 
     // Exactly the limit is fine.
@@ -676,7 +689,7 @@ async fn an_empty_file_or_a_form_without_one_is_refused() {
         )
         .await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, slug(&body)),
         (StatusCode::BAD_REQUEST, Some("file-empty"))
     );
 
@@ -685,12 +698,12 @@ async fn an_empty_file_or_a_form_without_one_is_refused() {
         .send_file(Method::POST, "/api/files", &ana, None, "a.txt", b"a")
         .await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, slug(&body)),
         (StatusCode::BAD_REQUEST, Some("invalid-request"))
     );
     let (status, _, body) = w.call(Method::POST, "/api/files", Some(&ana)).await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, slug(&body)),
         (StatusCode::BAD_REQUEST, Some("invalid-request"))
     );
     assert_eq!(names(&w.list(&ana).await), Vec::<&str>::new());
@@ -727,7 +740,7 @@ async fn a_link_works_for_one_file_unchanged_and_until_it_expires() {
     w.now.fetch_add(1, Ordering::SeqCst);
     let (status, headers, body) = w.open(&link).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(json(&body)["slug"], "file-link-expired");
+    assert_eq!(slug(&json(&body)), Some("file-link-expired"));
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
 }
 
@@ -746,7 +759,7 @@ async fn another_persons_file_does_not_exist_for_me() {
     ] {
         let (status, _, body) = w.call(method.clone(), &path, Some(&bea)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
-        assert_eq!(body["slug"], "file-not-found");
+        assert_eq!(slug(&body), Some("file-not-found"));
     }
     assert_eq!(
         w.replace(&bea, id, "mio.txt", b"mio").await,
@@ -754,9 +767,10 @@ async fn another_persons_file_does_not_exist_for_me() {
     );
     assert_eq!(names(&w.list(&bea).await), Vec::<&str>::new());
 
-    let (_, _, file) = w
+    let (_, _, body) = w
         .call(Method::GET, &format!("/api/files/{id}"), Some(&ana))
         .await;
+    let file = &body["data"]["attributes"];
     assert_eq!(file["name"], "privado.txt");
     let (_, _, bytes) = w.download(&ana, id).await;
     assert_eq!(bytes, b"secreto");
@@ -779,7 +793,7 @@ async fn an_admin_sees_downloads_and_replaces_anyones_file() {
     assert_eq!(bytes, b"v1");
     assert_eq!(
         w.replace(&admin, id, "revisado.txt", b"v2").await,
-        StatusCode::NO_CONTENT
+        StatusCode::OK
     );
     let (_, _, bytes) = w.download(&ana, id).await;
     assert_eq!(bytes, b"v2");
@@ -800,6 +814,6 @@ async fn without_a_token_nothing_is_answered() {
     ] {
         let (status, _, body) = w.call(method.clone(), &path, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
-        assert_eq!(body["slug"], "unauthenticated");
+        assert_eq!(slug(&body), Some("unauthenticated"));
     }
 }
