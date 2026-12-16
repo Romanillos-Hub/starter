@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -10,10 +10,15 @@ import { Skeleton } from "@/ui/skeleton";
 import { NoteNoticeAlert } from "./NoteNotice";
 import { type Note, notesQuery } from "./queries";
 
-/** The list: loading, failed, empty and present. */
+/** The list: loading, failed, empty and present, with more to load or not. */
 export function NotesScreen() {
   const { t } = useTranslation();
-  const notes = useQuery(notesQuery);
+  const notes = useInfiniteQuery(notesQuery);
+  // Rows already here stay on screen whatever fails later: reading the list
+  // again, or only its next page.
+  const rows = notes.data ?? [];
+  const failed = notes.isError && !notes.isFetching;
+  const moreFailed = failed && notes.isFetchNextPageError;
   const newNote = (
     <Link to="/app/notes/new" className={buttonVariants()}>
       <PlusIcon aria-hidden="true" />
@@ -25,10 +30,10 @@ export function NotesScreen() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-2xl leading-tight font-bold tracking-display">{t("notes.title")}</h1>
-        {notes.isSuccess && notes.data.length > 0 && newNote}
+        {rows.length > 0 && newNote}
       </div>
       <NoteNoticeAlert />
-      <section aria-label={t("notes.title")} aria-busy={notes.isPending}>
+      <section aria-label={t("notes.title")} aria-busy={notes.isPending} className="flex flex-col gap-4">
         {notes.isPending && (
           <div className="flex flex-col gap-2">
             <span className="sr-only" role="status">
@@ -39,7 +44,7 @@ export function NotesScreen() {
             <Skeleton className="h-20" />
           </div>
         )}
-        {notes.isError && (
+        {failed && !moreFailed && (
           <Alert tone="danger">
             <AlertTitle>{t("notes.loadError")}</AlertTitle>
             <AlertDescription className="flex flex-col items-start gap-3">
@@ -50,7 +55,7 @@ export function NotesScreen() {
             </AlertDescription>
           </Alert>
         )}
-        {notes.isSuccess && notes.data.length === 0 && (
+        {notes.isSuccess && rows.length === 0 && (
           <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border-strong p-8 text-center">
             <div>
               <p className="font-medium">{t("notes.empty.title")}</p>
@@ -59,12 +64,38 @@ export function NotesScreen() {
             {newNote}
           </div>
         )}
-        {notes.isSuccess && notes.data.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {notes.data.map((note) => (
-              <NoteRow key={note.id} note={note} />
-            ))}
-          </ul>
+        {rows.length > 0 && (
+          <div className="flex flex-col gap-4">
+            <ul className="flex flex-col gap-2">
+              {rows.map((note) => (
+                <NoteRow key={note.id} note={note} />
+              ))}
+            </ul>
+            {moreFailed && (
+              <Alert tone="danger">
+                <AlertTitle>{t("notes.moreError")}</AlertTitle>
+                <AlertDescription>{errorMessage(notes.error)}</AlertDescription>
+              </Alert>
+            )}
+            {notes.hasNextPage && (
+              <Button
+                variant="outline"
+                className="self-center"
+                pending={notes.isFetchingNextPage}
+                // Asking for more while the list is being read again would cancel that.
+                disabled={notes.isFetching}
+                onClick={() => notes.fetchNextPage()}
+              >
+                {t(
+                  notes.isFetchingNextPage
+                    ? "common.loadingMore"
+                    : moreFailed
+                      ? "common.retry"
+                      : "common.loadMore",
+                )}
+              </Button>
+            )}
+          </div>
         )}
       </section>
     </>

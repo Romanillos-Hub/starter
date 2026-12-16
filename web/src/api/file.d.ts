@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The files the caller may see, most recently changed first. */
+        /** The files the caller may see, most recently changed first. A page at a time. */
         get: operations["listFiles"];
         put?: never;
         /** Upload a new file. The client chooses the id (`file_` and the shortuuid of a UUID v7). */
@@ -136,21 +136,34 @@ export interface components {
          * @example file_2HtQUwPKVvfDfZquL3oTVM
          */
         FileId: string;
-        File: {
+        FileResource: {
+            /** @constant */
+            type: "files";
             id: components["schemas"]["FileId"];
-            /** @description The name it was uploaded with */
-            name: string;
-            /** @description Decided by the server from the bytes. */
-            contentType: string;
-            /** @description In bytes. */
-            size: number;
-            /** @description The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link. */
-            previewable: boolean;
-            ownerId: components["schemas"]["UserId"];
-            /** Format: date-time */
-            uploadedAt: string;
-            /** Format: date-time */
-            updatedAt: string;
+            attributes: {
+                /** @description The name it was uploaded with, without any path. */
+                name: string;
+                /** @description Decided by the server from the bytes. */
+                contentType: string;
+                /** @description In bytes. */
+                size: number;
+                /** @description The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link. */
+                previewable: boolean;
+                /** Format: date-time */
+                uploadedAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+            };
+            relationships: {
+                owner: components["schemas"]["ToOneUser"];
+            };
+        };
+        FileDocument: {
+            data: components["schemas"]["FileResource"];
+        };
+        FileCollectionDocument: {
+            data: components["schemas"]["FileResource"][];
+            links: components["schemas"]["PageLinks"];
         };
         UploadFile: {
             id: components["schemas"]["FileId"];
@@ -164,38 +177,92 @@ export interface components {
             /** Format: binary */
             file: string;
         };
-        FileLinks: {
-            /** @description Path that downloads the file (attachment). */
-            download: string;
-            /** @description Path that shows the file in the browser (inline). Only for previewable files. */
-            view?: string;
-            /** Format: date-time */
-            expiresAt: string;
+        FileLinksResource: {
+            /** @constant */
+            type: "file-links";
+            /** @description The file's. */
+            id: components["schemas"]["FileId"];
+            attributes: {
+                /** @description Path that downloads the file (attachment). */
+                download: string;
+                /** @description Path that shows the file in the browser (inline). Only for previewable files. */
+                view?: string;
+                /** Format: date-time */
+                expiresAt: string;
+            };
         };
+        FileLinksDocument: {
+            data: components["schemas"]["FileLinksResource"];
+        };
+        /**
+         * @description A position in the list. Opaque: send it back as it came, never build,
+         *     read or store it.
+         *
+         *     An item changed while the pages are being read moves to the top of the
+         *     list: it is never repeated, but if its page had not been read yet it is
+         *     only seen by starting again from the first page.
+         */
+        Cursor: string;
         /**
          * @description A person's id.
          * @example user_2HtQUwPKVvfDfZquL3oTVM
          */
         UserId: string;
+        /** @description A relationship to one person. It names them; it does not bring their data. */
+        ToOneUser: {
+            data: {
+                /** @constant */
+                type: "users";
+                id: components["schemas"]["UserId"];
+            };
+        };
+        PageLinks: {
+            /**
+             * @description The next page: a path on this origin, to follow as it comes.
+             *     `null` when there is nothing more.
+             */
+            next: string | null;
+        };
         Error: {
-            /** @description Stable identifier; translate this. */
-            slug: string;
-            /** @description English text for developers. */
-            message: string;
+            /**
+             * @description The HTTP status, as text.
+             * @example 400
+             */
+            status: string;
+            /** @description The slug: a stable identifier. Translate this. */
+            code: string;
+            /** @description English text for developers. Never shown. */
+            title: string;
+            /** @description The part of the request that is wrong, when there is one. */
+            source?: {
+                /** @description A JSON pointer to a value of the body: `/data/attributes/title`. What is missing is pointed at by what should contain it. */
+                pointer?: string;
+                /** @description The name of a query parameter: `page[size]`. */
+                parameter?: string;
+            };
             /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
-            params?: {
+            meta?: {
                 [key: string]: unknown;
             };
         };
+        ErrorDocument: {
+            /** @description Several only when several attributes of one request are wrong. */
+            errors: components["schemas"]["Error"][];
+        };
     };
     responses: {
-        /** @description The one error shape of every hub API. */
+        /**
+         * @description The one error document of every hub API. Beyond the slugs each
+         *     operation lists, any of them can answer 400 `invalid-request` (an
+         *     unknown query parameter, a malformed body), 401, 405, 406 (a JSON:API
+         *     extension was asked for) and, when it reads a body, 413 and 415.
+         */
         Error: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/vnd.api+json": components["schemas"]["ErrorDocument"];
             };
         };
         /** @description Too many requests; `Retry-After` says when to try again. */
@@ -206,11 +273,19 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/vnd.api+json": components["schemas"]["ErrorDocument"];
             };
         };
     };
     parameters: {
+        /** @description How many items at most. A value out of range is brought into it, not refused. */
+        PageSize: number;
+        /**
+         * @description Where to go on from: it comes inside `links.next` of the previous
+         *     page. Absent, the list starts at its newest item. One the server did
+         *     not write is a 400 `invalid-request`.
+         */
+        PageAfter: components["schemas"]["Cursor"];
         /**
          * @description The resource's id, chosen by the client when it was created:
          *     `<prefix>_<shortuuid>`, with the prefix of that resource. Another
@@ -226,22 +301,32 @@ export type $defs = Record<string, never>;
 export interface operations {
     listFiles: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How many items at most. A value out of range is brought into it, not refused. */
+                "page[size]"?: components["parameters"]["PageSize"];
+                /**
+                 * @description Where to go on from: it comes inside `links.next` of the previous
+                 *     page. Absent, the list starts at its newest item. One the server did
+                 *     not write is a 400 `invalid-request`.
+                 */
+                "page[after]"?: components["parameters"]["PageAfter"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The files. */
+            /** @description One page of files. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["File"][];
+                    "application/vnd.api+json": components["schemas"]["FileCollectionDocument"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -259,18 +344,20 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Uploaded. `Location` is the new file, relative to the API base. */
+            /** @description Uploaded. `Location` is the new file's path on this origin. */
             201: {
                 headers: {
                     Location?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/vnd.api+json": components["schemas"]["FileDocument"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
-            /** @description `file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
+            /** @description `file-too-large`, with meta `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
             413: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -297,7 +384,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["File"];
+                    "application/vnd.api+json": components["schemas"]["FileDocument"];
                 };
             };
             401: components["responses"]["Error"];
@@ -353,17 +440,19 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Replaced. */
-            204: {
+            /** @description The file as it is now. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/vnd.api+json": components["schemas"]["FileDocument"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            /** @description `file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
+            /** @description `file-too-large`, with meta `{"max": 10485760, "maxMb": 10}` (bytes and megabytes). */
             413: components["responses"]["Error"];
             429: components["responses"]["RateLimited"];
         };
@@ -390,7 +479,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FileLinks"];
+                    "application/vnd.api+json": components["schemas"]["FileLinksDocument"];
                 };
             };
             401: components["responses"]["Error"];

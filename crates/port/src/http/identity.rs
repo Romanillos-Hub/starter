@@ -2,7 +2,7 @@
 //!
 //! - `oauth_router`: the OAuth 2.0 endpoints, `POST /oauth/token` (RFC 6749) and
 //!   `POST /oauth/revoke` (RFC 7009). Unlike the rest of the hub's APIs they
-//!   speak the OAuth wire format, not the hub's `{slug, message}`:
+//!   speak the OAuth wire format, not JSON:API:
 //!   form-encoded request, `error` / `error_description` on failure. That is
 //!   what lets standard OAuth client libraries talk to them. Put this router
 //!   under the strict `AUTH_RATE_LIMIT_PER_MINUTE` limit.
@@ -13,6 +13,7 @@ mod get_me;
 mod oauth_response;
 mod revoke;
 mod token;
+mod user_resource;
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use axum::{
     routing::{get, post},
 };
 
+pub(crate) use self::user_resource::USERS;
 use super::HttpState;
 
 pub fn oauth_router(app: Arc<Application>) -> Router {

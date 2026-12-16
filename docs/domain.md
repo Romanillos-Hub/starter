@@ -11,7 +11,7 @@ real stories arrive, model them here (hub-backend skill,
 | Note | nota | A title and a text that one person writes for themselves | notes |
 | owner | quien la escribió | The person who wrote the note; the only one, besides admins, who can see it | notes |
 | write | escribir | Create a note | notes |
-| edit | editar | Replace a note's title and text | notes |
+| edit | editar | Change a note's title, its text or both | notes |
 | delete | borrar | Remove a note for good | notes |
 | Actor | persona que actúa | Whoever makes the request: their user id and role | notes |
 | admin | administradora | Role that may see and change every note | identity, notes |
@@ -91,9 +91,11 @@ real stories arrive, model them here (hub-backend skill,
 
 ## Read models
 
-- `visible_to(actor)` (query `list_notes`): the actor's notes, or every
-  note for an admin, most recently updated first (ties: newest id first).
-  Filtered in SQL.
+- `visible_to(actor, page)` (query `list_notes`): the actor's notes, or every
+  note for an admin, most recently updated first (ties: newest id first),
+  a page at a time (`common::paginate`). Filtered in SQL. A note edited while
+  someone is paging moves to the top: it is never repeated, but if it had not
+  been reached it is only seen when the list is read again.
 - `by_id(id, actor)` (query `get_note`): one note, `NotFound` unless
   `may_access`.
 - Files: `list_files` and `get_file` the same way over `FileReadModel`;

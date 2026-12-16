@@ -380,9 +380,12 @@ async fn the_app_host_tells_the_app_where_the_site_is() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         header_of(&response, header::CONTENT_TYPE),
-        "application/json"
+        "application/vnd.api+json"
     );
-    assert_eq!(body(response).await, r#"{"url":"https://example.org"}"#);
+    assert_eq!(
+        body(response).await,
+        r#"{"data":{"type":"sites","id":"site","attributes":{"url":"https://example.org"}}}"#
+    );
 }
 
 #[tokio::test]

@@ -7,17 +7,18 @@ pub mod auth; // Actor, Role, UserId; with `http`, the bearer-JWT extractor
 pub mod clock; // where "now" comes from, so tests can control it
 pub mod config; // reading environment variables into typed values
 pub mod content; // what uploaded bytes are (sniffing), for any layer
-pub mod decorator; // span + metrics around every command and query
 pub mod error; // ErrorKind and the slug contract; with `http`, ApiError
 pub mod health; // dependency checks; with `http`, /health and /healthz
 pub mod messaging; // event envelope, handler contract, retry, in-process bus
-pub mod paginate; // page requests and pages of results
+pub mod paginate; // page requests, pages of results and the cursor between them
 pub mod prefixed_id; // `note_<shortuuid>`: the id type every stored entity declares
 
 #[cfg(feature = "db")]
 pub mod db; // a pool per backend: SQLite pragmas, migrations applied
 #[cfg(feature = "http")]
-pub mod file; // uploads, content sniffing, signed links, safe file responses
+pub mod file;
+#[cfg(feature = "http")]
+pub mod jsonapi; // JSON:API documents: what every `/api` route reads and answers // uploads, content sniffing, signed links, safe file responses
 // db:libsql:begin
 #[cfg(feature = "db")]
 pub mod libsql_migrate; // db/migration/sqlite applied over HTTP to libSQL

@@ -1,4 +1,4 @@
-use app::{command::WriteNote, query::GetNote};
+use app::{command::WriteNote, io::NoteView, query::GetNote};
 use domain::note::{Body, NoteError, NoteEvent, NoteId, Title};
 
 use crate::memory_application::{MemoryApplication, member};
@@ -8,7 +8,8 @@ async fn the_writer_owns_the_new_note_and_it_is_recorded() {
     let m = MemoryApplication::new();
     let ana = member();
     let note_id = NoteId::generate();
-    m.app
+    let saved = m
+        .app
         .command
         .write_note
         .handle(WriteNote {
@@ -29,6 +30,11 @@ async fn the_writer_owns_the_new_note_and_it_is_recorded() {
         })
         .await
         .unwrap();
+    assert_eq!(
+        NoteView::from(&saved),
+        note,
+        "the answer is what a read finds"
+    );
     assert_eq!(note.owner_id, ana.id);
     assert_eq!(note.title, "Lista de la compra");
     let names: Vec<_> = m.notes.outbox().into_iter().map(|e| e.name).collect();

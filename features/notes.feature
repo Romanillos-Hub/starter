@@ -21,6 +21,12 @@ Característica: Notas
     Entonces veo "Lunes" antes que "Martes"
     Y no veo notas de otras personas
 
+  Escenario: Si tengo muchas notas, las veo por partes
+    Dado que he escrito más notas de las que caben de una vez
+    Cuando miro mi lista de notas
+    Entonces veo las últimas y puedo cargar más
+    Y al cargarlas todas veo cada nota una sola vez
+
   Escenario: Leo una de mis notas
     Dado que he escrito la nota "Ideas" con el texto "Una por línea"
     Cuando abro la nota "Ideas"

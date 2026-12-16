@@ -6,16 +6,18 @@ use super::{Body, Note, NoteDeleted, NoteEdited, NoteEvent, Title};
 use crate::Actor;
 
 impl Note {
-    /// Replace title and body. Editing without changing anything is not an
-    /// edit: nothing is recorded and `updated_at` stays, so a form saved
-    /// twice does not reorder the list.
+    /// Change the title, the body or both; what is `None` stays as it is.
+    /// Editing without changing anything is not an edit: nothing is recorded
+    /// and `updated_at` stays, so a form saved twice does not reorder the list.
     pub fn edit(
         &mut self,
         by: &Actor,
-        title: Title,
-        body: Body,
+        title: Option<Title>,
+        body: Option<Body>,
         now: OffsetDateTime,
     ) -> Vec<NoteEvent> {
+        let title = title.unwrap_or_else(|| self.title.clone());
+        let body = body.unwrap_or_else(|| self.body.clone());
         if self.title == title && self.body == body {
             return Vec::new();
         }
@@ -68,13 +70,9 @@ mod tests {
         let ana = person(Role::Member);
         let mut note = note_by(&ana);
         let later = note.created_at() + time::Duration::seconds(5);
-        let events = note.edit(
-            &ana,
-            Title::new("Nueva").unwrap(),
-            Body::new("Texto").unwrap(),
-            later,
-        );
+        let events = note.edit(&ana, Some(Title::new("Nueva").unwrap()), None, later);
         assert_eq!(note.title().as_str(), "Nueva");
+        assert_eq!(note.body().as_str(), "Pan y aceite", "not mentioned: kept");
         assert_eq!(note.updated_at(), later);
         assert_eq!(events.len(), 1);
     }
@@ -84,14 +82,12 @@ mod tests {
         let ana = person(Role::Member);
         let mut note = note_by(&ana);
         let before = note.clone();
-        let events = note.edit(
-            &ana,
-            before.title().clone(),
-            before.body().clone(),
-            OffsetDateTime::now_utc() + time::Duration::hours(1),
-        );
-        assert_eq!(events, vec![]);
-        assert_eq!(note, before);
+        let later = before.updated_at() + time::Duration::hours(1);
+        let same = (Some(before.title().clone()), Some(before.body().clone()));
+        for (title, body) in [same, (None, None)] {
+            assert_eq!(note.edit(&ana, title, body, later), vec![]);
+            assert_eq!(note, before);
+        }
     }
 
     #[test]

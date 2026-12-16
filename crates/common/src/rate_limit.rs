@@ -14,12 +14,14 @@ use std::{
 };
 
 use axum::{
-    Json, Router,
+    Router,
     extract::{ConnectInfo, Request, State},
     http::{HeaderName, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
+
+use crate::error::ApiError;
 
 /// Paths that are never limited: probes and scrapers must not be able to
 /// fail because real traffic is heavy. (`/health` caches its result, so
@@ -173,18 +175,14 @@ async fn enforce(State(limit): State<RateLimit>, request: Request, next: Next) -
         Ok(()) => next.run(request).await,
         Err(wait) => {
             let seconds = wait.as_secs_f64().ceil().max(1.0);
-            let body = serde_json::json!({
-                "slug": "rate-limited",
-                "message": "too many requests; retry later",
-            });
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let retry_after = (seconds as u64).to_string();
-            (
+            let error = ApiError::plain(
                 StatusCode::TOO_MANY_REQUESTS,
-                [(header::RETRY_AFTER, retry_after)],
-                Json(body),
-            )
-                .into_response()
+                "rate-limited",
+                "too many requests; retry later",
+            );
+            ([(header::RETRY_AFTER, retry_after)], error).into_response()
         }
     }
 }

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, login, openUserMenu, signIn, test, writeNote } from "./fixtures";
+import { expect, login, NEXT_NOTES, openUserMenu, shortFirstPage, signIn, test, writeNote } from "./fixtures";
 
 // Screenshots of every page and state, to look at, not to compare:
 // `just web-screens` (or `SCREENS_DIR=/some/dir pnpm e2e screens`).
@@ -78,6 +78,16 @@ for (const scheme of ["light", "dark"] as const) {
         await page.goto("/app/notes");
         await expect(page.getByRole("link", { name: /Ideas para el huerto/ }).first()).toBeVisible();
         await shot(page, "notes");
+
+        for (const title of ["Llamar a Rosa", "La compra"]) await writeNote(page, title, "Sin prisa.");
+        await shortFirstPage(page, 2);
+        await page.goto("/app/notes");
+        await expect(page.getByRole("button", { name: "Cargar más" })).toBeVisible();
+        await shot(page, "notes-more");
+        await page.route(NEXT_NOTES, (route) => route.fulfill({ status: 404 }));
+        await page.getByRole("button", { name: "Cargar más" }).click();
+        await expect(page.getByRole("alert")).toBeVisible();
+        await shot(page, "notes-more-failed");
 
         await page.goto("/app/notes/00000000-0000-7000-8000-000000000000");
         await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" })).toBeVisible();

@@ -5,8 +5,8 @@
 ![Rust coverage](docs/badges/coverage-rust.svg)
 ![Web coverage](docs/badges/coverage-web.svg)
 
-The template every RomanillosHub project starts from. State: **beta**. It
-works and its tests pass, but it has not been shipped to bunny.net yet.
+The template every RomanillosHub project starts from. State: **beta**. Its
+tests pass and it runs on bunny.net.
 
 A Rust server (identity with login and sign-out, an example "notes" entity,
 an example "files" feature for uploads with signed download links,

@@ -1,4 +1,5 @@
 import { errorFromResponse, networkError } from "./errors";
+import { MEDIA_TYPE } from "./jsonapi";
 import type { Session } from "./session";
 
 /**
@@ -9,7 +10,7 @@ import type { Session } from "./session";
  * it. It keeps the rules of `createApiClient`: the bearer token comes from
  * the session (refreshed first when it is about to expire), a request the
  * API rejects with 401 is sent once more with a new token, and any failure
- * is thrown as an `ApiError` (slug + params) for `errorMessage()`.
+ * is thrown as an `ApiError` (slugs + params) for `errorMessage()`.
  *
  * The body is `multipart/form-data` built from `fields` plus the file under
  * `file`; the server decides the file's type from its bytes, so nothing the
@@ -28,13 +29,8 @@ export interface UploadRequest {
   signal?: AbortSignal;
 }
 
-export interface UploadResult {
-  status: number;
-  /** The `Location` header of a 201, if any. */
-  location: string | null;
-}
-
-export type Upload = (request: UploadRequest) => Promise<UploadResult>;
+/** Resolves to the document the API answers: `upload<FileDocument>(...)`. */
+export type Upload = <Document>(request: UploadRequest) => Promise<Document>;
 
 export interface UploaderDeps {
   /** A new request object; replaced in tests. */
@@ -54,6 +50,7 @@ export function createUploader(
       const abort = () => xhr.abort();
       const done = () => request.signal?.removeEventListener("abort", abort);
       xhr.open(request.method, `${base}${request.path}`);
+      xhr.setRequestHeader("accept", MEDIA_TYPE);
       if (token) xhr.setRequestHeader("authorization", `Bearer ${token}`);
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) request.onProgress?.(event.loaded, event.total);
@@ -89,7 +86,7 @@ export function createUploader(
       if (fresh) xhr = await send(request, fresh);
     }
     if (xhr.status < 200 || xhr.status >= 300) throw await errorFromResponse(asResponse(xhr));
-    return { status: xhr.status, location: xhr.getResponseHeader("location") };
+    return JSON.parse(xhr.responseText);
   };
 }
 

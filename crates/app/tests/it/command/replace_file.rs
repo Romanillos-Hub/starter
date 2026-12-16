@@ -1,6 +1,7 @@
 use app::{
     blob_key,
     command::ReplaceFile,
+    io::FileView,
     query::GetFile,
     storage::{FileStorage, StorageError},
 };
@@ -29,13 +30,19 @@ async fn the_record_points_at_new_bytes_and_the_old_ones_stay_until_the_event() 
     };
     let before = m.app.query.get_file.handle(get()).await.unwrap();
     m.tick();
-    m.app
+    let saved = m
+        .app
         .command
         .replace_file
         .handle(replace(file_id, ana))
         .await
         .unwrap();
     let after = m.app.query.get_file.handle(get()).await.unwrap();
+    assert_eq!(
+        FileView::from(&saved),
+        after,
+        "the answer is what a read finds"
+    );
     assert_eq!((after.name.as_str(), after.size), ("nueva.txt", 5));
     assert_ne!(after.blob_id, before.blob_id);
     assert!(after.updated_at > before.updated_at);
