@@ -28,27 +28,7 @@ impl<S: Send + Sync> FromRequest<S> for RequestDocument {
     type Rejection = ApiError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
-        let content_type = request.headers().get(CONTENT_TYPE);
-        if !content_type.is_some_and(|value| value.to_str().is_ok_and(is_jsonapi)) {
-            return Err(ApiError::plain(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "unsupported-media-type",
-                "the body must be application/vnd.api+json, without parameters",
-            ));
-        }
-        let bytes = Bytes::from_request(request, state).await.map_err(|e| {
-            if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
-                return ApiError::plain(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "request-too-large",
-                    "the body has too many bytes",
-                );
-            }
-            tracing::debug!(response = ?e.into_response(), "unreadable body");
-            ApiError::invalid_request("unreadable body")
-        })?;
-        let document: Value = serde_json::from_slice(&bytes).map_err(ApiError::invalid_request)?;
-        match document {
+        match read(request, state).await? {
             Value::Object(mut document) => match document.remove("data") {
                 Some(Value::Object(data)) => Ok(Self { data }),
                 Some(_) => Err(ApiError::invalid_request("not a resource object").at("/data")),
@@ -57,6 +37,30 @@ impl<S: Send + Sync> FromRequest<S> for RequestDocument {
             _ => Err(ApiError::invalid_request("not a document").at("")),
         }
     }
+}
+
+/// The body as JSON: 415 for another media type, 413 for too many bytes.
+async fn read<S: Send + Sync>(request: Request, state: &S) -> Result<Value, ApiError> {
+    let content_type = request.headers().get(CONTENT_TYPE);
+    if !content_type.is_some_and(|value| value.to_str().is_ok_and(is_jsonapi)) {
+        return Err(ApiError::plain(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported-media-type",
+            "the body must be application/vnd.api+json, without parameters",
+        ));
+    }
+    let bytes = Bytes::from_request(request, state).await.map_err(|e| {
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return ApiError::plain(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request-too-large",
+                "the body has too many bytes",
+            );
+        }
+        tracing::debug!(response = ?e.into_response(), "unreadable body");
+        ApiError::invalid_request("unreadable body")
+    })?;
+    serde_json::from_slice(&bytes).map_err(ApiError::invalid_request)
 }
 
 impl RequestDocument {
@@ -105,23 +109,32 @@ impl RequestDocument {
         }
     }
 
-    fn attributes<A: DeserializeOwned>(mut self, kind: &ResourceType) -> Result<A, ApiError> {
-        // No resource takes a relationship from a client yet: the first one
-        // that does adds it here, with the type and id of each `data`.
-        if let Some(sent) = self.data.get("relationships") {
-            let base = "/data/relationships";
-            let sent = sent
-                .as_object()
-                .ok_or_else(|| ApiError::invalid_request("not an object").at(base))?;
-            if let Some(name) = sent.keys().next() {
-                let at = format!("{base}/{}", escape(name));
-                return Err(if kind.read_only.contains(&name.as_str()) {
-                    read_only().at(at)
-                } else {
-                    ApiError::invalid_request("no such relationship").at(at)
-                });
-            }
+    /// Take the relationships out, for an endpoint where the client sets the
+    /// ones `named`. Call it before `create` or `update`: whatever is still
+    /// there is refused by them.
+    pub fn relationships(
+        &mut self,
+        kind: &ResourceType,
+        named: &[&str],
+    ) -> Result<RequestRelationships, ApiError> {
+        self.check_type(kind)?;
+        let sent = match self.data.remove("relationships") {
+            Some(Value::Object(sent)) => Some(sent),
+            Some(_) => return Err(ApiError::invalid_request("not an object").at(RELATIONSHIPS)),
+            None => None,
+        };
+        if let Some(name) = sent
+            .iter()
+            .flat_map(Map::keys)
+            .find(|name| !named.contains(&name.as_str()))
+        {
+            return Err(refused(kind, name));
         }
+        Ok(RequestRelationships { sent })
+    }
+
+    fn attributes<A: DeserializeOwned>(mut self, kind: &ResourceType) -> Result<A, ApiError> {
+        self.relationships(kind, &[])?;
         // What is missing is pointed at by what should contain it.
         let (sent, base) = match self.data.remove("attributes") {
             Some(Value::Object(sent)) => (sent, "/data/attributes"),
@@ -144,14 +157,125 @@ impl RequestDocument {
 }
 
 /// For an optional attribute of a `PATCH` that cannot be emptied: absent is
-/// `None`, and `null` is refused instead of being taken for absent. (One that
-/// can be emptied is an `Option<Option<T>>`.)
+/// `None`, and `null` is refused instead of being taken for absent.
 pub fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
 {
     T::deserialize(deserializer).map(Some)
+}
+
+/// For an attribute of a `PATCH` that can be emptied: absent is `None`,
+/// `null` is `Some(None)`.
+pub fn nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer).map(Some)
+}
+
+const RELATIONSHIPS: &str = "/data/relationships";
+
+/// The relationships a client sent: who the resource refers to.
+#[derive(Debug)]
+pub struct RequestRelationships {
+    sent: Option<Map<String, Value>>,
+}
+
+impl RequestRelationships {
+    /// One that the resource cannot be without.
+    pub fn one<Id>(&self, name: &str, kind: &ResourceType) -> Result<Id, ApiError>
+    where
+        Id: FromStr<Err: Display>,
+    {
+        let Some(id) = self.optional(name, kind)? else {
+            let at = if self.sent.is_some() {
+                RELATIONSHIPS
+            } else {
+                "/data"
+            };
+            return Err(ApiError::invalid_request("missing relationship").at(at));
+        };
+        id.ok_or_else(|| {
+            ApiError::invalid_request("not nullable").at(format!("{RELATIONSHIPS}/{name}/data"))
+        })
+    }
+
+    /// One that can be absent: `None` if the client did not mention it (a
+    /// `PATCH` leaves it as it is), `Some(None)` if it sent `null`.
+    pub fn optional<Id>(
+        &self,
+        name: &str,
+        kind: &ResourceType,
+    ) -> Result<Option<Option<Id>>, ApiError>
+    where
+        Id: FromStr<Err: Display>,
+    {
+        let Some(sent) = self.sent.as_ref().and_then(|sent| sent.get(name)) else {
+            return Ok(None);
+        };
+        let at = format!("{RELATIONSHIPS}/{name}");
+        let wrong = |reason: &str, at: String| ApiError::invalid_request(reason).at(at);
+        let identifier = match sent.get("data") {
+            Some(Value::Null) => return Ok(Some(None)),
+            Some(Value::Object(identifier)) => identifier,
+            Some(_) => return Err(wrong("not a resource identifier", format!("{at}/data"))),
+            None => return Err(wrong("no `data`", at)),
+        };
+        match (identifier.get("type"), identifier.get("id")) {
+            (Some(sent), _) if sent != kind.name => {
+                Err(wrong("another type", format!("{at}/data/type")))
+            }
+            (Some(_), Some(Value::String(id))) => id
+                .parse()
+                .map(|id| Some(Some(id)))
+                .map_err(|e| ApiError::invalid_request(e).at(format!("{at}/data/id"))),
+            _ => Err(wrong("not a resource identifier", format!("{at}/data"))),
+        }
+    }
+}
+
+/// Extractor for the arguments of an action (`POST /activities/{id}/cancel`).
+/// An action is not a resource, so they are the document's `meta`:
+/// `{"meta": {"reason": "..."}}`. One without arguments takes no body.
+#[derive(Debug)]
+pub struct ActionDocument {
+    meta: Value,
+}
+
+impl<S: Send + Sync> FromRequest<S> for ActionDocument {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
+        match read(request, state).await? {
+            Value::Object(mut document) => match document.remove("meta") {
+                Some(meta @ Value::Object(_)) => Ok(Self { meta }),
+                Some(_) => Err(ApiError::invalid_request("not an object").at("/meta")),
+                None => Err(ApiError::invalid_request("no `meta`").at("")),
+            },
+            _ => Err(ApiError::invalid_request("not a document").at("")),
+        }
+    }
+}
+
+impl ActionDocument {
+    pub fn arguments<A: DeserializeOwned>(self) -> Result<A, ApiError> {
+        serde_path_to_error::deserialize(self.meta).map_err(|e| {
+            let at = format!("/meta{}", pointer(e.path()));
+            ApiError::invalid_request(e).at(at)
+        })
+    }
+}
+
+fn refused(kind: &ResourceType, name: &str) -> ApiError {
+    let error = if kind.read_only.contains(&name) {
+        read_only()
+    } else {
+        ApiError::invalid_request("no such relationship")
+    };
+    error.at(format!("{RELATIONSHIPS}/{}", escape(name)))
 }
 
 fn mismatch() -> ApiError {
@@ -374,5 +498,76 @@ mod tests {
             refusal(change("b", json!({})).await.unwrap_err()).await,
             (409, "resource-mismatch".to_owned(), json!("/data/id"))
         );
+    }
+
+    #[tokio::test]
+    async fn a_relationship_is_absent_emptied_or_one_resource() {
+        let sent = async |relationships: Value| {
+            let body = json!({ "data": {
+                "type": "people", "id": "a", "relationships": relationships,
+            } });
+            let mut document = read(body).await.unwrap();
+            let sent = document.relationships(&PEOPLE, &["boss"])?;
+            sent.optional::<UserId>("boss", &PEOPLE)
+        };
+        let id = UserId::generate();
+        let boss = |data: Value| json!({ "boss": { "data": data } });
+        let found = sent(boss(json!({ "type": "people", "id": id }))).await;
+        assert_eq!(found.unwrap(), Some(Some(id)));
+        assert_eq!(sent(boss(json!(null))).await.unwrap(), Some(None));
+        assert_eq!(sent(json!({})).await.unwrap(), None);
+        for (wrong, at) in [
+            (json!([]), "/data/relationships"),
+            (json!({ "boss": {} }), "/data/relationships/boss"),
+            (boss(json!([])), "/data/relationships/boss/data"),
+            (
+                boss(json!({ "type": "people" })),
+                "/data/relationships/boss/data",
+            ),
+            (
+                boss(json!({ "type": "pets", "id": id })),
+                "/data/relationships/boss/data/type",
+            ),
+            (
+                boss(json!({ "type": "people", "id": "x" })),
+                "/data/relationships/boss/data/id",
+            ),
+            (
+                json!({ "pet": { "data": null } }),
+                "/data/relationships/pet",
+            ),
+        ] {
+            assert_eq!(
+                refusal(sent(wrong.clone()).await.unwrap_err()).await,
+                (400, "invalid-request".to_owned(), json!(at)),
+                "{wrong}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_arguments_of_an_action_are_its_meta() {
+        let act = async |body: Value| {
+            let request = Request::post("/")
+                .header("content-type", crate::jsonapi::MEDIA_TYPE)
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap();
+            ActionDocument::from_request(request, &())
+                .await?
+                .arguments::<New>()
+        };
+        let sent = act(json!({ "meta": { "name": "Ana" } })).await;
+        assert_eq!(sent.unwrap().name, "Ana");
+        for (wrong, at) in [
+            (json!({ "data": null }), ""),
+            (json!({ "meta": "Ana" }), "/meta"),
+            (json!({ "meta": {} }), "/meta"),
+            (json!({ "meta": { "name": 1 } }), "/meta/name"),
+        ] {
+            assert_eq!(
+                refusal(act(wrong).await.unwrap_err()).await,
+                (400, "invalid-request".to_owned(), json!(at))
+            );
+        }
     }
 }

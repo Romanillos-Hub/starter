@@ -14,6 +14,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use adapter::{activity::ActivityMemoryRepository, organization::OrganizationMemoryRepository};
 use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository, storage::StorageMemory};
 use app::{
     Application, Outputs,
@@ -66,6 +67,10 @@ async fn note_events_reach_the_handler_once(
         note_read: read,
         files: Arc::new(FileMemoryRepository::default()),
         file_read: Arc::new(FileMemoryRepository::default()),
+        organizations: Arc::<OrganizationMemoryRepository>::default(),
+        organizations_read: Arc::<OrganizationMemoryRepository>::default(),
+        activities: Arc::new(ActivityMemoryRepository::new(Arc::default())),
+        activities_read: Arc::new(ActivityMemoryRepository::new(Arc::default())),
         storage: Arc::new(StorageMemory::new()),
         clock: Arc::new(SystemClock),
         identity: crate::unused_identity(),

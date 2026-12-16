@@ -5,8 +5,13 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { isApiError, session } from "./api";
+import { type ActivityNotice, dropActivityNoticeOnReload } from "./features/activities/ActivityNotice";
 import { dropFileNoticeOnReload, type FileNotice } from "./features/files/FileNotice";
 import { dropNoticeOnReload, type NoteNotice } from "./features/notes/NoteNotice";
+import {
+  dropOrganizationNoticeOnReload,
+  type OrganizationNotice,
+} from "./features/organizations/OrganizationNotice";
 import type es from "./i18n/es.json";
 import { routeTree } from "./routeTree.gen";
 
@@ -29,6 +34,8 @@ session.subscribe(() => {
 
 dropNoticeOnReload();
 dropFileNoticeOnReload();
+dropOrganizationNoticeOnReload();
+dropActivityNoticeOnReload();
 
 const router = createRouter({
   routeTree,
@@ -58,6 +65,8 @@ declare module "@tanstack/react-router" {
     notice?: NoteNotice;
     /** The same, for files. */
     fileNotice?: FileNotice;
+    organizationNotice?: OrganizationNotice;
+    activityNotice?: ActivityNotice;
   }
 }
 

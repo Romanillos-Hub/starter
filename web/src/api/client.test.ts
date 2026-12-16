@@ -114,6 +114,30 @@ test("a failure is thrown with every problem the API sent", async () => {
   ]);
 });
 
+test("a problem names the attribute, relationship or argument it is about", async () => {
+  const at = (pointer: string) => ({ status: "400", code: "x", title: "x", source: { pointer } });
+  stubFetch(
+    json(400, {
+      errors: [
+        at("/data/attributes/title"),
+        at("/data/relationships/leader"),
+        at("/meta/reason"),
+        at("/data/relationships"),
+      ],
+    }),
+  );
+  const api = createApiClient<Paths>(fakeSession(["t"]));
+
+  const error = await api.POST("/things", { body: { name: "" } }).catch((e) => e);
+
+  expect(error.problems.map((problem: { attribute?: string }) => problem.attribute)).toEqual([
+    "title",
+    "leader",
+    "reason",
+    undefined,
+  ]);
+});
+
 test("rate limiting carries Retry-After", async () => {
   stubFetch(
     json(
