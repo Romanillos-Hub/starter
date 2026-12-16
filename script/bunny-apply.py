@@ -13,9 +13,9 @@ Names and regions come from deploy/<env>.env, the API key from
 deploy/<env>.secrets.env (sops) or from --env-file. Exit: 0 in sync (or applied),
 2 when --plan found differences, 1 on an error.
 
-The Magic Containers calls are the ones deploy/targets/bunny.sh uses. The
-storage zone, database and pull zone calls follow bunny's public API but have
-not been run against a real account: see hub-devops references/bunny.md.
+The Magic Containers calls are the ones deploy/targets/bunny.sh uses. An
+answer whose shape is not the expected one is an error, never "nothing exists":
+otherwise --apply would create duplicates.
 Standard library only.
 """
 
@@ -36,7 +36,7 @@ from typing import Any, Callable
 
 MC = "https://api.bunny.net/mc"
 CORE = "https://api.bunny.net"
-DB = "https://api.bunny.net/database/v2"
+DB = "https://api.bunny.net/database/v3"
 
 
 class ApiError(Exception):
@@ -81,10 +81,17 @@ def error_message(raw: bytes) -> str:
 
 
 def items(payload: Any) -> list[dict]:
-    """Bunny lists come as a bare array or as {"items": [...]}."""
+    """Bunny lists come as a bare array or as {"items": [...]} / {"Items": [...]}.
+    Anything else, or a list with more pages, is refused."""
     if isinstance(payload, list):
         return payload
-    return (payload or {}).get("items") or (payload or {}).get("Items") or []
+    if isinstance(payload, dict):
+        if payload.get("HasMoreItems") or payload.get("hasMoreItems"):
+            raise ApiError("a bunny list has more than one page: not everything was read")
+        for key in ("items", "Items"):
+            if isinstance(payload.get(key), list):
+                return payload[key]
+    raise ApiError("bunny answered a list in a shape this script does not know")
 
 
 @dataclass
@@ -126,6 +133,7 @@ def unquote(v: str) -> str:
 
 
 NAME = re.compile(r"[A-Za-z0-9-]+")
+DB_NAME_MAX = 16  # bunny's limit
 
 
 def checked_name(what: str, name: str | None) -> str:
@@ -185,13 +193,19 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
     if "database" in cfg:
         d = cfg["database"]
         name = checked_name("database", value(d, env, "name"))
+        if len(name) > DB_NAME_MAX:
+            raise ValueError(f"database name {name!r} is longer than bunny's {DB_NAME_MAX} characters")
         region = value(d, env, "region")
-        existing = {x.get("name") for x in items(http.request("GET", f"{DB}/databases"))}
+        storage = value(d, env, "storage_region")
+        if not storage:
+            raise ValueError("bunny.toml needs 'storage_region' for the database")
+        existing = {x["Name"] for x in items(http.request("GET", f"{DB}/databases?page=1&perPage=1000"))}
         if name in existing:
             plan.add("note", f"database {name}", "exists", changes=False)
         else:
-            plan.add("create", f"database {name}", f"region {region}",
-                     lambda: http.request("POST", f"{DB}/databases", {"name": name, "primary_regions": [region]}))
+            body = {"Name": name, "StorageRegion": storage, "PrimaryRegions": [region], "ReplicasRegions": [region]}
+            plan.add("create", f"database {name}", f"region {region}, stored in {storage}",
+                     lambda body=body: http.request("POST", f"{DB}/databases", body))
 
     # --- hostnames of the app's pull zone --------------------------------------
     hn = cfg.get("hostnames")
@@ -207,20 +221,16 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
                 plan.add("note", "hostnames", f"{', '.join(wanted)}: need the app first (run `just ship`)", changes=False)
         else:
             full = http.request("GET", f"{MC}/apps/{app['id']}")
-            public = next((e.get("publicHost") for t in full.get("containerTemplates", [])
-                           for e in t.get("endpoints") or [] if e.get("type") == "cdn" and e.get("publicHost")), None)
-            public = public and public.removeprefix("https://")
-            zone = None
-            if public:
-                for z in items(http.request("GET", f"{CORE}/pullzone?page=1&perPage=1000&search={urllib.parse.quote(public)}")):
-                    if any(h.get("Value") == public for h in z.get("Hostnames") or []):
-                        zone = z
-                        break
+            # By id: bunny's pull zone list leaves out the zones of Magic Containers.
+            zone_id = next((e["pullZoneId"] for t in full.get("containerTemplates", [])
+                            for e in t.get("endpoints") or [] if e.get("type") == "cdn" and e.get("pullZoneId")), None)
+            zone = http.request("GET", f"{CORE}/pullzone/{zone_id}") if zone_id else None
             if zone is None:
                 plan.add("note", "hostnames", "the app's pull zone was not found yet", changes=False)
             else:
                 zid = zone["Id"]
                 have = {h.get("Value") for h in zone.get("Hostnames") or []}
+                public = next((h for h in sorted(have) if h.endswith(".b-cdn.net")), "the endpoint's b-cdn.net address")
                 for h in wanted:
                     if h in have:
                         plan.add("note", f"hostname {h}", "exists", changes=False)

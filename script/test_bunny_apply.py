@@ -23,8 +23,9 @@ CONFIG = """
 [app]
 region_env = "DEPLOY_BUNNY_REGION"
 [database]
-name_env = "DEPLOY_SERVICE"
+name_env = "DEPLOY_BUNNY_DATABASE"
 region_env = "DEPLOY_BUNNY_REGION"
+storage_region = "eu-west-1"
 [[storage_zone]]
 name_env = "S3_BUCKET"
 region = "DE"
@@ -36,7 +37,7 @@ vary_cache_by_hostname = true
 """
 
 ENV = {
-    "DEPLOY_SERVICE": "demo", "DEPLOY_BUNNY_REGION": "ES", "DEPLOY_BUNNY_API_KEY": "k",
+    "DEPLOY_SERVICE": "demo", "DEPLOY_BUNNY_DATABASE": "demo-prod", "DEPLOY_BUNNY_REGION": "ES", "DEPLOY_BUNNY_API_KEY": "k",
     "S3_BUCKET": "demo-files", "APP_URL": "https://app.demo.org", "SITE_URL": "https://demo.org/",
 }
 
@@ -57,19 +58,20 @@ class FakeBunny:
         if method == "GET" and path.startswith("/mc/apps?"):
             return {"items": [{"id": "a1", "name": "demo-production"}] if self.app else []}
         if method == "GET" and path == "/mc/apps/a1":
-            return {"containerTemplates": [{"endpoints": [{"type": "cdn", "publicHost": "demo-1.bunny.run"}]}]}
+            return {"containerTemplates": [{"endpoints": [{"type": "cdn", "publicHost": "app.demo.org", "pullZoneId": "7"}]}]}
         if method == "GET" and path.startswith("/storagezone"):
             return [{"Name": n} for n in self.zones]
         if method == "POST" and path == "/storagezone":
             self.zones.append(body["Name"])
             return {}
-        if method == "GET" and path == "/database/v2/databases":
-            return {"databases": [], "items": [{"name": n} for n in self.databases]}
-        if method == "POST" and path == "/database/v2/databases":
-            self.databases.append(body["name"])
+        if method == "GET" and path == "/database/v3/databases?page=1&perPage=1000":
+            return {"Items": [{"Name": n} for n in self.databases], "CurrentPage": 1, "HasMoreItems": False}
+        if method == "POST" and path == "/database/v3/databases":
+            assert set(body) == {"Name", "StorageRegion", "PrimaryRegions", "ReplicasRegions"}  # all required
+            self.databases.append(body["Name"])
             return {}
-        if method == "GET" and path.startswith("/pullzone?"):
-            return {"Items": [self.pull]}
+        if method == "GET" and path == "/pullzone/7":
+            return self.pull
         if method == "POST" and path == "/pullzone/7/addHostname":
             self.pull["Hostnames"].append({"Value": body["Hostname"]})
             return None
@@ -91,7 +93,7 @@ class PlanTests(unittest.TestCase):
         p = plan(FakeBunny())
         what = [a.what for a in p.pending]
         self.assertIn("storage zone demo-files", what)
-        self.assertIn("database demo", what)
+        self.assertIn("database demo-prod", what)
         self.assertIn("hostname app.demo.org", what)
         self.assertIn("hostname demo.org", what)  # path and slash stripped
         self.assertIn("pull zone 7 settings", what)  # vary cache is off: drift
@@ -107,6 +109,10 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(any("just ship" in a.detail for a in p.actions))
         self.assertFalse([a for a in p.pending if "hostname" in a.what])
 
+    def test_dns_hint_names_the_b_cdn_address(self):
+        p = plan(FakeBunny(hostnames=["demo-1.b-cdn.net", "demo-1.bunny.run"]))
+        self.assertTrue(any("CNAME demo-1.b-cdn.net" in a.detail for a in p.pending))
+
     def test_apply_is_idempotent(self):
         f = FakeBunny()
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
@@ -116,12 +122,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(len(f.writes()), before)
 
     def test_apply_creates_only_what_is_missing(self):
-        f = FakeBunny(zones=["demo-files"], databases=["demo"], hostnames=["demo-1.bunny.run", "demo.org"], vary=True)
+        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org"], vary=True)
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
         self.assertEqual(f.writes(), [("POST", "/pullzone/7/addHostname", {"Hostname": "app.demo.org"})])
 
     def test_drift_needs_the_flag(self):
-        f = FakeBunny(zones=["demo-files"], databases=["demo"], hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"])
+        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"])
         ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
         self.assertEqual(f.writes(), [])
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
@@ -132,6 +138,16 @@ class PlanTests(unittest.TestCase):
         ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
         zone = [c for c in f.writes() if c[1] == "/storagezone"][0][2]
         self.assertEqual((zone["Name"], zone["Region"], zone["IsS3Enabled"]), ("demo-files", "DE", True))
+
+    def test_unknown_or_partial_lists_stop_instead_of_reading_as_empty(self):
+        for payload in (None, {}, {"databases": [{"name": "demo-prod"}]}, {"Items": [], "HasMoreItems": True}):
+            with self.assertRaises(ba.ApiError):
+                ba.items(payload)
+        self.assertEqual(ba.items({"Items": []}), [])
+
+    def test_database_name_over_bunnys_limit_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "16 characters"):
+            ba.plan_infra(FakeBunny(), tomllib.loads(CONFIG), {**ENV, "DEPLOY_BUNNY_DATABASE": "a" * 17}, "production")
 
     def test_missing_env_variable_names_it(self):
         with self.assertRaisesRegex(ValueError, "S3_BUCKET"):

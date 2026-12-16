@@ -17,8 +17,9 @@ region_env = "DEPLOY_BUNNY_REGION"
 # Bunny Database (libSQL). DATABASE_URL and DATABASE_AUTH_TOKEN, from its
 # Connect tab, go in the secrets file. Same region as the app.
 [database]
-name_env = "DEPLOY_SERVICE"
+name_env = "DEPLOY_BUNNY_DATABASE"
 region_env = "DEPLOY_BUNNY_REGION"
+storage_region = "eu-west-1"  # where the data rests; the ids are in GET /database/v3/config
 # db:libsql:end
 
 # File uploads. S3 compatibility can only be switched on when a zone is
@@ -28,13 +29,11 @@ name_env = "S3_BUCKET"
 region = "DE"
 s3 = true
 
-# db:sqlite:begin
-# Litestream backups of SQLite (BACKUP_S3_*).
-[[storage_zone]]
-name_env = "BACKUP_S3_BUCKET"
-region = "DE"
-s3 = true
-# db:sqlite:end
+# db:sqlite:enable # Litestream backups of SQLite (BACKUP_S3_*).
+# db:sqlite:enable [[storage_zone]]
+# db:sqlite:enable name_env = "BACKUP_S3_BUCKET"
+# db:sqlite:enable region = "DE"
+# db:sqlite:enable s3 = true
 
 # Custom hostnames of the app's endpoint (its pull zone), taken from the
 # host part of these variables. DNS is yours (CNAME to the endpoint's
