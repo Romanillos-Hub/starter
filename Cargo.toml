@@ -25,6 +25,7 @@ axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.23"
 bytes = "1"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+form_urlencoded = "1"
 getrandom = "0.4"
 # Signed links (common::file) and the site's form token.
 hmac = "0.13"
@@ -63,6 +64,7 @@ tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"
 tracing = "0.1"
 tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v7", "serde"] }
 
 # Lines between `db:<backend>:begin` / `db:<backend>:end` markers belong to

@@ -84,12 +84,36 @@ export async function writeNote(page: Page, title: string, body = ""): Promise<s
   return page.url().split("/").pop() as string;
 }
 
+/** Register an organization through the form and wait for its page. Returns its id. */
+export async function registerOrganization(page: Page, name: string): Promise<string> {
+  await page.goto("/app/organizations/new");
+  await page.getByLabel("Nombre").fill(name);
+  await page.getByRole("button", { name: "Registrar la organización" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  return page.url().split("/").pop() as string;
+}
+
+/** From an organization's page: plan an activity, as a draft, and wait for its page. */
+export async function planActivity(
+  page: Page,
+  title: string,
+  { startsAt = "2099-05-03T10:00", places = 10, leader = "Nadie" } = {},
+) {
+  await page.getByRole("link", { name: "Preparar una actividad" }).click();
+  await page.getByLabel("Título").fill(title);
+  await page.getByLabel("Empieza").fill(startsAt);
+  await page.getByLabel("Plazas").fill(String(places));
+  await page.getByLabel("Responsable").selectOption(leader);
+  await page.getByRole("button", { name: "Guardar el borrador" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+}
+
 /**
  * Create many things through the API, in this order: for a list longer than
  * a page. Only on the first-run server: on the shared one they would push
  * the other tests' rows off the first page.
  */
-export async function createMany(page: Page, what: IdPrefix, names: string[]) {
+export async function createMany(page: Page, what: Extract<IdPrefix, "note" | "file">, names: string[]) {
   const grant = await page.request.post("/oauth/token", {
     form: { grant_type: "password", username: ADMIN.email, password: ADMIN.password },
   });

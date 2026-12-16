@@ -56,6 +56,8 @@ export function createApiClient<Paths extends {}>(session: Session, baseUrl = "/
   const client = createClient<Paths>({
     baseUrl: new URL(baseUrl, window.location.origin).href,
     headers: { accept: MEDIA_TYPE },
+    // `include=activity,participant`: a list is one parameter.
+    querySerializer: { array: { style: "form", explode: false } },
     // Looked up at call time, so a test (or a wrapper installed later) can replace it.
     fetch: (request) => globalThis.fetch(request),
   });

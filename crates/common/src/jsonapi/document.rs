@@ -2,28 +2,60 @@
 use std::fmt::Display;
 
 use axum::{
-    http::{HeaderValue, header},
+    http::{HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
 
 use super::{MEDIA_TYPE, ResourceType};
 
-/// The whole body: `data` is a `Resource`, or a `Vec` of them in a list.
+/// The whole body: `data` is a `Resource`, or a `Vec` of them in a list. `I`
+/// is the resource an `include` brings: an untagged enum when there are several.
 #[derive(Debug, Serialize)]
-pub struct Document<D> {
+pub struct Document<D, I = NothingIncluded> {
     pub data: D,
+    /// The resources `data` refers to, each once. Only when asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub included: Option<Vec<I>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<PageLinks>,
 }
 
 impl<D> Document<D> {
     pub fn new(data: D) -> Self {
-        Self { data, links: None }
+        Self {
+            data,
+            included: None,
+            links: None,
+        }
+    }
+
+    /// `None` when the client did not ask for an `include`.
+    #[must_use]
+    pub fn with_included<I>(self, included: Option<Vec<I>>) -> Document<D, I> {
+        Document {
+            data: self.data,
+            included,
+            links: self.links,
+        }
     }
 }
 
-impl<D: Serialize> IntoResponse for Document<D> {
+impl<A: Serialize, R: Serialize> Document<Resource<A, R>> {
+    /// The answer of a `POST` to `collection` that made this resource: 201
+    /// and where it is. Give it the `OriginalUri`, which still has `/api`.
+    pub fn created(self, collection: &Uri) -> Response {
+        let location = format!("{}/{}", collection.path(), self.data.id);
+        let headers = [(header::LOCATION, location)];
+        (StatusCode::CREATED, headers, self).into_response()
+    }
+}
+
+/// For an endpoint that takes no `include`.
+#[derive(Debug, Serialize)]
+pub enum NothingIncluded {}
+
+impl<D: Serialize, I: Serialize> IntoResponse for Document<D, I> {
     fn into_response(self) -> Response {
         let body = serde_json::to_vec(&self).expect("wire types are plain data");
         let content_type = HeaderValue::from_static(MEDIA_TYPE);

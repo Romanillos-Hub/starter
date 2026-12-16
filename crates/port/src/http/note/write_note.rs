@@ -2,8 +2,7 @@
 use app::{command::WriteNote, io::NoteView};
 use axum::{
     extract::{OriginalUri, State},
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use common::{
     auth::AuthActor,
@@ -55,12 +54,5 @@ pub(super) async fn handle(
             NoteError::AlreadyExists => ApiError::from(e).at("/data/id"),
             e => e.into(),
         })?;
-    let document = Document::new(note_resource(NoteView::from(&note)));
-    let location = format!("{}/{id}", uri.path());
-    Ok((
-        StatusCode::CREATED,
-        [(header::LOCATION, location)],
-        document,
-    )
-        .into_response())
+    Ok(Document::new(note_resource(NoteView::from(&note))).created(&uri))
 }

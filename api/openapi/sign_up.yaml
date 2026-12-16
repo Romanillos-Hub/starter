@@ -1,0 +1,172 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+openapi: 3.1.0
+info:
+  title: Sign-ups API
+  version: 0.1.0
+  description: |
+    A member's place in an activity. It is all relationships: the client says
+    which activity, and the server who, from the token. Whoever signed up and
+    the managers of the organization see it; to others it does not exist.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Sign-ups
+paths:
+  /sign-ups:
+    get:
+      operationId: listSignUps
+      tags: [Sign-ups]
+      summary: The caller's own sign-ups, or those for one activity. Newest first, a page at a time.
+      x-error-slugs: [activity-not-found]
+      parameters:
+        - name: "filter[activity]"
+          in: query
+          description: Those for this activity. A manager sees every one; a member, their own.
+          schema: { $ref: "./component/id.yaml#/components/schemas/ActivityId" }
+        - name: "include"
+          in: query
+          style: form
+          explode: false
+          description: Related resources to bring in `included`, separated by commas.
+          schema: { type: array, items: { type: string, enum: [activity, participant] } }
+        - $ref: "./component/pagination.yaml#/components/parameters/PageSize"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageAfter"
+      responses:
+        "200":
+          description: One page of sign-ups.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/SignUpCollectionDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    post:
+      operationId: signUp
+      tags: [Sign-ups]
+      summary: Take a place in an activity.
+      x-error-slugs: [activity-not-found, members-only, activity-closed, activity-full, already-signed-up, sign-up-already-exists, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/SignUpRequestDocument" }
+      responses:
+        "201":
+          description: Signed up. `Location` is the sign-up's path on this origin.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/SignUpDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /sign-ups/{id}:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    get:
+      operationId: getSignUp
+      tags: [Sign-ups]
+      summary: One sign-up.
+      x-error-slugs: [sign-up-not-found]
+      responses:
+        "200":
+          description: The sign-up.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/SignUpDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /sign-ups/{id}/cancel:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    post:
+      operationId: cancelSignUp
+      tags: [Sign-ups]
+      summary: Give the place up (oneself), or take it back (managers).
+      x-error-slugs: [sign-up-not-found, sign-up-cancelled]
+      responses:
+        "200":
+          description: The sign-up as it is now. Signing up again makes another one.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/SignUpDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
+components:
+  securitySchemes:
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
+  schemas:
+    SignUpId:
+      type: string
+      pattern: "^sgn_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: "`sgn_`, then a UUID (v7 recommended) written as a shortuuid."
+      examples: [sgn_2HtQUwPKVvfDfZquL3oTVM]
+    SignUpResource:
+      type: object
+      required: [type, id, attributes, relationships]
+      properties:
+        type: { const: sign-ups }
+        id: { $ref: "#/components/schemas/SignUpId" }
+        attributes:
+          type: object
+          required: [state, createdAt, updatedAt]
+          properties:
+            state: { type: string, enum: [confirmed, cancelled] }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        relationships:
+          type: object
+          required: [activity, participant]
+          properties:
+            activity: { $ref: "./component/id.yaml#/components/schemas/ToOneActivity" }
+            participant: { $ref: "./component/id.yaml#/components/schemas/ToOneMembership" }
+    SignUpDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/SignUpResource" }
+    SignUpCollectionDocument:
+      type: object
+      required: [data, links]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/SignUpResource" } }
+        included:
+          type: array
+          description: Only with `include`; each resource once.
+          items:
+            oneOf:
+              - $ref: "./activity.yaml#/components/schemas/ActivityResource"
+              - $ref: "./membership.yaml#/components/schemas/MembershipResource"
+        links: { $ref: "./component/pagination.yaml#/components/schemas/PageLinks" }
+    SignUpRequestDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id, relationships]
+          additionalProperties: false
+          properties:
+            type: { const: sign-ups }
+            id: { $ref: "#/components/schemas/SignUpId" }
+            relationships:
+              type: object
+              required: [activity]
+              additionalProperties: false
+              properties:
+                activity: { $ref: "./component/id.yaml#/components/schemas/ToOneActivity" }

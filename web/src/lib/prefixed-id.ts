@@ -9,7 +9,7 @@ const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const LENGTH = 22;
 
 /** The prefix of each entity this app makes or reads ids of. */
-export type IdPrefix = "note" | "file";
+export type IdPrefix = "note" | "file" | "org" | "mbr" | "act" | "sgn";
 
 /**
  * A new id. In hub APIs the client chooses the id of what it creates, so a

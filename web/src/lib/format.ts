@@ -34,3 +34,14 @@ export function formatBytes(bytes: number, locale: string): string {
     maximumFractionDigits: unit === 0 ? 0 : 1,
   }).format(value);
 }
+
+/** A moment as `<input type="datetime-local">` holds it: the person's own clock, no zone. */
+export function toLocalInput(iso: string): string {
+  const at = new Date(iso);
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** And back: the moment that clock means here, in UTC. */
+export function fromLocalInput(value: string): string {
+  return new Date(value).toISOString();
+}

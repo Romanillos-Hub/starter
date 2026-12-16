@@ -12,6 +12,7 @@
 //! not keep.
 use std::sync::Arc;
 
+use adapter::{activity::ActivityMemoryRepository, organization::OrganizationMemoryRepository};
 use adapter::{note::NoteMemoryRepository, storage::StorageMemory};
 use app::{
     Application, Outputs, blob_key,
@@ -71,6 +72,10 @@ async fn unused_content_is_removed_after_delivery(
         note_read: Arc::new(NoteMemoryRepository::default()),
         files: repo,
         file_read: read.clone(),
+        organizations: Arc::<OrganizationMemoryRepository>::default(),
+        organizations_read: Arc::<OrganizationMemoryRepository>::default(),
+        activities: Arc::new(ActivityMemoryRepository::new(Arc::default())),
+        activities_read: Arc::new(ActivityMemoryRepository::new(Arc::default())),
         storage: storage.clone(),
         clock: Arc::new(SystemClock),
         identity: crate::unused_identity(),
@@ -141,6 +146,10 @@ async fn memory_unused_content_is_removed_and_redelivery_is_harmless() {
         note_read: Arc::new(NoteMemoryRepository::default()),
         files: files.clone(),
         file_read: files.clone(),
+        organizations: Arc::<OrganizationMemoryRepository>::default(),
+        organizations_read: Arc::<OrganizationMemoryRepository>::default(),
+        activities: Arc::new(ActivityMemoryRepository::new(Arc::default())),
+        activities_read: Arc::new(ActivityMemoryRepository::new(Arc::default())),
         storage: storage.clone(),
         clock: Arc::new(SystemClock),
         identity: crate::unused_identity(),

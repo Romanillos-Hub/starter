@@ -1,7 +1,8 @@
 /**
  * The API speaks JSON:API (hub-backend, openapi.md); screens do not need to.
  * Everything that knows the document's shape is here: `flatten` and
- * `flattenPage` turn an answer into plain objects, and the types follow the
+ * `flattenPage` turn an answer into plain objects, `included` finds what came
+ * with it, and the types follow the
  * generated ones, so a field the spec does not have is still a type error.
  */
 export const MEDIA_TYPE = "application/vnd.api+json";
@@ -53,6 +54,19 @@ export function flattenPage<T extends Resource>(document: {
     items: document.data.map(flat),
     next: new URLSearchParams(query).get("page[after]") ?? undefined,
   };
+}
+
+/**
+ * What an `include` brought, of one kind, by its id:
+ * `included(document, "activities").get(signUp.activityId)`. Something that
+ * is not there was deleted, or the person may not see it.
+ */
+export function included<T extends Resource, K extends T["type"]>(
+  document: { included?: T[] },
+  type: K,
+): Map<string, Flat<Extract<T, { type: K }>>> {
+  const wanted = (document.included ?? []).filter((one): one is Extract<T, { type: K }> => one.type === type);
+  return new Map(wanted.map((one) => [one.id, flat(one)]));
 }
 
 function flat<T extends Resource>({ id, attributes, relationships = {} }: T): Flat<T> {

@@ -505,6 +505,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bytes",
+ "form_urlencoded",
  "hmac",
  "http-body-util",
  "jsonwebtoken",
@@ -529,6 +530,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "unicode-normalization",
  "uuid",
 ]
 

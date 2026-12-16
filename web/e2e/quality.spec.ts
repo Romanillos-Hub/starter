@@ -4,6 +4,8 @@ import {
   expect,
   login,
   openUserMenu,
+  planActivity,
+  registerOrganization,
   SIGNED_OUT,
   shortFirstPage,
   signIn,
@@ -87,6 +89,43 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/app/notes/note_2HtQUwPKVvfDfZquL3oTVM");
       await expect(page.getByRole("heading", { level: 1, name: "No encuentro esa nota" })).toBeVisible();
       await expectNoA11yViolations(page, "note not found");
+
+      await page.goto("/app/organizations/new");
+      await page.getByRole("button", { name: "Registrar la organización" }).click();
+      await expect(page.getByText("Escribe un nombre.")).toBeVisible();
+      await expectNoA11yViolations(page, "register an organization, refused");
+      const organization = await registerOrganization(page, unique("Accesible"));
+      await expect(page.getByText("No hay actividades")).toBeVisible();
+      await expectNoA11yViolations(page, "organization, empty");
+      await page.getByRole("link", { name: "Preparar una actividad" }).click();
+      await page.getByRole("button", { name: "Guardar el borrador" }).click();
+      await expect(page.getByText("Elige una fecha y una hora.")).toBeVisible();
+      await expectNoA11yViolations(page, "plan an activity, refused");
+      await page.goto(`/app/organizations/${organization}`);
+      await planActivity(page, unique("Taller"));
+      await expectNoA11yViolations(page, "activity, draft");
+      await page.getByRole("button", { name: "Publicar" }).click();
+      await page.getByRole("button", { name: "Apuntarme" }).click();
+      await expect(page.getByText("Tienes plaza.")).toBeVisible();
+      await expectNoA11yViolations(page, "activity, signed up");
+      await page.getByRole("button", { name: "Cancelar la actividad" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Cancelar la actividad" }).click();
+      await expect(page.getByText("Escribe el motivo.")).toBeVisible();
+      await expectNoA11yViolations(page, "cancel an activity, refused");
+      await page.goto(`/app/organizations/${organization}`);
+      await expect(page.getByRole("region", { name: "Actividades" }).getByRole("listitem")).toHaveCount(1);
+      await expectNoA11yViolations(page, "organization with activities");
+      await page.goto(`/app/organizations/${organization}/members`);
+      await expect(page.getByRole("region", { name: "Miembros" }).getByRole("listitem")).toHaveCount(1);
+      await expectNoA11yViolations(page, "members");
+      for (const [path, list] of [
+        ["organizations", "Organizaciones"],
+        ["sign-ups", "Mis inscripciones"],
+      ] as const) {
+        await page.goto(`/app/${path}`);
+        await expect(page.getByRole("region", { name: list }).getByRole("listitem").first()).toBeVisible();
+        await expectNoA11yViolations(page, path);
+      }
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole("button", { name: "Abrir el menú" }).click();

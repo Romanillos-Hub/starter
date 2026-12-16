@@ -74,6 +74,11 @@
       "body": "Un ejemplo completo: lista, escribir, editar y borrar, con cada estado (cargando, vacía, error, no encontrada).",
       "action": "Ver las notas"
     },
+    "organizations": {
+      "title": "Organizaciones y actividades",
+      "body": "El ejemplo grande: miembros y gestoras, actividades con plazas limitadas, inscripciones, orden, filtros y quién puede hacer qué.",
+      "action": "Ver las organizaciones"
+    },
     "files": {
       "title": "Archivos: subir, ver y borrar",
       "body": "Subo archivos de hasta 10 MB, decido su tipo por el contenido y los sirvo con enlaces firmados que caducan en minutos.",
@@ -101,6 +106,166 @@
     "ship": {
       "title": "Publicar",
       "body": "Una sola orden, just ship, comprueba, prueba, construye y publica en bunny.net. Los secretos viajan cifrados en el repositorio."
+    }
+  },
+  "organizations": {
+    "title": "Organizaciones",
+    "new": "Registrar una organización",
+    "rename": "Cambiar el nombre",
+    "loading": "Cargo las organizaciones…",
+    "loadError": "No he podido cargar las organizaciones.",
+    "moreError": "No he podido cargar más organizaciones.",
+    "empty": {
+      "title": "Aún no estás en ninguna organización",
+      "body": "Registra la tuya, o pide a quien gestiona la suya que te añada."
+    },
+    "form": {
+      "name": "Nombre",
+      "nameHelp": "Hasta {max} caracteres.",
+      "register": "Registrar la organización",
+      "save": "Guardar el nombre"
+    },
+    "done": {
+      "registered": "He registrado «{name}».",
+      "renamed": "Ahora se llama «{name}».",
+      "left": "Ya no estás en «{name}»."
+    },
+    "notFound": {
+      "title": "No encuentro esa organización",
+      "body": "Puede que el enlace esté mal o que no formes parte de ella.",
+      "back": "Ver las organizaciones",
+      "crumb": "Organización"
+    }
+  },
+  "members": {
+    "title": "Miembros",
+    "titleOf": "Miembros de «{name}»",
+    "loading": "Cargo los miembros…",
+    "loadError": "No he podido cargar los miembros.",
+    "moreError": "No he podido cargar más miembros.",
+    "empty": "No hay nadie.",
+    "you": "Tú",
+    "roles": {
+      "member": "Miembro",
+      "manager": "Gestora"
+    },
+    "make": {
+      "manager": "Hacer gestora",
+      "member": "Quitar de gestora"
+    },
+    "add": {
+      "title": "Añadir a alguien",
+      "emailHelp": "El de su cuenta. Si aún no tiene cuenta, no puedo añadirla.",
+      "role": "Entra como",
+      "action": "Añadir",
+      "done": "He añadido a {email}."
+    },
+    "remove": {
+      "action": "Quitar",
+      "title": "¿Quitar a {email}?",
+      "body": "Dejará de ver la organización, y libero sus plazas en lo que esté por venir.",
+      "yes": "Quitar"
+    },
+    "leave": {
+      "action": "Irme",
+      "title": "¿Irte de la organización?",
+      "body": "Dejarás de verla, y libero tus plazas en lo que esté por venir. Para volver, alguien tendrá que añadirte.",
+      "yes": "Irme"
+    }
+  },
+  "activities": {
+    "title": "Actividades",
+    "new": "Preparar una actividad",
+    "edit": "Editar",
+    "editTitle": "Editar «{title}»",
+    "publish": "Publicar",
+    "loading": "Cargo las actividades…",
+    "loadError": "No he podido cargar las actividades.",
+    "moreError": "No he podido cargar más actividades.",
+    "empty": {
+      "title": "No hay actividades",
+      "manager": "Prepara la primera: será un borrador hasta que la publiques.",
+      "member": "Cuando se publique alguna, aparecerá aquí.",
+      "filtered": "Ninguna está en ese estado."
+    },
+    "sort": {
+      "label": "Orden",
+      "soonest": "La más próxima primero",
+      "latest": "La más lejana primero",
+      "az": "Título, de la A a la Z",
+      "za": "Título, de la Z a la A"
+    },
+    "filter": {
+      "label": "Mostrar",
+      "all": "Todas"
+    },
+    "states": {
+      "draft": "Borrador",
+      "published": "Publicada",
+      "cancelled": "Cancelada"
+    },
+    "fromTo": "Del {from} al {to}",
+    "placesTaken": "{taken} de {places} {places, plural, one {plaza ocupada} other {plazas ocupadas}}",
+    "nobody": "Nadie",
+    "draftHelp": "Solo la ven las gestoras. Publícala para que se apunte la gente.",
+    "cancelledTitle": "Esta actividad se ha cancelado",
+    "details": {
+      "organization": "Organización",
+      "when": "Cuándo",
+      "leader": "Responsable"
+    },
+    "form": {
+      "title": "Título",
+      "titleHelp": "Hasta {max} caracteres.",
+      "startsAt": "Empieza",
+      "endsAt": "Acaba",
+      "endsAtHelp": "Opcional.",
+      "places": "Plazas",
+      "leader": "Responsable",
+      "leaderHelp": "A quién preguntar. Alguien de la organización.",
+      "plan": "Guardar el borrador",
+      "save": "Guardar los cambios"
+    },
+    "done": {
+      "planned": "He guardado el borrador de «{title}».",
+      "edited": "He guardado los cambios en «{title}»."
+    },
+    "cancel": {
+      "action": "Cancelar la actividad",
+      "title": "¿Cancelar «{title}»?",
+      "body": "No podrás volver a publicarla. Quien la vea leerá el motivo.",
+      "reason": "Motivo",
+      "yes": "Cancelar la actividad",
+      "no": "No, la dejo"
+    },
+    "notFound": {
+      "title": "No encuentro esa actividad",
+      "body": "Puede que el enlace esté mal, que aún sea un borrador o que no formes parte de su organización.",
+      "crumb": "Actividad"
+    }
+  },
+  "signUps": {
+    "title": "Mis inscripciones",
+    "panel": "Plazas",
+    "people": "Quién se ha apuntado",
+    "loading": "Cargo las inscripciones…",
+    "loadError": "No he podido cargar las inscripciones.",
+    "moreError": "No he podido cargar más inscripciones.",
+    "empty": {
+      "title": "Aún no te has apuntado a nada",
+      "body": "Busca una actividad en tus organizaciones."
+    },
+    "in": "Tienes plaza.",
+    "out": "Quedan plazas.",
+    "full": "No quedan plazas.",
+    "closed": "Ya no admite inscripciones.",
+    "action": "Apuntarme",
+    "cancel": "Borrarme",
+    "nobody": "Aún no se ha apuntado nadie.",
+    "gone": "Ya no está en la organización",
+    "states": {
+      "confirmed": "Tienes plaza",
+      "cancelled": "Te borraste"
     }
   },
   "notes": {
@@ -241,6 +406,37 @@
     "file-already-exists": "Ya hay un archivo con ese identificador. Súbelo otra vez y le doy uno nuevo.",
     "file-missing": "No me ha llegado ningún archivo. Elige uno y prueba otra vez.",
     "file-not-found": "No encuentro ese archivo.",
-    "file-link-expired": "El enlace ha caducado. Abre el archivo otra vez y te doy uno nuevo."
+    "file-link-expired": "El enlace ha caducado. Abre el archivo otra vez y te doy uno nuevo.",
+    "organization-name-required": "Escribe un nombre.",
+    "organization-name-too-long": "El nombre puede tener hasta {max} caracteres.",
+    "organization-already-exists": "Ya hay una organización con ese identificador. Guárdala otra vez y le doy uno nuevo.",
+    "organization-not-found": "No encuentro esa organización.",
+    "managers-only": "Eso solo pueden hacerlo las gestoras de la organización.",
+    "membership-already-exists": "Ya hay un miembro con ese identificador. Prueba otra vez y le doy uno nuevo.",
+    "already-a-member": "Ya está en la organización.",
+    "membership-not-found": "No encuentro a ese miembro.",
+    "person-unknown": "No hay nadie con ese correo. Pídele que se haga una cuenta y prueba de nuevo.",
+    "last-manager": "La organización necesita una gestora. Haz gestora a otra persona antes.",
+    "activity-title-required": "Escribe un título.",
+    "activity-title-too-long": "El título puede tener hasta {max} caracteres.",
+    "activity-date-invalid": "Elige una fecha y una hora.",
+    "activity-ends-before-start": "Tiene que acabar después de empezar.",
+    "activity-places-invalid": "Elige entre {min} y {max} plazas.",
+    "activity-places-taken": "Ya hay {taken, plural, one {# plaza ocupada} other {# plazas ocupadas}}: no puedes dejar menos.",
+    "activity-reason-required": "Escribe el motivo.",
+    "activity-reason-too-long": "El motivo puede tener hasta {max} caracteres.",
+    "activity-leader-unknown": "Esa persona no está en la organización. Elige a otra.",
+    "activity-already-exists": "Ya hay una actividad con ese identificador. Guárdala otra vez y le doy uno nuevo.",
+    "activity-not-found": "No encuentro esa actividad.",
+    "members-only": "Solo pueden apuntarse los miembros de la organización.",
+    "activity-not-draft": "Esta actividad ya no es un borrador.",
+    "activity-started": "Ya ha empezado. Cambia la fecha antes de publicarla.",
+    "activity-cancelled": "Esta actividad está cancelada.",
+    "activity-closed": "Esta actividad no admite inscripciones.",
+    "activity-full": "No quedan plazas.",
+    "sign-up-already-exists": "Ya hay una inscripción con ese identificador. Prueba otra vez y le doy uno nuevo.",
+    "already-signed-up": "Ya tienes plaza en esta actividad.",
+    "sign-up-not-found": "No encuentro esa inscripción.",
+    "sign-up-cancelled": "Esa inscripción ya estaba cancelada."
   }
 }
