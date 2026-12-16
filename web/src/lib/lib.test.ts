@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatBytes, formatDateTime, formatMoney } from "./format";
+import { formatBytes, formatDateTime, formatMoney, fromLocalInput, toLocalInput } from "./format";
 import { initials } from "./initials";
 import { isId, newId, shortUuid } from "./prefixed-id";
 import { safeNext } from "./safe-next";
@@ -93,4 +93,9 @@ test("formatBytes counts in steps of 1024, so the 10 MB limit reads as 10 MB", (
   expect(formatBytes(1536, "en")).toBe("1.5 kB");
   expect(formatBytes(10 * 1024 * 1024, "en")).toBe("10 MB");
   expect(formatBytes(10 * 1024 * 1024, "es")).toBe("10 MB");
+});
+
+test("a moment goes to a datetime field and back without moving", () => {
+  expect(toLocalInput(fromLocalInput("2027-05-03T10:00"))).toBe("2027-05-03T10:00");
+  expect(fromLocalInput(toLocalInput("2027-05-03T10:00:00Z"))).toBe("2027-05-03T10:00:00.000Z");
 });

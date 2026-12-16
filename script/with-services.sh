@@ -28,7 +28,9 @@ docker run --rm -d --name "$name-test-pg" -p "$pg_port:5432" -e POSTGRES_PASSWOR
 stop+=("$name-test-pg")
 # db:postgres:end
 # db:libsql:begin
-docker run --rm -d --name "$name-test-libsql" -p "$libsql_port:8080" ghcr.io/tursodatabase/libsql-server:v0.24.33 >/dev/null
+# In memory: the suites commit from many tests at once, and a disk sync per
+# commit keeps the single write lock long enough for some to give up.
+docker run --rm -d --name "$name-test-libsql" --tmpfs /var/lib/sqld -p "$libsql_port:8080" ghcr.io/tursodatabase/libsql-server:v0.24.33 >/dev/null
 stop+=("$name-test-libsql")
 until curl -sf "http://127.0.0.1:$libsql_port/health" >/dev/null; do sleep 0.2; done
 export LIBSQL_TEST_URL=http://127.0.0.1:$libsql_port

@@ -35,6 +35,10 @@ pub fn application(
         note_read: adapters.notes_read.clone(),
         files: adapters.files.clone(),
         file_read: adapters.files_read.clone(),
+        organizations: adapters.organizations.clone(),
+        organizations_read: adapters.organizations_read.clone(),
+        activities: adapters.activities.clone(),
+        activities_read: adapters.activities_read.clone(),
         storage,
         clock: Arc::new(SystemClock),
         identity: IdentityOutputs {

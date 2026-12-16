@@ -17,7 +17,8 @@ const buttonVariants = cva(
         secondary: "border-transparent bg-subtle text-text hover:bg-border",
         outline: "border-border-strong bg-surface text-text hover:bg-subtle",
         ghost: "border-transparent text-text hover:bg-subtle",
-        danger: "border-transparent bg-danger text-on-danger hover:bg-danger/90",
+        // A border and not a faded background: fading takes the label below AA.
+        danger: "border-transparent bg-danger text-on-danger hover:border-text",
         link: "border-transparent text-link underline underline-offset-4 hover:text-primary-hover",
       },
       size: {

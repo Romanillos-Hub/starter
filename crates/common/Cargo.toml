@@ -21,7 +21,7 @@ build = "libsql_build.rs"
 
 [features]
 default = []
-http = ["dep:axum", "dep:base64", "dep:hmac", "dep:jsonwebtoken", "dep:rust-embed", "dep:serde_path_to_error", "dep:sha2", "dep:tower-http"]
+http = ["dep:axum", "dep:form_urlencoded", "dep:hmac", "dep:jsonwebtoken", "dep:rust-embed", "dep:serde_path_to_error", "dep:sha2", "dep:tower-http"]
 db = [
     "dep:sha2",
     # db:sqlite,postgres:begin
@@ -36,6 +36,7 @@ telemetry = ["http", "dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentel
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
 bytes.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -44,10 +45,11 @@ time.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+unicode-normalization.workspace = true
 uuid.workspace = true
 
 axum = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
+form_urlencoded = { workspace = true, optional = true }
 hmac = { workspace = true, optional = true }
 jsonwebtoken = { workspace = true, optional = true }
 # db:libsql:begin

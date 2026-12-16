@@ -2,21 +2,22 @@
 use axum::{
     Router,
     extract::{Query, Request},
-    http::{HeaderMap, StatusCode, header::ACCEPT},
+    http::{HeaderMap, Method, StatusCode, header::ACCEPT},
     middleware::{self, Next},
     response::Response,
 };
 
-use super::{MEDIA_TYPE, page};
+use super::{MEDIA_TYPE, parameters::Unread};
 use crate::error::ApiError;
 
 /// Put it on every router of the JSON API, after its routes:
 ///
 /// - 406 when the client accepts JSON:API only with parameters we do not
 ///   support (extensions);
-/// - 400 for a query parameter this API does not have. A typo or an
-///   `include` we ignored would look as if it had worked. The `page[...]`
-///   ones are let through: lists read them;
+/// - 400 for a query parameter the endpoint does not have. A typo or an
+///   `include` we ignored would look as if it had worked. Endpoints declare
+///   nothing: a `GET` whose handler left one unread (`Parameters`) becomes
+///   the 400, and no other method takes any;
 /// - 405 as an error document (axum's own has no body).
 pub fn layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
     router
@@ -30,7 +31,7 @@ pub fn layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
         .layer(middleware::from_fn(check))
 }
 
-async fn check(request: Request, next: Next) -> Result<Response, ApiError> {
+async fn check(mut request: Request, next: Next) -> Result<Response, ApiError> {
     if !can_be_answered(request.headers()) {
         return Err(ApiError::plain(
             StatusCode::NOT_ACCEPTABLE,
@@ -40,12 +41,18 @@ async fn check(request: Request, next: Next) -> Result<Response, ApiError> {
     }
     let Query(parameters) = Query::<Vec<(String, String)>>::try_from_uri(request.uri())
         .map_err(ApiError::invalid_request)?;
-    if let Some((name, _)) = parameters
-        .into_iter()
-        .find(|(name, _)| ![page::SIZE, page::AFTER].contains(&name.as_str()))
-    {
-        return Err(ApiError::invalid_request("no such parameter").at_parameter(name));
+    let unread = Unread::new(parameters.into_iter().map(|(name, _)| name));
+    // Reading has no effects to undo, so it can be judged afterwards.
+    if [Method::GET, Method::HEAD].contains(request.method()) {
+        request.extensions_mut().insert(unread.clone());
+        let response = next.run(request).await;
+        if !response.status().is_success() {
+            return Ok(response);
+        }
+        unread.refuse()?;
+        return Ok(response);
     }
+    unread.refuse()?;
     Ok(next.run(request).await)
 }
 

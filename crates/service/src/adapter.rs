@@ -12,16 +12,18 @@ use adapter::{
 };
 use app::{
     mailer::Mailer,
-    query::{FileReadModel, NoteReadModel},
+    query::{ActivityReadModel, FileReadModel, NoteReadModel, OrganizationReadModel},
     storage::{FileStorage, StorageError},
 };
 use common::outbox::{self, OutboxStore};
 
 use crate::db::Db;
 use domain::{
+    activity::ActivityRepository,
     file::FileRepository,
     identity::{RefreshStore, UserStore},
     note::NoteRepository,
+    organization::OrganizationRepository,
 };
 use tokio::sync::Notify;
 
@@ -34,6 +36,10 @@ pub struct Adapters {
     pub notes_read: Arc<dyn NoteReadModel>,
     pub files: Arc<dyn FileRepository>,
     pub files_read: Arc<dyn FileReadModel>,
+    pub organizations: Arc<dyn OrganizationRepository>,
+    pub organizations_read: Arc<dyn OrganizationReadModel>,
+    pub activities: Arc<dyn ActivityRepository>,
+    pub activities_read: Arc<dyn ActivityReadModel>,
     pub outbox: Arc<dyn OutboxStore>,
 }
 
@@ -42,12 +48,20 @@ impl Adapters {
         match db {
             // db:sqlite:begin
             Db::Sqlite(pool) => {
+                use adapter::activity::ActivitySqliteRepository;
                 use adapter::file::FileSqliteRepository;
                 use adapter::identity::IdentitySqliteStore;
                 use adapter::note::NoteSqliteRepository;
+                use adapter::organization::OrganizationSqliteRepository;
                 let identity = Arc::new(IdentitySqliteStore::new(pool.clone()));
                 let notes = Arc::new(NoteSqliteRepository::new(pool.clone(), wake.clone()));
                 let files = Arc::new(FileSqliteRepository::new(pool.clone(), wake.clone()));
+                let organizations = Arc::new(OrganizationSqliteRepository::new(
+                    pool.clone(),
+                    wake.clone(),
+                ));
+                let activities =
+                    Arc::new(ActivitySqliteRepository::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
@@ -55,18 +69,30 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
+                    organizations: organizations.clone(),
+                    organizations_read: organizations,
+                    activities: activities.clone(),
+                    activities_read: activities,
                     outbox: Arc::new(outbox::OutboxSqliteStore(pool.clone())),
                 }
             }
             // db:sqlite:end
             // db:postgres:begin
             Db::Postgres(pool) => {
+                use adapter::activity::ActivityPostgresRepository;
                 use adapter::file::FilePostgresRepository;
                 use adapter::identity::IdentityPostgresStore;
                 use adapter::note::NotePostgresRepository;
+                use adapter::organization::OrganizationPostgresRepository;
                 let identity = Arc::new(IdentityPostgresStore::new(pool.clone()));
                 let notes = Arc::new(NotePostgresRepository::new(pool.clone(), wake.clone()));
                 let files = Arc::new(FilePostgresRepository::new(pool.clone(), wake.clone()));
+                let organizations = Arc::new(OrganizationPostgresRepository::new(
+                    pool.clone(),
+                    wake.clone(),
+                ));
+                let activities =
+                    Arc::new(ActivityPostgresRepository::new(pool.clone(), wake.clone()));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
@@ -74,19 +100,33 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
+                    organizations: organizations.clone(),
+                    organizations_read: organizations,
+                    activities: activities.clone(),
+                    activities_read: activities,
                     outbox: Arc::new(outbox::OutboxPostgresStore(pool.clone())),
                 }
             }
             // db:postgres:end
             // db:libsql:begin
             Db::Libsql(database) => {
+                use adapter::activity::ActivityLibsqlRepository;
                 use adapter::file::FileLibsqlRepository;
                 use adapter::identity::IdentityLibsqlStore;
                 use adapter::note::NoteLibsqlRepository;
+                use adapter::organization::OrganizationLibsqlRepository;
                 // One Database (one HTTP client) for the whole app.
                 let identity = Arc::new(IdentityLibsqlStore::new(database.clone()));
                 let notes = Arc::new(NoteLibsqlRepository::new(database.clone(), wake.clone()));
                 let files = Arc::new(FileLibsqlRepository::new(database.clone(), wake.clone()));
+                let organizations = Arc::new(OrganizationLibsqlRepository::new(
+                    database.clone(),
+                    wake.clone(),
+                ));
+                let activities = Arc::new(ActivityLibsqlRepository::new(
+                    database.clone(),
+                    wake.clone(),
+                ));
                 Self {
                     users: identity.clone(),
                     refresh: identity,
@@ -94,6 +134,10 @@ impl Adapters {
                     notes_read: notes,
                     files: files.clone(),
                     files_read: files,
+                    organizations: organizations.clone(),
+                    organizations_read: organizations,
+                    activities: activities.clone(),
+                    activities_read: activities,
                     outbox: Arc::new(outbox::OutboxLibsqlStore(database.clone())),
                 }
             } // db:libsql:end

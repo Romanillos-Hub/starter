@@ -4,7 +4,7 @@ use axum::extract::State;
 use common::{
     auth::AuthActor,
     error::ApiError,
-    jsonapi::{Document, PageQuery},
+    jsonapi::{Document, Parameters},
 };
 
 use super::note_resource::{NoteResource, note_resource};
@@ -13,14 +13,14 @@ use crate::http::HttpState;
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
-    query: PageQuery,
+    parameters: Parameters,
 ) -> Result<Document<Vec<NoteResource>>, ApiError> {
-    let page = query.request();
+    let page = parameters.page()?;
     let notes = state
         .app
         .query
         .list_notes
         .handle(ListNotes { actor, page })
         .await?;
-    Ok(query.document(notes, note_resource))
+    Ok(parameters.document(notes, note_resource))
 }

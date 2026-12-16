@@ -2,19 +2,23 @@
 //! where the last page ended and the store reads on from there, so a page
 //! costs the same wherever it is and a row written meanwhile shifts nothing.
 //!
-//! Every list is ordered newest first by a time and, for equal times, by id.
+//! A list is ordered newest first by a time and, for equal times, by id;
+//! `sorted` is for the ones whose order the client chooses.
 //! The limit is clamped here, once, so no adapter has to trust a number that
 //! came from a query string.
 //!
 //! A row whose time changes while someone is paging moves to the top. If it
 //! had been shown it is not shown again; if it had not, the pages still to
 //! come skip it, and it appears when the list is read from the start.
+mod sorted;
+
 use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, macros::datetime};
 use uuid::Uuid;
 
+pub use self::sorted::{Sort, SortField, SortKey, SortedCursor, SortedRequest, sort_text};
 use crate::prefixed_id::{LEN, from_short, to_short};
 
 /// A position in a list: the time and id of the last row read. It is a
@@ -130,9 +134,9 @@ impl Default for PageRequest {
 
 /// One page of results, and where the next one starts if there is more.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Page<T> {
+pub struct Page<T, C = Cursor> {
     pub items: Vec<T>,
-    pub next: Option<Cursor>,
+    pub next: Option<C>,
 }
 
 impl<T> Page<T> {

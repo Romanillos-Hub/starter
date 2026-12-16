@@ -1,0 +1,293 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+openapi: 3.1.0
+info:
+  title: Activities API
+  version: 0.1.0
+  description: |
+    What an organization plans, with a number of places. A draft is only for
+    managers until it is published; then members sign up for it
+    (`sign_up.yaml`). This spec is the example of what the others do not need:
+    relationships the client sets and empties, `include`, `sort`, `filter` and
+    an action with arguments.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Activities
+paths:
+  /activities:
+    get:
+      operationId: listActivities
+      tags: [Activities]
+      summary: The activities of an organization. A page at a time.
+      x-error-slugs: [organization-not-found]
+      parameters:
+        - name: "filter[organization]"
+          in: query
+          required: true
+          description: The organization whose list it is.
+          schema: { $ref: "./component/id.yaml#/components/schemas/OrganizationId" }
+        - name: "filter[state]"
+          in: query
+          description: Only those in this state.
+          schema: { $ref: "#/components/schemas/ActivityState" }
+        - name: "sort"
+          in: query
+          description: The order; `-` is the other way round. `title` ignores capitals and accents.
+          schema: { type: string, enum: [startsAt, "-startsAt", title, "-title"], default: startsAt }
+        - name: "include"
+          in: query
+          style: form
+          explode: false
+          description: Related resources to bring in `included`, separated by commas.
+          schema: { type: array, items: { type: string, enum: [leader] } }
+        - $ref: "./component/pagination.yaml#/components/parameters/PageSize"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageAfter"
+      responses:
+        "200":
+          description: One page of activities. `links.next` keeps the filters, the order and what is included.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityCollectionDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    post:
+      operationId: planActivity
+      tags: [Activities]
+      summary: Plan an activity, as a draft. Only managers.
+      x-error-slugs: [organization-not-found, managers-only, activity-title-required, activity-title-too-long, activity-date-invalid, activity-ends-before-start, activity-places-invalid, activity-leader-unknown, activity-already-exists, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/PlanActivityDocument" }
+      responses:
+        "201":
+          description: Planned. `Location` is its path on this origin.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /activities/{id}:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    get:
+      operationId: getActivity
+      tags: [Activities]
+      summary: One activity.
+      x-error-slugs: [activity-not-found]
+      parameters:
+        - name: "include"
+          in: query
+          style: form
+          explode: false
+          description: Related resources to bring in `included`, separated by commas.
+          schema: { type: array, items: { type: string, enum: [leader] } }
+      responses:
+        "200":
+          description: The activity.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    patch:
+      operationId: editActivity
+      tags: [Activities]
+      summary: Change an activity. Only managers.
+      description: |
+        What is not sent keeps its value. `endsAt` and the relationship `leader` can be
+        emptied with `null`.
+      x-error-slugs: [activity-not-found, managers-only, activity-title-required, activity-title-too-long, activity-date-invalid, activity-ends-before-start, activity-places-invalid, activity-places-taken, activity-leader-unknown, activity-cancelled, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/EditActivityDocument" }
+      responses:
+        "200":
+          description: The activity as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /activities/{id}/publish:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    post:
+      operationId: publishActivity
+      tags: [Activities]
+      summary: Let the members see a draft and sign up for it. Only managers.
+      x-error-slugs: [activity-not-found, managers-only, activity-not-draft, activity-started]
+      responses:
+        "200":
+          description: The activity as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /activities/{id}/cancel:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    post:
+      operationId: cancelActivity
+      tags: [Activities]
+      summary: Call an activity off, saying why. Only managers.
+      description: |
+        The arguments of an action are the document's `meta`.
+      x-error-slugs: [activity-not-found, managers-only, activity-reason-required, activity-reason-too-long, activity-cancelled, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/CancelActivityDocument" }
+      responses:
+        "200":
+          description: The activity as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/ActivityDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
+components:
+  securitySchemes:
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
+  schemas:
+    Title: { type: string, minLength: 1, maxLength: 120, description: Trimmed by the server. }
+    Places: { type: integer, minimum: 1, maximum: 10000 }
+    ActivityState: { type: string, enum: [draft, published, cancelled] }
+    ActivityResource:
+      type: object
+      required: [type, id, attributes, relationships]
+      properties:
+        type: { const: activities }
+        id: { $ref: "./component/id.yaml#/components/schemas/ActivityId" }
+        attributes:
+          type: object
+          required: [title, startsAt, endsAt, places, placesTaken, state, cancellationReason, createdAt, updatedAt]
+          properties:
+            title: { $ref: "#/components/schemas/Title" }
+            startsAt: { type: string, format: date-time }
+            endsAt: { type: [string, "null"], format: date-time, description: "`null` when it is not known." }
+            places: { $ref: "#/components/schemas/Places" }
+            placesTaken: { type: integer, minimum: 0 }
+            state: { $ref: "#/components/schemas/ActivityState" }
+            cancellationReason: { type: [string, "null"], description: "`null` unless it is cancelled." }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        relationships:
+          type: object
+          required: [organization, leader]
+          properties:
+            organization: { $ref: "./component/id.yaml#/components/schemas/ToOneOrganization" }
+            leader: { $ref: "./component/id.yaml#/components/schemas/ToOneOrNoMembership" }
+    ActivityDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/ActivityResource" }
+        included:
+          type: array
+          description: Only with `include`; each resource once.
+          items: { $ref: "./membership.yaml#/components/schemas/MembershipResource" }
+    ActivityCollectionDocument:
+      type: object
+      required: [data, links]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/ActivityResource" } }
+        included:
+          type: array
+          description: Only with `include`; each resource once.
+          items: { $ref: "./membership.yaml#/components/schemas/MembershipResource" }
+        links: { $ref: "./component/pagination.yaml#/components/schemas/PageLinks" }
+    PlanActivityDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id, attributes, relationships]
+          additionalProperties: false
+          properties:
+            type: { const: activities }
+            id: { $ref: "./component/id.yaml#/components/schemas/ActivityId" }
+            attributes:
+              type: object
+              required: [title, startsAt, places]
+              additionalProperties: false
+              properties:
+                title: { $ref: "#/components/schemas/Title" }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: [string, "null"], format: date-time }
+                places: { $ref: "#/components/schemas/Places" }
+            relationships:
+              type: object
+              required: [organization]
+              additionalProperties: false
+              properties:
+                organization: { $ref: "./component/id.yaml#/components/schemas/ToOneOrganization" }
+                leader: { $ref: "./component/id.yaml#/components/schemas/ToOneOrNoMembership" }
+    EditActivityDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { const: activities }
+            id: { $ref: "./component/id.yaml#/components/schemas/ActivityId", description: The same as in the path. }
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { $ref: "#/components/schemas/Title" }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: [string, "null"], format: date-time }
+                places: { $ref: "#/components/schemas/Places" }
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                leader: { $ref: "./component/id.yaml#/components/schemas/ToOneOrNoMembership" }
+    CancelActivityDocument:
+      type: object
+      required: [meta]
+      properties:
+        meta:
+          type: object
+          required: [reason]
+          additionalProperties: false
+          properties:
+            reason: { type: string, minLength: 1, maxLength: 500, description: Everyone who can see the activity reads it. }

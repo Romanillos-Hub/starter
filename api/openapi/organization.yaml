@@ -1,0 +1,163 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+openapi: 3.1.0
+info:
+  title: Organizations API
+  version: 0.1.0
+  description: |
+    The organizations (tenants) of the starter's example. To whoever does not
+    belong to one it does not exist (404); an `admin` of the installation
+    manages them all.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Organizations
+paths:
+  /organizations:
+    get:
+      operationId: listOrganizations
+      tags: [Organizations]
+      summary: The organizations the caller belongs to, newest first. A page at a time.
+      parameters:
+        - $ref: "./component/pagination.yaml#/components/parameters/PageSize"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageAfter"
+      responses:
+        "200":
+          description: One page of organizations.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/OrganizationCollectionDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    post:
+      operationId: registerOrganization
+      tags: [Organizations]
+      summary: Register an organization. Whoever does is its first manager.
+      x-error-slugs: [organization-name-required, organization-name-too-long, organization-already-exists, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/RegisterOrganizationDocument" }
+      responses:
+        "201":
+          description: Registered. `Location` is its path on this origin.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/OrganizationDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /organizations/{id}:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    get:
+      operationId: getOrganization
+      tags: [Organizations]
+      summary: One organization.
+      x-error-slugs: [organization-not-found]
+      responses:
+        "200":
+          description: The organization.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/OrganizationDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    patch:
+      operationId: renameOrganization
+      tags: [Organizations]
+      summary: Change its name. Only its managers.
+      x-error-slugs: [organization-not-found, managers-only, organization-name-required, organization-name-too-long, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/RenameOrganizationDocument" }
+      responses:
+        "200":
+          description: The organization as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/OrganizationDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
+components:
+  securitySchemes:
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
+  schemas:
+    OrganizationName: { type: string, minLength: 1, maxLength: 100, description: Trimmed by the server. }
+    OrganizationResource:
+      type: object
+      required: [type, id, attributes]
+      properties:
+        type: { const: organizations }
+        id: { $ref: "./component/id.yaml#/components/schemas/OrganizationId" }
+        attributes:
+          type: object
+          required: [name, role, createdAt, updatedAt]
+          properties:
+            name: { $ref: "#/components/schemas/OrganizationName" }
+            role: { type: string, enum: [member, manager], description: What the caller is in it. }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    OrganizationDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/OrganizationResource" }
+    OrganizationCollectionDocument:
+      type: object
+      required: [data, links]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/OrganizationResource" } }
+        links: { $ref: "./component/pagination.yaml#/components/schemas/PageLinks" }
+    RegisterOrganizationDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id, attributes]
+          additionalProperties: false
+          properties:
+            type: { const: organizations }
+            id: { $ref: "./component/id.yaml#/components/schemas/OrganizationId" }
+            attributes:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { $ref: "#/components/schemas/OrganizationName" }
+    RenameOrganizationDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { const: organizations }
+            id: { $ref: "./component/id.yaml#/components/schemas/OrganizationId", description: The same as in the path. }
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { $ref: "#/components/schemas/OrganizationName" }

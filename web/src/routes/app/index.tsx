@@ -7,6 +7,7 @@ import {
   NotebookTextIcon,
   RocketIcon,
   UserRoundCogIcon,
+  UsersRoundIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HomeScreen, type TourItem } from "@/features/shell/HomeScreen";
@@ -30,6 +31,18 @@ function Home() {
       action: (
         <Link to="/app/notes" className={buttonVariants({ size: "sm" })}>
           {t("tour.notes.action")}
+        </Link>
+      ),
+    },
+    {
+      id: "organizations",
+      icon: UsersRoundIcon,
+      title: t("tour.organizations.title"),
+      body: t("tour.organizations.body"),
+      skills: ["hub-backend", "hub-frontend"],
+      action: (
+        <Link to="/app/organizations" className={small}>
+          {t("tour.organizations.action")}
         </Link>
       ),
     },
