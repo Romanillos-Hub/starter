@@ -422,12 +422,12 @@ mod tests {
         assert!(e.contains("BOOTSTRAP_ADMIN_EMAIL"), "{e}");
 
         let c = config(&[
-            ("BOOTSTRAP_ADMIN_EMAIL", " Admin@Starter.local "),
+            ("BOOTSTRAP_ADMIN_EMAIL", " Admin@Example.Org "),
             ("BOOTSTRAP_ADMIN_PASSWORD", "long enough password"),
         ])
         .unwrap();
         let admin = c.bootstrap_admin.unwrap();
-        assert_eq!(admin.email.as_str(), "admin@starter.local");
+        assert_eq!(admin.email.as_str(), "admin@example.org");
         assert_eq!(admin.password.expose(), "long enough password");
     }
 
