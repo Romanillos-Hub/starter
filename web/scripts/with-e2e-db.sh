@@ -20,9 +20,9 @@ libsql() { # <which> <port>
     ghcr.io/tursodatabase/libsql-server:v0.24.33 >/dev/null
   stop+=("$name-e2e-libsql-$1")
 }
-main_port=${E2E_LIBSQL_MAIN_PORT:-58091}
-fresh_port=${E2E_LIBSQL_FRESH_PORT:-58092}
-short_port=${E2E_LIBSQL_SHORT_PORT:-58093}
+main_port=${E2E_LIBSQL_MAIN_PORT:-28091}
+fresh_port=${E2E_LIBSQL_FRESH_PORT:-28092}
+short_port=${E2E_LIBSQL_SHORT_PORT:-28093}
 libsql main "$main_port"
 libsql fresh "$fresh_port"
 libsql short "$short_port"
@@ -34,7 +34,7 @@ export E2E_DATABASE_URL_FRESH=http://127.0.0.1:$fresh_port
 export E2E_DATABASE_URL_SHORT=http://127.0.0.1:$short_port
 # db:libsql:end
 # db:postgres:enable # One Postgres with three databases, one per test server.
-# db:postgres:enable pg_port=${E2E_PG_PORT:-55433}
+# db:postgres:enable pg_port=${E2E_PG_PORT:-25433}
 # db:postgres:enable docker run --rm -d --name "$name-e2e-pg" -p "127.0.0.1:$pg_port:5432" -e POSTGRES_PASSWORD=test postgres:17 >/dev/null
 # db:postgres:enable stop+=("$name-e2e-pg")
 # db:postgres:enable # -h 127.0.0.1: wait for the real server, not the one Postgres runs during init.

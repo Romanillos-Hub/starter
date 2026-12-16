@@ -36,12 +36,16 @@ test("work continues after the access token expires, without the person noticing
 test("two tabs whose tokens expire together both keep working (refresh tokens rotate)", async ({
   context,
 }) => {
+  // The heading is there before the notes are. Only the loaded list proves the
+  // tab got its token, so that the next wait outlives it.
+  const loaded = (page: Page) =>
+    expect(page.getByRole("region", { name: "Notas" })).toHaveAttribute("aria-busy", "false");
   const one = await context.newPage();
   await signIn(one, "/app/notes");
-  await expect(one.getByRole("heading", { level: 1, name: "Notas" })).toBeVisible();
+  await loaded(one);
   const two = await context.newPage();
   await two.goto("/app/notes");
-  await expect(two.getByRole("heading", { level: 1, name: "Notas" })).toBeVisible();
+  await loaded(two);
   const tokenRequests = countTokenRequests([one, two]);
 
   // Several rounds: one lucky ordering must not be enough to pass.
@@ -49,7 +53,7 @@ test("two tabs whose tokens expire together both keep working (refresh tokens ro
     await one.waitForTimeout(EXPIRED);
     await Promise.all([one.reload(), two.reload()]);
     for (const page of [one, two]) {
-      await expect(page.getByRole("heading", { level: 1, name: "Notas" }), `round ${round}`).toBeVisible();
+      await loaded(page);
       await expect(page).toHaveURL(/\/app\/notes$/);
     }
     // The tab that waited for the lock found the other tab's new tokens.
