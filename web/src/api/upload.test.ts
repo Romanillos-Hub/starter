@@ -71,7 +71,7 @@ function fakeXhr(...answers: Answer[]) {
 const file = () => new File(["hola"], "notas.txt", { type: "text/plain" });
 
 test("sends the file and the fields as multipart with the bearer token, and reports progress", async () => {
-  const fake = fakeXhr({ status: 201, headers: { location: "/files/1" } });
+  const fake = fakeXhr({ status: 201, body: { data: { id: "1" } } });
   const upload = createUploader(fakeSession(["token-1"]), "/api", fake);
   const progress: [number, number][] = [];
 
@@ -83,7 +83,7 @@ test("sends the file and the fields as multipart with the bearer token, and repo
     onProgress: (sent, total) => progress.push([sent, total]),
   });
 
-  expect(result).toEqual({ status: 201, location: "/files/1" });
+  expect(result).toEqual({ data: { id: "1" } });
   expect(new URL(fake.sent[0]?.url ?? "").pathname).toBe("/api/files");
   expect(fake.sent[0]?.method).toBe("POST");
   expect(fake.sent[0]?.authorization).toBe("Bearer token-1");
@@ -96,7 +96,10 @@ test("sends the file and the fields as multipart with the bearer token, and repo
 });
 
 test("a 401 is sent once more with a refreshed token", async () => {
-  const fake = fakeXhr({ status: 401, body: { slug: "unauthenticated", message: "" } }, { status: 204 });
+  const fake = fakeXhr(
+    { status: 401, body: { errors: [{ status: "401", code: "unauthenticated", title: "" }] } },
+    { status: 200, body: {} },
+  );
   const session = fakeSession(["old", "new"]);
   const upload = createUploader(session, "/api", fake);
 
@@ -107,7 +110,10 @@ test("a 401 is sent once more with a refreshed token", async () => {
 });
 
 test("a refused upload is thrown as an ApiError with its slug and params", async () => {
-  const fake = fakeXhr({ status: 413, body: { slug: "file-too-large", message: "x", params: { max: 10 } } });
+  const fake = fakeXhr({
+    status: 413,
+    body: { errors: [{ status: "413", code: "file-too-large", title: "x", meta: { max: 10 } }] },
+  });
   const upload = createUploader(fakeSession(["t"]), "/api", fake);
 
   const error = await upload({ method: "POST", path: "/files", file: file() }).catch((e: unknown) => e);

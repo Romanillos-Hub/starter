@@ -198,10 +198,7 @@ async fn added(b: &Backend, owner: &Actor, title: &str, at: OffsetDateTime) -> N
 }
 
 fn edit_to(by: Actor, title: &'static str, at: OffsetDateTime) -> domain::note::UpdateFn<'static> {
-    Box::new(move |note: &mut Note| {
-        let body = note.body().clone();
-        Ok(note.edit(&by, Title::new(title).unwrap(), body, at))
-    })
+    Box::new(move |note: &mut Note| Ok(note.edit(&by, Some(Title::new(title).unwrap()), None, at)))
 }
 
 /// Read `actor`'s whole list, `limit` at a time. Each cursor goes through its
@@ -334,11 +331,13 @@ async fn update_persists_and_stores_its_event(b: Backend) {
     let at = t0();
     let note = added(&b, &ana, "Borrador", at).await;
     let later = at + Duration::seconds(30);
-    b.repo
+    let saved = b
+        .repo
         .update(note.id(), &ana, edit_to(ana, "Final", later))
         .await
         .unwrap();
     let stored = b.repo.get(note.id(), &ana).await.unwrap();
+    assert_eq!(saved, stored, "the answer is what a read finds");
     assert_eq!(stored.title().as_str(), "Final");
     assert_eq!(stored.created_at(), at);
     assert_eq!(stored.updated_at(), later);
@@ -359,8 +358,8 @@ async fn a_failing_closure_changes_nothing(b: Backend) {
             Box::new(move |n: &mut Note| {
                 let _ = n.edit(
                     &ana,
-                    Title::new("Cambiada").unwrap(),
-                    Body::new("").unwrap(),
+                    Some(Title::new("Cambiada").unwrap()),
+                    Some(Body::new("").unwrap()),
                     t0(),
                 );
                 Err(NoteError::TitleRequired)
@@ -517,9 +516,8 @@ async fn concurrent_edits_never_lose_an_update(b: Backend) {
                 id,
                 &ana,
                 Box::new(move |n: &mut Note| {
-                    let title = n.title().clone();
                     let body = Body::new(&format!("{}x", n.body().as_str())).unwrap();
-                    Ok(n.edit(&ana, title, body, t0()))
+                    Ok(n.edit(&ana, None, Some(body), t0()))
                 }),
             )
             .await

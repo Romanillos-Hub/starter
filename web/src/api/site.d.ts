@@ -28,32 +28,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Site: {
+        SiteResource: {
+            /** @constant */
+            type: "sites";
             /**
-             * Format: uri
-             * @description The site's origin, e.g. https://example.org (no trailing slash).
+             * @description There is only one.
+             * @constant
              */
-            url: string;
+            id: "site";
+            attributes: {
+                /**
+                 * Format: uri
+                 * @description The site's origin, e.g. https://example.org (no trailing slash).
+                 */
+                url: string;
+            };
+        };
+        SiteDocument: {
+            data: components["schemas"]["SiteResource"];
         };
         Error: {
-            /** @description Stable identifier; translate this. */
-            slug: string;
-            /** @description English text for developers. */
-            message: string;
+            /**
+             * @description The HTTP status, as text.
+             * @example 400
+             */
+            status: string;
+            /** @description The slug: a stable identifier. Translate this. */
+            code: string;
+            /** @description English text for developers. Never shown. */
+            title: string;
+            /** @description The part of the request that is wrong, when there is one. */
+            source?: {
+                /** @description A JSON pointer to a value of the body: `/data/attributes/title`. What is missing is pointed at by what should contain it. */
+                pointer?: string;
+                /** @description The name of a query parameter: `page[size]`. */
+                parameter?: string;
+            };
             /** @description Values to interpolate into the translation, e.g. {"max": 120}. Each slug documents its own. */
-            params?: {
+            meta?: {
                 [key: string]: unknown;
             };
         };
+        ErrorDocument: {
+            /** @description Several only when several attributes of one request are wrong. */
+            errors: components["schemas"]["Error"][];
+        };
     };
     responses: {
-        /** @description The one error shape of every hub API. */
+        /**
+         * @description The one error document of every hub API. Beyond the slugs each
+         *     operation lists, any of them can answer 400 `invalid-request` (an
+         *     unknown query parameter, a malformed body), 401, 405, 406 (a JSON:API
+         *     extension was asked for) and, when it reads a body, 413 and 415.
+         */
         Error: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/vnd.api+json": components["schemas"]["ErrorDocument"];
             };
         };
     };
@@ -79,7 +112,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Site"];
+                    "application/vnd.api+json": components["schemas"]["SiteDocument"];
                 };
             };
             404: components["responses"]["Error"];

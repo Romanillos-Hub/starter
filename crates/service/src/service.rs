@@ -156,6 +156,12 @@ impl Service {
     /// the returned temp folder, no telemetry.
     #[cfg(test)]
     pub fn for_test() -> Option<(Self, tempfile::TempDir)> {
+        Self::for_test_with(|_| {})
+    }
+
+    /// The same, with settings of the test's own.
+    #[cfg(test)]
+    pub fn for_test_with(change: impl FnOnce(&mut Config)) -> Option<(Self, tempfile::TempDir)> {
         let dir = tempfile::tempdir().expect("temp dir");
         // The first backend this build keeps, in this order.
         let vars: Option<Vec<(&str, String)>> = None
@@ -196,6 +202,7 @@ impl Service {
         // db:sqlite:end
         config.default_files_dir = dir.path().join("files");
         config.default_key_file = dir.path().join("auth.key");
+        change(&mut config);
         Some((Self::new(config, None), dir))
     }
 }

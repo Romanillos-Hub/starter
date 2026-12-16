@@ -93,8 +93,8 @@ async fn note_events_reach_the_handler_once(
         .handle(EditNote {
             note_id,
             actor,
-            title,
-            body,
+            title: Some(title),
+            body: Some(body),
         })
         .await
         .unwrap();

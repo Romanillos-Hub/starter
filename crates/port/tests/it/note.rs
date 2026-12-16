@@ -2,7 +2,7 @@
 //! `/api` the way the server does it, real tokens from the identity
 //! context, the in-memory repository, a controllable clock. Each test that
 //! covers a scenario of `features/notes.feature` says so.
-use common::auth::JwtAuthenticator;
+use common::{auth::JwtAuthenticator, jsonapi::MEDIA_TYPE};
 use std::sync::{
     Arc,
     atomic::{AtomicI64, Ordering},
@@ -144,7 +144,7 @@ impl World {
         }
         let req = match body {
             Some(json) => req
-                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::CONTENT_TYPE, MEDIA_TYPE)
                 .body(Body::from(json.to_string())),
             None => req.body(Body::empty()),
         }
@@ -155,10 +155,12 @@ impl World {
             .headers()
             .get(header::LOCATION)
             .map(|v| v.to_str().unwrap().to_owned());
+        let content_type = res.headers().get(header::CONTENT_TYPE).cloned();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let json = if bytes.is_empty() {
             Value::Null
         } else {
+            assert_eq!(content_type.unwrap(), MEDIA_TYPE);
             serde_json::from_slice(&bytes).unwrap()
         };
         (status, location, json)
@@ -172,7 +174,7 @@ impl World {
                 Method::POST,
                 "/api/notes",
                 Some(bearer),
-                Some(json!({ "id": id, "title": title, "body": body })),
+                Some(note(id, &json!({ "title": title, "body": body }))),
             )
             .await;
         assert_eq!(status, StatusCode::CREATED);
@@ -184,7 +186,7 @@ impl World {
             .call(Method::GET, "/api/notes", Some(bearer), None)
             .await;
         assert_eq!(status, StatusCode::OK);
-        body["items"].as_array().unwrap().clone()
+        body["data"].as_array().unwrap().clone()
     }
 
     fn events_for(&self, id: NoteId) -> Vec<String> {
@@ -198,32 +200,49 @@ impl World {
 }
 
 fn titles(notes: &[Value]) -> Vec<&str> {
-    notes.iter().map(|n| n["title"].as_str().unwrap()).collect()
+    notes
+        .iter()
+        .map(|n| n["attributes"]["title"].as_str().unwrap())
+        .collect()
+}
+
+/// A request document about one note.
+fn note(id: NoteId, attributes: &Value) -> Value {
+    json!({ "data": { "type": "notes", "id": id, "attributes": attributes } })
+}
+
+/// The slug of the first error.
+fn slug(body: &Value) -> Option<&str> {
+    body["errors"][0]["code"].as_str()
 }
 
 // scenario: notes / Escribo una nota
 #[tokio::test]
-async fn writing_a_note_answers_201_with_its_location() {
+async fn writing_a_note_answers_201_with_the_note_and_its_location() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     let id = NoteId::generate();
-    let (status, location, _) = w
+    let attributes = json!({ "title": "  Lista de la compra ", "body": "Pan y aceite" });
+    let (status, location, written) = w
         .call(
             Method::POST,
             "/api/notes",
             Some(&ana),
-            Some(json!({ "id": id, "title": "  Lista de la compra ", "body": "Pan y aceite" })),
+            Some(note(id, &attributes)),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(location, Some(format!("/notes/{id}")));
+    let path = format!("/api/notes/{id}");
+    assert_eq!(location.as_ref(), Some(&path));
+    let (_, _, read) = w.call(Method::GET, &path, Some(&ana), None).await;
+    assert_eq!(written, read, "the answer is what a read finds");
     let list = w.list(&ana).await;
     assert_eq!(
         titles(&list),
         ["Lista de la compra"],
         "the title is trimmed"
     );
-    assert_eq!(list[0]["body"], "Pan y aceite");
+    assert_eq!(list[0]["attributes"]["body"], "Pan y aceite");
     assert_eq!(w.events_for(id), [NoteEvent::WRITTEN]);
 }
 
@@ -240,19 +259,19 @@ async fn the_list_shows_my_notes_most_recently_edited_first() {
     w.tick();
     let (status, _, _) = w
         .call(
-            Method::PUT,
+            Method::PATCH,
             &format!("/api/notes/{monday}"),
             Some(&ana),
-            Some(json!({ "title": "Lunes", "body": "editada" })),
+            Some(note(monday, &json!({ "body": "editada" }))),
         )
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(titles(&w.list(&ana).await), ["Lunes", "Martes"]);
 }
 
 // scenario: notes / Si tengo muchas notas, las veo por partes
 #[tokio::test]
-async fn the_cursor_of_a_page_leads_to_the_next_until_there_is_none() {
+async fn the_link_of_a_page_leads_to_the_next_until_there_is_none() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     for n in 0..51 {
@@ -262,24 +281,26 @@ async fn the_cursor_of_a_page_leads_to_the_next_until_there_is_none() {
         }
         w.write(&ana, &format!("Nota {n}"), "").await;
     }
-    let get = async |query: &str| {
-        let path = format!("/api/notes{query}");
-        let (status, _, page) = w.call(Method::GET, &path, Some(&ana), None).await;
-        assert_eq!(status, StatusCode::OK);
+    let get = async |path: &str| {
+        let (status, _, page) = w.call(Method::GET, path, Some(&ana), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
         page
     };
 
-    let first = get("").await;
-    assert_eq!(first["items"].as_array().unwrap().len(), 50, "the default");
-    let cursor = first["nextCursor"].as_str().unwrap();
-    let last = get(&format!("?cursor={cursor}")).await;
-    assert_eq!(titles(last["items"].as_array().unwrap()), ["Nota 0"]);
-    assert!(last.get("nextCursor").is_none(), "absent, not null");
+    let first = get("/api/notes").await;
+    assert_eq!(first["data"].as_array().unwrap().len(), 50, "the default");
+    // The link is followed as it comes.
+    let last = get(first["links"]["next"].as_str().unwrap()).await;
+    assert_eq!(titles(last["data"].as_array().unwrap()), ["Nota 0"]);
+    assert_eq!(last["links"], json!({ "next": null }), "present, and null");
 
-    let two = get("?limit=2").await;
-    assert_eq!(two["items"].as_array().unwrap().len(), 2);
-    let all = get("?limit=100000").await;
-    assert_eq!(all["items"].as_array().unwrap().len(), 51);
+    let two = get("/api/notes?page[size]=2").await;
+    assert_eq!(two["data"].as_array().unwrap().len(), 2);
+    let next = two["links"]["next"].as_str().unwrap();
+    assert!(next.starts_with("/api/notes?page%5Bsize%5D=2&page%5Bafter%5D="));
+    assert_eq!(get(next).await["data"].as_array().unwrap().len(), 2);
+    let all = get("/api/notes?page%5Bsize%5D=100000").await;
+    assert_eq!(all["data"].as_array().unwrap().len(), 51);
 }
 
 // scenario: notes / Leo una de mis notas
@@ -292,43 +313,82 @@ async fn reading_a_note_shows_every_field() {
         .call(Method::GET, &format!("/api/notes/{id}"), Some(&ana), None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    let owner = w.list(&ana).await[0]["ownerId"].clone();
+    let (_, _, me) = w.call(Method::GET, "/api/me", Some(&ana), None).await;
     assert_eq!(
         note,
-        json!({
+        json!({ "data": {
+            "type": "notes",
             "id": id,
-            "title": "Ideas",
-            "body": "Una por línea",
-            "ownerId": owner,
-            "createdAt": "2027-01-15T08:00:00Z",
-            "updatedAt": "2027-01-15T08:00:00Z",
-        })
+            "attributes": {
+                "title": "Ideas",
+                "body": "Una por línea",
+                "createdAt": "2027-01-15T08:00:00Z",
+                "updatedAt": "2027-01-15T08:00:00Z",
+            },
+            "relationships": {
+                "owner": { "data": { "type": "users", "id": me["data"]["id"] } },
+            },
+        } })
     );
 }
 
 // scenario: notes / Edito una de mis notas
 #[tokio::test]
-async fn editing_a_note_replaces_title_and_body() {
+async fn editing_a_note_answers_it_changed() {
     let w = World::new();
     let ana = w.sign_in("member").await;
     let id = w.write(&ana, "Borrador", "").await;
     w.tick();
     let path = format!("/api/notes/{id}");
-    let (status, _, body) = w
+    let (status, _, edited) = w
         .call(
-            Method::PUT,
+            Method::PATCH,
             &path,
             Some(&ana),
-            Some(json!({ "title": " Versión final ", "body": "Lista" })),
+            Some(note(
+                id,
+                &json!({ "title": " Versión final ", "body": "Lista" }),
+            )),
         )
         .await;
-    assert_eq!((status, body), (StatusCode::NO_CONTENT, Value::Null));
-    let (_, _, note) = w.call(Method::GET, &path, Some(&ana), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, read) = w.call(Method::GET, &path, Some(&ana), None).await;
+    assert_eq!(edited, read, "the answer is what a read finds");
+    let note = &read["data"]["attributes"];
     assert_eq!(
         (note["title"].as_str(), note["body"].as_str()),
         (Some("Versión final"), Some("Lista"))
     );
     assert!(note["updatedAt"].as_str() > note["createdAt"].as_str());
+    assert_eq!(w.events_for(id), [NoteEvent::WRITTEN, NoteEvent::EDITED]);
+}
+
+#[tokio::test]
+async fn editing_changes_only_what_is_sent() {
+    let w = World::new();
+    let ana = w.sign_in("member").await;
+    let id = w.write(&ana, "Título", "Texto").await;
+    let path = format!("/api/notes/{id}");
+    let edit = async |attributes: Value| {
+        w.tick();
+        let (status, _, body) = w
+            .call(
+                Method::PATCH,
+                &path,
+                Some(&ana),
+                Some(note(id, &attributes)),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        body["data"]["attributes"].clone()
+    };
+    let edited = edit(json!({ "body": "Otro texto" })).await;
+    assert_eq!(
+        (edited["title"].as_str(), edited["body"].as_str()),
+        (Some("Título"), Some("Otro texto"))
+    );
+    // Nothing to change is not an edit.
+    assert_eq!(edit(json!({})).await, edited);
     assert_eq!(w.events_for(id), [NoteEvent::WRITTEN, NoteEvent::EDITED]);
 }
 
@@ -344,7 +404,7 @@ async fn deleting_a_note_makes_it_disappear() {
     assert_eq!(w.list(&ana).await, Vec::<Value>::new());
     let (status, _, body) = w.call(Method::GET, &path, Some(&ana), None).await;
     assert_eq!(
-        (status, body["slug"].as_str()),
+        (status, slug(&body)),
         (StatusCode::NOT_FOUND, Some("note-not-found"))
     );
     assert_eq!(w.events_for(id), [NoteEvent::WRITTEN, NoteEvent::DELETED]);
@@ -357,7 +417,7 @@ async fn deleting_a_note_makes_it_disappear() {
 async fn invalid_notes_are_refused_with_a_slug_and_its_params() {
     let w = World::new();
     let ana = w.sign_in("member").await;
-    for (title, body, slug, params) in [
+    for (title, body, code, params) in [
         (
             "   ".to_owned(),
             String::new(),
@@ -382,18 +442,47 @@ async fn invalid_notes_are_refused_with_a_slug_and_its_params() {
                 Method::POST,
                 "/api/notes",
                 Some(&ana),
-                Some(json!({ "id": NoteId::generate(), "title": title, "body": body })),
+                Some(note(
+                    NoteId::generate(),
+                    &json!({ "title": title, "body": body }),
+                )),
             )
             .await;
         assert_eq!(
             (status, location),
             (StatusCode::BAD_REQUEST, None),
-            "{slug}"
+            "{code}"
         );
-        assert_eq!(error["slug"], slug);
-        assert_eq!(error["params"], params);
-        assert!(error["message"].is_string());
+        let error = &error["errors"][0];
+        assert_eq!(error["status"], "400");
+        assert_eq!(error["code"], code);
+        assert_eq!(error["meta"], params);
+        assert!(error["title"].is_string());
+        let at = if code.contains("title") {
+            "title"
+        } else {
+            "body"
+        };
+        assert_eq!(error["source"]["pointer"], format!("/data/attributes/{at}"));
     }
+
+    // Every mistake at once, so a form can show them all.
+    let attributes = json!({ "title": "", "body": "a".repeat(10_001) });
+    let (_, _, body) = w
+        .call(
+            Method::POST,
+            "/api/notes",
+            Some(&ana),
+            Some(note(NoteId::generate(), &attributes)),
+        )
+        .await;
+    let codes: Vec<_> = body["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["note-title-required", "note-body-too-long"]);
     assert!(w.list(&ana).await.is_empty(), "nothing was saved");
 }
 
@@ -404,7 +493,7 @@ async fn editing_follows_the_same_rules() {
     let ana = w.sign_in("member").await;
     let id = w.write(&ana, "Correcta", "").await;
     let path = format!("/api/notes/{id}");
-    for (title, body, slug) in [
+    for (title, body, code) in [
         (String::new(), String::new(), "note-title-required"),
         ("a".repeat(121), String::new(), "note-title-too-long"),
         (
@@ -415,19 +504,19 @@ async fn editing_follows_the_same_rules() {
     ] {
         let (status, _, error) = w
             .call(
-                Method::PUT,
+                Method::PATCH,
                 &path,
                 Some(&ana),
-                Some(json!({ "title": title, "body": body })),
+                Some(note(id, &json!({ "title": title, "body": body }))),
             )
             .await;
         assert_eq!(
-            (status, error["slug"].as_str()),
-            (StatusCode::BAD_REQUEST, Some(slug))
+            (status, slug(&error)),
+            (StatusCode::BAD_REQUEST, Some(code))
         );
     }
     let (_, _, note) = w.call(Method::GET, &path, Some(&ana), None).await;
-    assert_eq!(note["title"], "Correcta");
+    assert_eq!(note["data"]["attributes"]["title"], "Correcta");
     assert_eq!(w.events_for(id), [NoteEvent::WRITTEN]);
 }
 
@@ -440,18 +529,19 @@ async fn another_persons_note_is_404_for_every_operation() {
     let path = format!("/api/notes/{id}");
     for (method, body) in [
         (Method::GET, None),
-        (Method::PUT, Some(json!({ "title": "Robada", "body": "" }))),
+        (Method::PATCH, Some(note(id, &json!({ "title": "Robada" })))),
         (Method::DELETE, None),
     ] {
         let (status, _, error) = w.call(method.clone(), &path, Some(&ana), body).await;
         assert_eq!(
-            (status, error["slug"].as_str()),
+            (status, slug(&error)),
             (StatusCode::NOT_FOUND, Some("note-not-found")),
             "{method}"
         );
     }
     assert_eq!(w.list(&ana).await, Vec::<Value>::new());
-    let (_, _, note) = w.call(Method::GET, &path, Some(&bea), None).await;
+    let (_, _, body) = w.call(Method::GET, &path, Some(&bea), None).await;
+    let note = &body["data"]["attributes"];
     assert_eq!(
         (note["title"].as_str(), note["body"].as_str()),
         (Some("Privada"), Some("Solo mía"))
@@ -473,15 +563,15 @@ async fn an_admin_sees_and_edits_anyones_notes() {
     );
     let (status, _, _) = w
         .call(
-            Method::PUT,
+            Method::PATCH,
             &path,
             Some(&admin),
-            Some(json!({ "title": "Revisada", "body": "ok" })),
+            Some(note(id, &json!({ "title": "Revisada", "body": "ok" }))),
         )
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let (_, _, note) = w.call(Method::GET, &path, Some(&bea), None).await;
-    assert_eq!(note["title"], "Revisada");
+    assert_eq!(note["data"]["attributes"]["title"], "Revisada");
 }
 
 /// A role name this context does not know grants nothing.
@@ -512,16 +602,18 @@ async fn writing_the_same_id_twice_is_409() {
             Method::POST,
             "/api/notes",
             Some(&ana),
-            Some(json!({ "id": id, "title": "Segunda", "body": "dos" })),
+            Some(note(id, &json!({ "title": "Segunda", "body": "dos" }))),
         )
         .await;
     assert_eq!(
-        (status, error["slug"].as_str()),
+        (status, slug(&error)),
         (StatusCode::CONFLICT, Some("note-already-exists"))
     );
-    let (_, _, note) = w
+    assert_eq!(error["errors"][0]["source"]["pointer"], "/data/id");
+    let (_, _, body) = w
         .call(Method::GET, &format!("/api/notes/{id}"), Some(&ana), None)
         .await;
+    let note = &body["data"]["attributes"];
     assert_eq!(
         (note["title"].as_str(), note["body"].as_str()),
         (Some("Primera"), Some("uno"))
@@ -537,13 +629,13 @@ async fn without_a_token_every_operation_is_401() {
         (Method::GET, "/api/notes".to_owned()),
         (Method::POST, "/api/notes".to_owned()),
         (Method::GET, format!("/api/notes/{id}")),
-        (Method::PUT, format!("/api/notes/{id}")),
+        (Method::PATCH, format!("/api/notes/{id}")),
         (Method::DELETE, format!("/api/notes/{id}")),
     ] {
         for bearer in [None, Some("Bearer not-a-token")] {
             let (status, _, error) = w.call(method.clone(), &path, bearer, None).await;
             assert_eq!(
-                (status, error["slug"].as_str()),
+                (status, slug(&error)),
                 (StatusCode::UNAUTHORIZED, Some("unauthenticated")),
                 "{method} {path}"
             );
@@ -552,56 +644,135 @@ async fn without_a_token_every_operation_is_401() {
 }
 
 #[tokio::test]
-async fn a_malformed_request_is_400_invalid_request() {
+async fn a_malformed_request_is_400_and_says_where() {
     let w = World::new();
     let ana = w.sign_in("member").await;
+    let get = |path: String, source: Value| (Method::GET, path, None, source);
+    let post = |body: Value, pointer: &str| {
+        let path = "/api/notes".to_owned();
+        (
+            Method::POST,
+            path,
+            Some(body),
+            json!({ "pointer": pointer }),
+        )
+    };
+    let data = |id: Value, attributes: Value| json!({ "data": { "type": "notes", "id": id, "attributes": attributes } });
+    let full = json!({ "title": "x", "body": "" });
     let cases = [
-        (
-            Method::POST,
-            "/api/notes".to_owned(),
-            Some(json!({ "title": "sin id", "body": "" })),
+        post(
+            json!({ "data": { "type": "notes", "attributes": full } }),
+            "/data",
         ),
-        (
-            Method::POST,
-            "/api/notes".to_owned(),
-            Some(json!({ "id": "nope", "title": "x", "body": "" })),
-        ),
-        (Method::POST, "/api/notes".to_owned(), None),
+        post(data(json!("nope"), full.clone()), "/data/id"),
         // An id has one form: not another entity's, nor a bare UUID.
-        (
-            Method::POST,
-            "/api/notes".to_owned(),
-            Some(json!({ "id": FileId::generate(), "title": "x", "body": "" })),
+        post(data(json!(FileId::generate()), full), "/data/id"),
+        post(
+            data(json!(NoteId::generate()), json!({ "title": "x" })),
+            "/data/attributes",
         ),
-        (Method::GET, "/api/notes/not-an-id".to_owned(), None),
-        (Method::GET, "/api/notes?cursor=nope".to_owned(), None),
-        (Method::GET, "/api/notes?cursor=".to_owned(), None),
-        (
-            Method::GET,
-            format!("/api/notes?cursor={}", Uuid::now_v7()),
-            None,
+        post(json!({ "title": "x" }), ""),
+        get("/api/notes/not-an-id".to_owned(), Value::Null),
+        get(format!("/api/notes/{}", FileId::generate()), Value::Null),
+        get(format!("/api/notes/{}", Uuid::now_v7()), Value::Null),
+        get(
+            "/api/notes?page[after]=nope".to_owned(),
+            json!({ "parameter": "page[after]" }),
         ),
-        (Method::GET, "/api/notes?limit=many".to_owned(), None),
-        (
-            Method::GET,
-            format!("/api/notes/{}", FileId::generate()),
-            None,
+        get(
+            "/api/notes?page[after]=".to_owned(),
+            json!({ "parameter": "page[after]" }),
         ),
-        (Method::GET, format!("/api/notes/{}", Uuid::now_v7()), None),
-        (
-            Method::PUT,
-            format!("/api/notes/{}", NoteId::generate()),
-            Some(json!({ "title": "x" })),
+        get(
+            format!("/api/notes?page[after]={}", Uuid::now_v7()),
+            json!({ "parameter": "page[after]" }),
+        ),
+        get(
+            "/api/notes?page[size]=many".to_owned(),
+            json!({ "parameter": "page[size]" }),
+        ),
+        // Not built is said, not ignored.
+        get(
+            "/api/notes?include=owner".to_owned(),
+            json!({ "parameter": "include" }),
+        ),
+        get(
+            format!("/api/notes/{}?fields[notes]=title", NoteId::generate()),
+            json!({ "parameter": "fields[notes]" }),
         ),
     ];
-    for (method, path, body) in cases {
+    for (method, path, body, source) in cases {
         let (status, _, error) = w.call(method.clone(), &path, Some(&ana), body).await;
         assert_eq!(
-            (status, error["slug"].as_str()),
+            (status, slug(&error)),
             (StatusCode::BAD_REQUEST, Some("invalid-request")),
             "{method} {path}"
         );
+        assert_eq!(error["errors"][0]["source"], source, "{method} {path}");
     }
+}
+
+#[tokio::test]
+async fn an_edit_is_about_the_note_of_its_address_and_what_a_person_may_change() {
+    let w = World::new();
+    let ana = w.sign_in("member").await;
+    let id = w.write(&ana, "Una", "").await;
+    let data = |kind: &str, id: NoteId, rest: Value| {
+        let mut data = json!({ "type": kind, "id": id });
+        data.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        json!({ "data": data })
+    };
+    let owner = json!({ "owner": { "data": { "type": "users", "id": UserId::generate() } } });
+    for (body, status, code, pointer) in [
+        (
+            data("files", id, json!({})),
+            409,
+            "resource-mismatch",
+            "/data/type",
+        ),
+        (
+            data("notes", NoteId::generate(), json!({})),
+            409,
+            "resource-mismatch",
+            "/data/id",
+        ),
+        (
+            data(
+                "notes",
+                id,
+                json!({ "attributes": { "createdAt": "2020-01-01T00:00:00Z" } }),
+            ),
+            403,
+            "read-only-member",
+            "/data/attributes/createdAt",
+        ),
+        (
+            data("notes", id, json!({ "relationships": owner })),
+            403,
+            "read-only-member",
+            "/data/relationships/owner",
+        ),
+        (
+            data("notes", id, json!({ "attributes": { "title": null } })),
+            400,
+            "invalid-request",
+            "/data/attributes/title",
+        ),
+    ] {
+        let (answered, _, error) = w
+            .call(
+                Method::PATCH,
+                &format!("/api/notes/{id}"),
+                Some(&ana),
+                Some(body),
+            )
+            .await;
+        assert_eq!((answered.as_u16(), slug(&error)), (status, Some(code)));
+        assert_eq!(error["errors"][0]["source"]["pointer"], pointer);
+    }
+    assert_eq!(w.events_for(id), [NoteEvent::WRITTEN]);
 }
 
 #[tokio::test]
@@ -613,10 +784,10 @@ async fn the_request_id_becomes_the_events_correlation_id() {
         .method(Method::POST)
         .uri("/api/notes")
         .header(header::AUTHORIZATION, &ana)
-        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_TYPE, MEDIA_TYPE)
         .header("x-request-id", "req-42")
         .body(Body::from(
-            json!({ "id": id, "title": "t", "body": "" }).to_string(),
+            note(id, &json!({ "title": "t", "body": "" })).to_string(),
         ))
         .unwrap();
     let res = w.app.clone().oneshot(req).await.unwrap();

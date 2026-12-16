@@ -29,6 +29,7 @@ use serde::Deserialize;
 use sha2::Sha256;
 
 use app::command::SendContactMessage;
+use common::jsonapi::{self, Document, Resource, ResourceType};
 use domain::contact::{ContactError, ContactMessage};
 
 use super::{
@@ -134,28 +135,37 @@ pub fn app_robots() -> Router {
     )
 }
 
+const SITES: ResourceType = ResourceType {
+    name: "sites",
+    read_only: &[],
+};
+
+/// The attributes of `SiteResource`.
+#[derive(serde::Serialize)]
+struct SiteAttributes {
+    url: String,
+}
+
 /// `GET /api/site` for the app (`api/openapi/site.yaml`): the site's
-/// address, so the app can link back to it (the login's brand). Merge it into
+/// address, so the app can link back to it (the login's brand). There
+/// is one site, so its id is a word. Merge it into
 /// the app host's router. A project without a site has no such route, and the
 /// app's `/api` fallback answers `404 not-found`, which the app reads as "no
 /// site".
 pub fn site_api(hosts: &Hosts) -> Router {
-    let body = serde_json::json!({ "url": hosts.site_url() }).to_string();
-    Router::new().route(
+    let url = hosts.site_url().to_string();
+    jsonapi::layer(Router::new().route(
         "/api/site",
         get(move || {
-            let body = body.clone();
+            let site = Resource::new(&SITES, "site", SiteAttributes { url: url.clone() });
             async move {
                 (
-                    [
-                        (header::CONTENT_TYPE, "application/json"),
-                        (header::CACHE_CONTROL, "public, max-age=300"),
-                    ],
-                    body,
+                    [(header::CACHE_CONTROL, "public, max-age=300")],
+                    Document::new(site),
                 )
             }
         }),
-    )
+    ))
 }
 
 /// The URL of a stylesheet Vite built, read from its manifest

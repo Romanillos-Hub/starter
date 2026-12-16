@@ -182,7 +182,12 @@ impl FileRepository for FilePostgresRepository {
         Ok(file)
     }
 
-    async fn update(&self, id: FileId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), FileError> {
+    async fn update(
+        &self,
+        id: FileId,
+        actor: &Actor,
+        f: UpdateFn<'_>,
+    ) -> Result<StoredFile, FileError> {
         let mut tx = self.begin().await?;
         let mut file = Self::load_for_write(&mut tx, id, actor).await?;
         // Any `?` from here drops `tx`, which rolls back.
@@ -203,7 +208,8 @@ impl FileRepository for FilePostgresRepository {
         .await
         .map_err(FileError::infra)?;
         Self::append_outbox(&mut tx, &events).await?;
-        self.commit(tx).await
+        self.commit(tx).await?;
+        Ok(file)
     }
 
     async fn delete(&self, id: FileId, actor: &Actor, f: DeleteFn<'_>) -> Result<(), FileError> {

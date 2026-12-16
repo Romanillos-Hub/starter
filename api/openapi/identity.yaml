@@ -1,6 +1,6 @@
 # OWNERSHIP: backend (hub-backend skill; identity in crates/domain, crates/app and crates/port). The frontend only reads it.
 #
-# The identity context's JSON API. Its OAuth endpoints are NOT here: they speak
+# The identity context's part of the API. Its OAuth endpoints are NOT here: they speak
 # the OAuth wire format (form-encoded, error/error_description) and are
 # documented in crates/port/src/http/identity.rs:
 #   POST /oauth/token    password and refresh_token grants (RFC 6749)
@@ -26,21 +26,31 @@ paths:
         "200":
           description: The signed-in person.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Me" }
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/UserDocument" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
-x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited]
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
 components:
   securitySchemes:
     bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
   schemas:
-    Me:
+    UserResource:
       type: object
-      required: [id, email, roles]
+      required: [type, id, attributes]
       properties:
+        type: { const: users }
         id: { $ref: "./component/id.yaml#/components/schemas/UserId" }
-        email: { type: string, format: email }
-        roles:
-          type: array
-          items: { type: string }
+        attributes:
+          type: object
+          required: [email, roles]
+          properties:
+            email: { type: string, format: email }
+            roles:
+              type: array
+              items: { type: string }
+    UserDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/UserResource" }

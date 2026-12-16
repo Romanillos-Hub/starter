@@ -1,27 +1,43 @@
+/** One thing that is wrong with a request: a JSON:API error object, read. */
+export interface Problem {
+  /** What gets translated (the error's `code`). */
+  slug: string;
+  /** The values its sentence mentions (the error's `meta`). */
+  params: Record<string, unknown>;
+  /** The attribute it is about, when it is about one: `title`. */
+  attribute?: string;
+}
+
 /**
  * The one error type the app handles. Every hub API answers a failure as
- * `{ slug, message, params? }` (hub-backend, i18n.md): `slug` is what gets
- * translated, `params` fills the sentence, and `message` is English for
- * developers, so it is never shown and never parsed.
+ * `{ errors: [{ code, title, source?, meta? }] }` (hub-backend, i18n.md).
+ * `title` is English for developers, so it is never shown and never parsed.
+ * There are several problems only when several attributes were refused at
+ * once; `slug` and `params` are the first one's, which is enough outside a
+ * form.
  */
 export class ApiError extends Error {
   readonly status: number;
+  readonly problems: readonly Problem[];
   readonly slug: string;
   readonly params: Record<string, unknown>;
   /** From `Retry-After`, when the server sent one (429). */
   readonly retryAfterSeconds: number | undefined;
 
+  /** With the slug of its only problem, or with all of them. */
   constructor(
     status: number,
-    slug: string,
+    problem: string | readonly [Problem, ...Problem[]],
     params: Record<string, unknown> = {},
     retryAfterSeconds?: number,
   ) {
-    super(slug);
+    const problems = typeof problem === "string" ? ([{ slug: problem, params }] as const) : problem;
+    super(problems[0].slug);
     this.name = "ApiError";
     this.status = status;
-    this.slug = slug;
-    this.params = params;
+    this.problems = problems;
+    this.slug = problems[0].slug;
+    this.params = problems[0].params;
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
@@ -29,8 +45,8 @@ export class ApiError extends Error {
 /**
  * Slugs this app produces itself, for failures the API never describes:
  * no connection, a login the token endpoint refused (it speaks OAuth, not
- * the hub shape), and an answer that is not a hub error at all (a proxy's
- * HTML page). Each needs a translation, like the API's own slugs.
+ * JSON:API), and an answer that is not a hub error at all (a proxy's HTML
+ * page). Each needs a translation, like the API's own slugs.
  */
 export const CLIENT_SLUGS = ["network", "invalid-credentials", "unknown"] as const;
 
@@ -52,10 +68,25 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
   } catch {
     body = undefined;
   }
-  if (isRecord(body) && typeof body.slug === "string") {
-    return new ApiError(response.status, body.slug, isRecord(body.params) ? body.params : {}, retryAfter);
-  }
+  const [first, ...rest] = isRecord(body) && Array.isArray(body.errors) ? body.errors.flatMap(problem) : [];
+  if (first) return new ApiError(response.status, [first, ...rest], {}, retryAfter);
   return new ApiError(response.status, response.status === 429 ? "rate-limited" : "unknown", {}, retryAfter);
+}
+
+const ATTRIBUTE = /^\/data\/attributes\/([^/]+)/;
+
+/** An error object as a `Problem`; nothing if it is not one. */
+function problem(error: unknown): Problem[] {
+  if (!isRecord(error) || typeof error.code !== "string") return [];
+  const pointer = isRecord(error.source) ? error.source.pointer : undefined;
+  const attribute = typeof pointer === "string" ? ATTRIBUTE.exec(pointer)?.[1] : undefined;
+  return [
+    {
+      slug: error.code,
+      params: isRecord(error.meta) ? error.meta : {},
+      ...(attribute !== undefined && { attribute }),
+    },
+  ];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

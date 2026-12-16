@@ -1,20 +1,17 @@
 //! `GET /files/{id}`: one file's facts.
 use app::query::GetFile;
-use axum::{
-    Json,
-    extract::{Path, State, rejection::PathRejection},
-};
-use common::{auth::AuthActor, error::ApiError};
+use axum::extract::{Path, State, rejection::PathRejection};
+use common::{auth::AuthActor, error::ApiError, jsonapi::Document};
 use domain::file::FileId;
 
-use super::file_response::FileResponse;
+use super::file_resource::{FileResource, file_resource};
 use crate::http::HttpState;
 
 pub(super) async fn handle(
     State(state): State<HttpState>,
     AuthActor(actor): AuthActor,
     id: Result<Path<FileId>, PathRejection>,
-) -> Result<Json<FileResponse>, ApiError> {
+) -> Result<Document<FileResource>, ApiError> {
     let Path(id) = id.map_err(ApiError::invalid_request)?;
     let file = state
         .app
@@ -22,5 +19,5 @@ pub(super) async fn handle(
         .get_file
         .handle(GetFile { file_id: id, actor })
         .await?;
-    Ok(Json(file.into()))
+    Ok(Document::new(file_resource(file)))
 }

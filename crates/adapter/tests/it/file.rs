@@ -349,11 +349,13 @@ async fn replace_persists_and_stores_its_event(b: Backend) {
     let at = t0();
     let file = added(&b, &ana, "borrador.txt", at).await;
     let later = at + Duration::seconds(30);
-    b.repo
+    let saved = b
+        .repo
         .update(file.id(), &ana, replace_with(ana, "final.pdf", later))
         .await
         .unwrap();
     let stored = b.repo.get(file.id(), &ana).await.unwrap();
+    assert_eq!(saved, stored, "the answer is what a read finds");
     assert_eq!(stored.content().name.as_str(), "final.pdf");
     assert_eq!(stored.content().content_type.as_str(), "application/pdf");
     assert_eq!(stored.content().size.get(), 7_000_000);

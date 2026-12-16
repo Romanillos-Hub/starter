@@ -3,14 +3,16 @@ use std::sync::Arc;
 use crate::Clock;
 use domain::{
     Actor,
-    note::{Body, NoteError, NoteId, NoteRepository, Title},
+    note::{Body, Note, NoteError, NoteId, NoteRepository, Title},
 };
 
 pub struct EditNote {
     pub note_id: NoteId,
     pub actor: Actor,
-    pub title: Title,
-    pub body: Body,
+    /// `None` leaves it as it is.
+    pub title: Option<Title>,
+    /// `None` leaves it as it is.
+    pub body: Option<Body>,
 }
 
 pub struct EditNoteHandler {
@@ -23,9 +25,10 @@ impl EditNoteHandler {
         Self { repo, clock }
     }
 
+    /// Answers the note as saved.
     #[tracing::instrument(name = "command.edit_note", skip_all, err,
         fields(note_id = %cmd.note_id))]
-    pub async fn handle(&self, cmd: EditNote) -> Result<(), NoteError> {
+    pub async fn handle(&self, cmd: EditNote) -> Result<Note, NoteError> {
         // Read the clock before the transaction: the closure does no I/O.
         let now = self.clock.now();
         let EditNote {

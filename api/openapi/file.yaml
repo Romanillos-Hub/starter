@@ -19,6 +19,9 @@ info:
     client), and stores them under a key it makes up. The bytes are fetched
     through short-lived signed links (`getFileLinks`): plain URLs that work
     in an `<img>` or a link without a bearer token, for a few minutes.
+
+    JSON:API has no file uploads, so the two requests that carry bytes are
+    `multipart/form-data`; what they answer is JSON:API like the rest.
 servers:
   - url: /api
 security:
@@ -32,14 +35,14 @@ paths:
       tags: [Files]
       summary: The files the caller may see, most recently changed first. A page at a time.
       parameters:
-        - $ref: "./component/pagination.yaml#/components/parameters/Limit"
-        - $ref: "./component/pagination.yaml#/components/parameters/Cursor"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageSize"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageAfter"
       responses:
         "200":
           description: One page of files.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FilePage" }
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/FileCollectionDocument" }
         "400": { $ref: "./component/error.yaml#/components/responses/Error" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
@@ -55,16 +58,19 @@ paths:
             schema: { $ref: "#/components/schemas/UploadFile" }
       responses:
         "201":
-          description: Uploaded. `Location` is the new file, relative to the API base.
+          description: Uploaded. `Location` is the new file's path on this origin.
           headers:
             Location:
               schema: { type: string }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/FileDocument" }
         "400": { $ref: "./component/error.yaml#/components/responses/Error" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "409": { $ref: "./component/error.yaml#/components/responses/Error" }
         "413":
           $ref: "./component/error.yaml#/components/responses/Error"
-          description: '`file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
+          description: '`file-too-large`, with meta `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}:
     parameters:
@@ -78,8 +84,8 @@ paths:
         "200":
           description: The file.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/File" }
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/FileDocument" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "404": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
@@ -107,13 +113,17 @@ paths:
           multipart/form-data:
             schema: { $ref: "#/components/schemas/ReplaceFile" }
       responses:
-        "204": { description: Replaced. }
+        "200":
+          description: The file as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/FileDocument" }
         "400": { $ref: "./component/error.yaml#/components/responses/Error" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "404": { $ref: "./component/error.yaml#/components/responses/Error" }
         "413":
           $ref: "./component/error.yaml#/components/responses/Error"
-          description: '`file-too-large`, with params `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
+          description: '`file-too-large`, with meta `{"max": 10485760, "maxMb": 10}` (bytes and megabytes).'
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
   /files/{id}/links:
     parameters:
@@ -132,8 +142,8 @@ paths:
         "200":
           description: The links.
           content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FileLinks" }
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/FileLinksDocument" }
         "401": { $ref: "./component/error.yaml#/components/responses/Error" }
         "404": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
@@ -165,7 +175,7 @@ paths:
         "404": { $ref: "./component/error.yaml#/components/responses/Error" }
         "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
 # Slugs any operation can answer.
-x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request]
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
 components:
   securitySchemes:
     bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
@@ -175,24 +185,38 @@ components:
       pattern: "^file_[2-9A-HJ-NP-Za-km-z]{22}$"
       description: "`file_`, then a UUID (v7 recommended) written as a shortuuid."
       examples: [file_2HtQUwPKVvfDfZquL3oTVM]
-    File:
+    FileResource:
       type: object
-      required: [id, name, contentType, size, previewable, ownerId, uploadedAt, updatedAt]
+      required: [type, id, attributes, relationships]
       properties:
+        type: { const: files }
         id: { $ref: "#/components/schemas/FileId" }
-        name: { type: string, minLength: 1, maxLength: 255, description: The name it was uploaded with, without any path. }
-        contentType: { type: string, description: Decided by the server from the bytes. }
-        size: { type: integer, minimum: 1, description: In bytes. }
-        previewable: { type: boolean, description: "The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link." }
-        ownerId: { $ref: "./component/id.yaml#/components/schemas/UserId" }
-        uploadedAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    FilePage:
+        attributes:
+          type: object
+          required: [name, contentType, size, previewable, uploadedAt, updatedAt]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 255, description: "The name it was uploaded with, without any path." }
+            contentType: { type: string, description: Decided by the server from the bytes. }
+            size: { type: integer, minimum: 1, description: In bytes. }
+            previewable: { type: boolean, description: "The browser can show it (an image, a PDF, plain text): `getFileLinks` gives a `view` link." }
+            uploadedAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        relationships:
+          type: object
+          required: [owner]
+          properties:
+            owner: { $ref: "./component/id.yaml#/components/schemas/ToOneUser" }
+    FileDocument:
       type: object
-      required: [items]
+      required: [data]
       properties:
-        items: { type: array, items: { $ref: "#/components/schemas/File" } }
-        nextCursor: { $ref: "./component/pagination.yaml#/components/schemas/Cursor" }
+        data: { $ref: "#/components/schemas/FileResource" }
+    FileCollectionDocument:
+      type: object
+      required: [data, links]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/FileResource" } }
+        links: { $ref: "./component/pagination.yaml#/components/schemas/PageLinks" }
     UploadFile:
       type: object
       required: [id, file]
@@ -204,10 +228,21 @@ components:
       required: [file]
       properties:
         file: { type: string, format: binary }
-    FileLinks:
+    FileLinksResource:
       type: object
-      required: [download, expiresAt]
+      required: [type, id, attributes]
       properties:
-        download: { type: string, description: Path that downloads the file (attachment). }
-        view: { type: string, description: Path that shows the file in the browser (inline). Only for previewable files. }
-        expiresAt: { type: string, format: date-time }
+        type: { const: file-links }
+        id: { $ref: "#/components/schemas/FileId", description: The file's. }
+        attributes:
+          type: object
+          required: [download, expiresAt]
+          properties:
+            download: { type: string, description: Path that downloads the file (attachment). }
+            view: { type: string, description: Path that shows the file in the browser (inline). Only for previewable files. }
+            expiresAt: { type: string, format: date-time }
+    FileLinksDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/FileLinksResource" }

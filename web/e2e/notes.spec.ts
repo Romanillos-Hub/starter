@@ -111,7 +111,8 @@ test("the server's own refusal is shown translated, under its field", async ({ p
   await page.route("**/api/notes", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON();
-    await route.continue({ postData: JSON.stringify({ ...body, title: "   " }) });
+    body.data.attributes.title = "   ";
+    await route.continue({ postData: JSON.stringify(body) });
   });
   await page.getByLabel("Título").fill(unique("Válida"));
   await page.getByRole("button", { name: "Guardar la nota" }).click();

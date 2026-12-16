@@ -16,7 +16,9 @@ pub mod prefixed_id; // `note_<shortuuid>`: the id type every stored entity decl
 #[cfg(feature = "db")]
 pub mod db; // a pool per backend: SQLite pragmas, migrations applied
 #[cfg(feature = "http")]
-pub mod file; // uploads, content sniffing, signed links, safe file responses
+pub mod file;
+#[cfg(feature = "http")]
+pub mod jsonapi; // JSON:API documents: what every `/api` route reads and answers // uploads, content sniffing, signed links, safe file responses
 // db:libsql:begin
 #[cfg(feature = "db")]
 pub mod libsql_migrate; // db/migration/sqlite applied over HTTP to libSQL

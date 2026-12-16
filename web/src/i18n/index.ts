@@ -13,7 +13,7 @@
 import i18n from "i18next";
 import ICU from "i18next-icu";
 import { initReactI18next } from "react-i18next";
-import { isApiError } from "@/api/errors";
+import { isApiError, type Problem } from "@/api/errors";
 import en from "./en.json";
 import es from "./es.json";
 
@@ -95,21 +95,22 @@ i18n.on("languageChanged", (locale) => {
 /**
  * The sentence to show for a failure. An `ApiError` is translated by its
  * slug and filled with its params; anything else, or a slug this version of
- * the app has no text for, gets the generic sentence. `message` from the API
+ * the app has no text for, gets the generic sentence. `title` from the API
  * is never shown.
  *
  * `defaults` fills values the sentence needs when the API did not send them
  * (the limits a form already knows); the API's own `params` always win.
  */
 export function errorMessage(error: unknown, defaults: Record<string, unknown> = {}): string {
-  if (isApiError(error)) {
-    const key = `errors.${error.slug}`;
-    if (i18n.exists(key)) {
-      const values = { seconds: error.retryAfterSeconds ?? 60, ...defaults, ...error.params };
-      return String(i18n.t(key as "errors.unknown", values as never));
-    }
-  }
-  return i18n.t("errors.unknown");
+  if (!isApiError(error)) return i18n.t("errors.unknown");
+  return problemMessage(error, { seconds: error.retryAfterSeconds ?? 60, ...defaults });
+}
+
+/** The same for one of an `ApiError`'s `problems`: a form shows each under its field. */
+export function problemMessage(problem: Problem, defaults: Record<string, unknown> = {}): string {
+  const key = `errors.${problem.slug}`;
+  if (!i18n.exists(key)) return i18n.t("errors.unknown");
+  return String(i18n.t(key as "errors.unknown", { ...defaults, ...problem.params } as never));
 }
 
 export default i18n;

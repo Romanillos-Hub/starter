@@ -56,15 +56,20 @@ impl FileRepository for FileMemoryRepository {
         Ok(file.clone())
     }
 
-    async fn update(&self, id: FileId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), FileError> {
+    async fn update(
+        &self,
+        id: FileId,
+        actor: &Actor,
+        f: UpdateFn<'_>,
+    ) -> Result<StoredFile, FileError> {
         // Holding the lock for the whole update is this backend's transaction.
         let mut state = self.state.lock().unwrap();
         let mut file = state.files.get(&id).ok_or(FileError::NotFound)?.clone();
         can_access(actor, &file)?;
         let events = f(&mut file)?; // on error the working copy is discarded
-        state.files.insert(id, file);
+        state.files.insert(id, file.clone());
         state.outbox.extend(to_envelopes(&events));
-        Ok(())
+        Ok(file)
     }
 
     async fn delete(&self, id: FileId, actor: &Actor, f: DeleteFn<'_>) -> Result<(), FileError> {
@@ -98,7 +103,7 @@ impl FileReadModel for FileMemoryRepository {
             .files
             .values()
             .filter(|f| actor.role == Role::Admin || f.owner() == actor.id)
-            .map(view)
+            .map(FileView::from)
             .filter(|f| position(f) < page.after())
             .collect();
         files.sort_by_key(|f| std::cmp::Reverse(position(f)));
@@ -109,22 +114,8 @@ impl FileReadModel for FileMemoryRepository {
     async fn by_id(&self, id: FileId, actor: &Actor) -> Result<FileView, FileError> {
         let state = self.state.lock().unwrap();
         match state.files.get(&id) {
-            Some(file) if may_access(actor, file.owner()) => Ok(view(file)),
+            Some(file) if may_access(actor, file.owner()) => Ok(FileView::from(file)),
             _ => Err(FileError::NotFound),
         }
-    }
-}
-
-fn view(file: &StoredFile) -> FileView {
-    let c = file.content();
-    FileView {
-        id: file.id(),
-        owner_id: file.owner(),
-        name: c.name.as_str().to_owned(),
-        content_type: c.content_type.as_str().to_owned(),
-        size: c.size.get(),
-        blob_id: c.blob,
-        uploaded_at: file.uploaded_at(),
-        updated_at: file.updated_at(),
     }
 }

@@ -93,25 +93,31 @@ export async function createMany(page: Page, what: IdPrefix, names: string[]) {
   const grant = await page.request.post("/oauth/token", {
     form: { grant_type: "password", username: ADMIN.email, password: ADMIN.password },
   });
-  const headers = { authorization: `Bearer ${(await grant.json()).access_token}` };
+  const authorization = `Bearer ${(await grant.json()).access_token}`;
   for (const name of names) {
     const id = newId(what);
     const answer =
       what === "note"
-        ? await page.request.post("/api/notes", { headers, data: { id, title: name, body: "" } })
+        ? await page.request.post("/api/notes", {
+            headers: { authorization, "content-type": "application/vnd.api+json" },
+            data: { data: { type: "notes", id, attributes: { title: name, body: "" } } },
+          })
         : await page.request.post("/api/files", {
-            headers,
+            headers: { authorization },
             multipart: { id, file: { name, mimeType: "text/plain", buffer: Buffer.from(name) } },
           });
     expect(answer.status()).toBe(201);
   }
 }
 
+/** The request for any page of the notes but the first. */
+export const NEXT_NOTES = /\/api\/notes\?page/;
+
 /** Make the server's first page this short, to see "Cargar más" with few rows. */
 export async function shortFirstPage(page: Page, limit: number) {
   await page.route("**/api/notes", (route) =>
     route.request().method() === "GET"
-      ? route.continue({ url: `${route.request().url()}?limit=${limit}` })
+      ? route.continue({ url: `${route.request().url()}?page[size]=${limit}` })
       : route.fallback(),
   );
 }

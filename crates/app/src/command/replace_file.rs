@@ -9,7 +9,7 @@ use crate::{
 };
 use domain::{
     Actor,
-    file::{FileError, FileId, FileName, FileRepository},
+    file::{FileError, FileId, FileName, FileRepository, StoredFile},
 };
 
 pub struct ReplaceFile {
@@ -41,9 +41,10 @@ impl ReplaceFileHandler {
     /// The new bytes go to a NEW object, the record is switched to it in one
     /// transaction, and the old object is removed by an event handler
     /// (`FileReplaced`). Nobody can ever load a record whose bytes are gone.
+    /// Answers the file as saved.
     #[tracing::instrument(name = "command.replace_file", skip_all, err,
         fields(file_id = %cmd.file_id, size = cmd.bytes.len()))]
-    pub async fn handle(&self, cmd: ReplaceFile) -> Result<(), FileError> {
+    pub async fn handle(&self, cmd: ReplaceFile) -> Result<StoredFile, FileError> {
         let ReplaceFile {
             file_id,
             actor,

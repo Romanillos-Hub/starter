@@ -37,17 +37,6 @@ impl NoteMemoryRepository {
     }
 }
 
-fn view(note: &Note) -> NoteView {
-    NoteView {
-        id: note.id(),
-        owner_id: note.owner(),
-        title: note.title().as_str().to_owned(),
-        body: note.body().as_str().to_owned(),
-        created_at: note.created_at(),
-        updated_at: note.updated_at(),
-    }
-}
-
 #[async_trait]
 impl NoteRepository for NoteMemoryRepository {
     async fn add(&self, note: &Note, events: &[NoteEvent]) -> Result<(), NoteError> {
@@ -67,15 +56,15 @@ impl NoteRepository for NoteMemoryRepository {
         Ok(note.clone())
     }
 
-    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), NoteError> {
+    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<Note, NoteError> {
         // Holding the lock for the whole update is this backend's transaction.
         let mut state = self.state.lock().unwrap();
         let mut note = state.notes.get(&id).ok_or(NoteError::NotFound)?.clone();
         can_access(actor, &note)?;
         let events = f(&mut note)?; // on error the working copy is discarded
-        state.notes.insert(id, note);
+        state.notes.insert(id, note.clone());
         state.outbox.extend(to_envelopes(&events));
-        Ok(())
+        Ok(note)
     }
 
     async fn delete(&self, id: NoteId, actor: &Actor, f: DeleteFn<'_>) -> Result<(), NoteError> {
@@ -109,7 +98,7 @@ impl NoteReadModel for NoteMemoryRepository {
             .notes
             .values()
             .filter(|n| actor.role == Role::Admin || n.owner() == actor.id)
-            .map(view)
+            .map(NoteView::from)
             .filter(|n| position(n) < page.after())
             .collect();
         notes.sort_by_key(|n| std::cmp::Reverse(position(n)));
@@ -120,7 +109,7 @@ impl NoteReadModel for NoteMemoryRepository {
     async fn by_id(&self, id: NoteId, actor: &Actor) -> Result<NoteView, NoteError> {
         let state = self.state.lock().unwrap();
         match state.notes.get(&id) {
-            Some(note) if may_access(actor, note.owner()) => Ok(view(note)),
+            Some(note) if may_access(actor, note.owner()) => Ok(NoteView::from(note)),
             _ => Err(NoteError::NotFound),
         }
     }

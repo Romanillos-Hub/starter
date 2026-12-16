@@ -175,7 +175,7 @@ impl NoteRepository for NoteSqliteRepository {
         Ok(note)
     }
 
-    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), NoteError> {
+    async fn update(&self, id: NoteId, actor: &Actor, f: UpdateFn<'_>) -> Result<Note, NoteError> {
         let mut tx = self.begin().await?;
         let mut note = Self::load_for_write(&mut tx, id, actor).await?;
         // Any `?` from here drops `tx`, which rolls back.
@@ -189,7 +189,8 @@ impl NoteRepository for NoteSqliteRepository {
             .await
             .map_err(NoteError::infra)?;
         Self::append_outbox(&mut tx, &events).await?;
-        self.commit(tx).await
+        self.commit(tx).await?;
+        Ok(note)
     }
 
     async fn delete(&self, id: NoteId, actor: &Actor, f: DeleteFn<'_>) -> Result<(), NoteError> {

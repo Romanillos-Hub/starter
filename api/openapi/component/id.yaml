@@ -21,3 +21,14 @@ components:
       pattern: "^user_[2-9A-HJ-NP-Za-km-z]{22}$"
       description: A person's id.
       examples: [user_2HtQUwPKVvfDfZquL3oTVM]
+    ToOneUser:
+      type: object
+      required: [data]
+      description: A relationship to one person. It names them; it does not bring their data.
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          properties:
+            type: { const: users }
+            id: { $ref: "#/components/schemas/UserId" }

@@ -170,16 +170,16 @@ impl FileLibsqlRepository {
 
     /// Commit on `Ok`, roll back on `Err`. Explicit, because dropping a
     /// remote transaction only rolls back on a best-effort background task.
-    async fn finish(
+    async fn finish<T>(
         &self,
         tx: Transaction,
-        result: Result<(), FileError>,
-    ) -> Result<(), FileError> {
+        result: Result<T, FileError>,
+    ) -> Result<T, FileError> {
         match result {
-            Ok(()) => {
+            Ok(done) => {
                 tx.commit().await.map_err(FileError::infra)?;
                 self.outbox_wake.notify_waiters();
-                Ok(())
+                Ok(done)
             }
             Err(e) => {
                 let _ = tx.rollback().await;
@@ -258,7 +258,7 @@ impl FileLibsqlRepository {
         id: FileId,
         actor: &Actor,
         f: UpdateFn<'_>,
-    ) -> Result<(), FileError> {
+    ) -> Result<StoredFile, FileError> {
         let mut file = Self::load_for_write(tx, id, actor).await?;
         let events = f(&mut file)?;
         let c = file.content();
@@ -277,7 +277,8 @@ impl FileLibsqlRepository {
         )
         .await
         .map_err(FileError::infra)?;
-        Self::append_outbox(tx, &events).await
+        Self::append_outbox(tx, &events).await?;
+        Ok(file)
     }
 
     async fn remove(
@@ -312,7 +313,12 @@ impl FileRepository for FileLibsqlRepository {
         Ok(file)
     }
 
-    async fn update(&self, id: FileId, actor: &Actor, f: UpdateFn<'_>) -> Result<(), FileError> {
+    async fn update(
+        &self,
+        id: FileId,
+        actor: &Actor,
+        f: UpdateFn<'_>,
+    ) -> Result<StoredFile, FileError> {
         let tx = self.begin().await?;
         let result = Self::change(&tx, id, actor, f).await;
         self.finish(tx, result).await
