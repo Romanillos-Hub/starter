@@ -25,8 +25,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Field, FieldDescription, FieldError, FieldLabel } from "./field";
 import { FileDrop } from "./file-drop";
 import { Input } from "./input";
+import { NativeSelect } from "./native-select";
 import { NavList, navLinkVariants } from "./nav";
 import { PageMessage } from "./page-message";
+import { PagedList } from "./paged-list";
 import { Progress } from "./progress";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./sheet";
@@ -196,4 +198,50 @@ test("the upload controls render without a browser and carry their names as prop
   expect(html).toContain('value="40"');
   // No inline style: the security policy allows none.
   expect(html).not.toContain("style=");
+});
+
+test("a list draws its rows, and keeps them when the next page fails", () => {
+  const texts = {
+    loading: "Loading",
+    loadError: "No list",
+    moreError: "No more",
+    retry: "Again",
+    loadMore: "More",
+    loadingMore: "Loading more",
+  };
+  const query = {
+    data: ["Ana", "Bea"],
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    isFetchNextPageError: false,
+    isFetchingNextPage: false,
+    hasNextPage: true,
+    refetch: () => {},
+    fetchNextPage: () => {},
+  };
+  const draw = (changes: Partial<typeof query> & { data?: string[] | undefined }) =>
+    renderToStaticMarkup(
+      <PagedList label="People" query={{ ...query, ...changes }} error="Why" texts={texts} empty="Nobody">
+        {(name) => <li key={name}>{name}</li>}
+      </PagedList>,
+    );
+  expect(draw({})).toContain("<li>Ana</li><li>Bea</li>");
+  expect(draw({})).toContain("More</button>");
+  expect(draw({ data: [], hasNextPage: false })).toContain("Nobody");
+  const failed = draw({ isError: true, isFetchNextPageError: true });
+  expect(failed).toContain("<li>Bea</li>");
+  expect(failed).toContain("No more");
+  expect(failed).not.toContain("No list");
+});
+
+test("a native select is the brand's control around the system's menu", () => {
+  const html = renderToStaticMarkup(
+    <NativeSelect aria-label="Order" defaultValue="b">
+      <option value="a">A</option>
+      <option value="b">B</option>
+    </NativeSelect>,
+  );
+  expect(html).toContain('<option value="b" selected="">B</option>');
+  expect(html).toContain("border-border-strong");
 });

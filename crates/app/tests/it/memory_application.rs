@@ -6,7 +6,8 @@ use std::sync::{
 };
 
 use adapter::{
-    file::FileMemoryRepository, identity::IdentityMemoryStore, note::NoteMemoryRepository,
+    activity::ActivityMemoryRepository, file::FileMemoryRepository, identity::IdentityMemoryStore,
+    note::NoteMemoryRepository, organization::OrganizationMemoryRepository,
     password_hasher_argon2::PasswordHasherArgon2, random_bytes_os::RandomBytesOs,
     storage::StorageMemory, token_signer_ed25519::TokenSignerEd25519,
 };
@@ -53,6 +54,8 @@ impl MemoryApplication {
                 .unwrap();
         let notes = Arc::new(NoteMemoryRepository::default());
         let files = Arc::new(FileMemoryRepository::default());
+        let organizations = Arc::new(OrganizationMemoryRepository::default());
+        let activities = Arc::new(ActivityMemoryRepository::new(organizations.clone()));
         let storage = Arc::new(StorageMemory::new());
         let identity = Arc::new(IdentityMemoryStore::default());
         let clock = Arc::new(TestClock(AtomicI64::new(1_700_000_000)));
@@ -61,6 +64,10 @@ impl MemoryApplication {
             note_read: notes.clone(),
             files: files.clone(),
             file_read: files.clone(),
+            organizations: organizations.clone(),
+            organizations_read: organizations.clone(),
+            activities: activities.clone(),
+            activities_read: activities.clone(),
             storage: storage.clone(),
             clock: clock.clone(),
             identity: IdentityOutputs {

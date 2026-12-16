@@ -4,26 +4,30 @@
 //! - `document`: what a route answers. `Document` holds a `Resource` or a
 //!   page of them.
 //! - `request`: what a route reads. `RequestDocument` refuses what does not
-//!   belong to the endpoint and gives back the id and typed attributes.
-//! - `page`: `page[size]`, `page[after]` and `links.next` for every list.
-//! - `negotiation`: media types and unknown parameters, as a layer.
+//!   belong to the endpoint and gives back the id, typed attributes and the
+//!   ids its relationships name; `ActionDocument` the arguments of an action.
+//! - `parameters`: the query of a `GET`: `page[...]`, `sort`, `filter[...]`
+//!   and `include`, each read by the handler that supports it.
+//! - `negotiation`: media types and parameters nobody read, as a layer.
 //!
 //! Errors are `error::ApiError`, the only producer of error documents.
 //!
 //! What the specification leaves optional and no screen has asked for is not
-//! here, and asking for it is a 400: `include`, sparse fieldsets, `sort`,
-//! `filter`, extensions, profiles. Outside JSON:API altogether: `/oauth/*`
+//! here, and asking for it is a 400: sparse fieldsets, nested `include`
+//! paths, writes to `/relationships/...` addresses, extensions, profiles. Outside JSON:API altogether: `/oauth/*`
 //! (OAuth's own format), multipart uploads and the bytes of a file.
 mod document;
 mod negotiation;
-mod page;
+mod parameters;
 mod request;
 
 pub use self::{
-    document::{Document, Identifier, NoRelationships, PageLinks, Resource, ToMany, ToOne},
+    document::{
+        Document, Identifier, NoRelationships, NothingIncluded, PageLinks, Resource, ToMany, ToOne,
+    },
     negotiation::layer,
-    page::PageQuery,
-    request::{RequestDocument, present},
+    parameters::{Includes, Parameters},
+    request::{ActionDocument, RequestDocument, RequestRelationships, nullable, present},
 };
 
 pub const MEDIA_TYPE: &str = "application/vnd.api+json";

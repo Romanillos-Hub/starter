@@ -14,7 +14,7 @@
 //! - an applied file whose content changed is an error, as is a version that
 //!   is applied in the database but missing from this build, or one left
 //!   marked as failed;
-//! - running it again, or from several replicas at once, is safe: the check
+//! - running it again, or from several replicas at once, is safe: the final check
 //!   "is this version applied?" runs inside the write transaction
 //!   (`BEGIN IMMEDIATE`), so only one runner applies each file.
 //!
@@ -96,16 +96,25 @@ pub async fn run_in(
         .await?;
 
     let mut rows = conn
-        .query(&format!("SELECT version FROM {table} ORDER BY version"), ())
+        .query(
+            &format!("SELECT version, success, checksum FROM {table} ORDER BY version"),
+            (),
+        )
         .await?;
+    // What is already applied needs no transaction: most starts have nothing
+    // to do, and they must not queue for the write lock to find that out.
+    let mut done = Vec::new();
     while let Some(row) = rows.next().await? {
         let version: i64 = row.get(0)?;
-        if !migrations.iter().any(|m| m.version == version) {
+        let Some(migration) = migrations.iter().find(|m| m.version == version) else {
             return Err(MigrateError::Missing { version });
-        }
+        };
+        check_applied(migration, row.get(1)?, &row.get::<Vec<u8>>(2)?)?;
+        done.push(version);
     }
 
     let mut sorted = migrations.to_vec();
+    sorted.retain(|m| !done.contains(&m.version));
     sorted.sort_by_key(|m| m.version);
     let mut applied = 0;
     for migration in &sorted {
@@ -135,6 +144,22 @@ pub async fn run_in(
     Ok(applied)
 }
 
+/// A recorded migration finished, and its file has not changed since.
+fn check_applied(
+    migration: &Migration,
+    success: bool,
+    checksum: &[u8],
+) -> Result<(), MigrateError> {
+    let version = migration.version;
+    if !success {
+        Err(MigrateError::Dirty { version })
+    } else if checksum != migration.checksum() {
+        Err(MigrateError::Changed { version })
+    } else {
+        Ok(())
+    }
+}
+
 /// `Ok(false)`: already applied with the same checksum.
 async fn apply(
     tx: &libsql::Transaction,
@@ -142,7 +167,6 @@ async fn apply(
     table: &str,
 ) -> Result<bool, MigrateError> {
     let version = migration.version;
-    let checksum = migration.checksum();
     let mut rows = tx
         .query(
             &format!("SELECT success, checksum FROM {table} WHERE version = ?1"),
@@ -150,15 +174,8 @@ async fn apply(
         )
         .await?;
     if let Some(row) = rows.next().await? {
-        let success: bool = row.get(0)?;
-        let stored: Vec<u8> = row.get(1)?;
-        return if !success {
-            Err(MigrateError::Dirty { version })
-        } else if stored != checksum {
-            Err(MigrateError::Changed { version })
-        } else {
-            Ok(false)
-        };
+        check_applied(migration, row.get(0)?, &row.get::<Vec<u8>>(1)?)?;
+        return Ok(false);
     }
     drop(rows);
 
@@ -172,7 +189,12 @@ async fn apply(
             "INSERT INTO {table} (version, description, success, checksum, execution_time)
              VALUES (?1, ?2, TRUE, ?3, ?4)"
         ),
-        libsql::params![version, migration.description, checksum, elapsed],
+        libsql::params![
+            version,
+            migration.description,
+            migration.checksum(),
+            elapsed
+        ],
     )
     .await?;
     Ok(true)

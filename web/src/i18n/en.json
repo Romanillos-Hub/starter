@@ -74,6 +74,11 @@
       "body": "A complete example: list, write, edit and delete, with every state (loading, empty, failed, not found).",
       "action": "See the notes"
     },
+    "organizations": {
+      "title": "Organizations and activities",
+      "body": "The big example: members and managers, activities with limited places, sign-ups, sorting, filters and who can do what.",
+      "action": "See the organizations"
+    },
     "files": {
       "title": "Files: upload, view and delete",
       "body": "I take files of up to 10 MB, decide their type from their content, and serve them through signed links that expire in minutes.",
@@ -101,6 +106,166 @@
     "ship": {
       "title": "Ship it",
       "body": "One command, just ship, checks, tests, builds and publishes to bunny.net. Secrets travel encrypted in the repository."
+    }
+  },
+  "organizations": {
+    "title": "Organizations",
+    "new": "Register an organization",
+    "rename": "Change the name",
+    "loading": "Loading the organizations…",
+    "loadError": "I couldn't load the organizations.",
+    "moreError": "I couldn't load more organizations.",
+    "empty": {
+      "title": "You're not in any organization yet",
+      "body": "Register yours, or ask someone who manages theirs to add you."
+    },
+    "form": {
+      "name": "Name",
+      "nameHelp": "Up to {max} characters.",
+      "register": "Register the organization",
+      "save": "Save the name"
+    },
+    "done": {
+      "registered": "I've registered “{name}”.",
+      "renamed": "It's now called “{name}”.",
+      "left": "You're no longer in “{name}”."
+    },
+    "notFound": {
+      "title": "I can't find that organization",
+      "body": "The link may be wrong, or you may not be part of it.",
+      "back": "See the organizations",
+      "crumb": "Organization"
+    }
+  },
+  "members": {
+    "title": "Members",
+    "titleOf": "Members of “{name}”",
+    "loading": "Loading the members…",
+    "loadError": "I couldn't load the members.",
+    "moreError": "I couldn't load more members.",
+    "empty": "There's nobody.",
+    "you": "You",
+    "roles": {
+      "member": "Member",
+      "manager": "Manager"
+    },
+    "make": {
+      "manager": "Make manager",
+      "member": "Remove as manager"
+    },
+    "add": {
+      "title": "Add someone",
+      "emailHelp": "The one on their account. If they don't have one yet, I can't add them.",
+      "role": "Joins as",
+      "action": "Add",
+      "done": "I've added {email}."
+    },
+    "remove": {
+      "action": "Remove",
+      "title": "Remove {email}?",
+      "body": "They'll stop seeing the organization, and I'll free their places in what's still to come.",
+      "yes": "Remove"
+    },
+    "leave": {
+      "action": "Leave",
+      "title": "Leave the organization?",
+      "body": "You'll stop seeing it, and I'll free your places in what's still to come. To come back, someone will have to add you.",
+      "yes": "Leave"
+    }
+  },
+  "activities": {
+    "title": "Activities",
+    "new": "Plan an activity",
+    "edit": "Edit",
+    "editTitle": "Edit “{title}”",
+    "publish": "Publish",
+    "loading": "Loading the activities…",
+    "loadError": "I couldn't load the activities.",
+    "moreError": "I couldn't load more activities.",
+    "empty": {
+      "title": "There are no activities",
+      "manager": "Plan the first one: it'll be a draft until you publish it.",
+      "member": "When one is published, it'll show up here.",
+      "filtered": "None is in that state."
+    },
+    "sort": {
+      "label": "Order",
+      "soonest": "Soonest first",
+      "latest": "Latest first",
+      "az": "Title, A to Z",
+      "za": "Title, Z to A"
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All"
+    },
+    "states": {
+      "draft": "Draft",
+      "published": "Published",
+      "cancelled": "Cancelled"
+    },
+    "fromTo": "{from} to {to}",
+    "placesTaken": "{taken} of {places} {places, plural, one {place taken} other {places taken}}",
+    "nobody": "Nobody",
+    "draftHelp": "Only managers see it. Publish it so people can sign up.",
+    "cancelledTitle": "This activity has been cancelled",
+    "details": {
+      "organization": "Organization",
+      "when": "When",
+      "leader": "Leader"
+    },
+    "form": {
+      "title": "Title",
+      "titleHelp": "Up to {max} characters.",
+      "startsAt": "Starts",
+      "endsAt": "Ends",
+      "endsAtHelp": "Optional.",
+      "places": "Places",
+      "leader": "Leader",
+      "leaderHelp": "Who to ask. Someone from the organization.",
+      "plan": "Save the draft",
+      "save": "Save the changes"
+    },
+    "done": {
+      "planned": "I've saved the draft of “{title}”.",
+      "edited": "I've saved the changes to “{title}”."
+    },
+    "cancel": {
+      "action": "Cancel the activity",
+      "title": "Cancel “{title}”?",
+      "body": "You won't be able to publish it again. Whoever sees it will read the reason.",
+      "reason": "Reason",
+      "yes": "Cancel the activity",
+      "no": "No, keep it"
+    },
+    "notFound": {
+      "title": "I can't find that activity",
+      "body": "The link may be wrong, it may still be a draft, or you may not be part of its organization.",
+      "crumb": "Activity"
+    }
+  },
+  "signUps": {
+    "title": "My sign-ups",
+    "panel": "Places",
+    "people": "Who has signed up",
+    "loading": "Loading the sign-ups…",
+    "loadError": "I couldn't load the sign-ups.",
+    "moreError": "I couldn't load more sign-ups.",
+    "empty": {
+      "title": "You haven't signed up for anything yet",
+      "body": "Look for an activity in your organizations."
+    },
+    "in": "You have a place.",
+    "out": "There are places left.",
+    "full": "There are no places left.",
+    "closed": "It no longer takes sign-ups.",
+    "action": "Sign up",
+    "cancel": "Give up my place",
+    "nobody": "Nobody has signed up yet.",
+    "gone": "No longer in the organization",
+    "states": {
+      "confirmed": "You have a place",
+      "cancelled": "You gave it up"
     }
   },
   "notes": {
@@ -241,6 +406,37 @@
     "file-already-exists": "There's already a file with that identifier. Upload it again and I'll give it a new one.",
     "file-missing": "No file reached me. Choose one and try again.",
     "file-not-found": "I can't find that file.",
-    "file-link-expired": "The link has expired. Open the file again and I'll give you a new one."
+    "file-link-expired": "The link has expired. Open the file again and I'll give you a new one.",
+    "organization-name-required": "Write a name.",
+    "organization-name-too-long": "The name can be up to {max} characters long.",
+    "organization-already-exists": "There's already an organization with that identifier. Save it again and I'll give it a new one.",
+    "organization-not-found": "I can't find that organization.",
+    "managers-only": "Only the organization's managers can do that.",
+    "membership-already-exists": "There's already a member with that identifier. Try again and I'll give it a new one.",
+    "already-a-member": "They're already in the organization.",
+    "membership-not-found": "I can't find that member.",
+    "person-unknown": "There's nobody with that email. Ask them to create an account and try again.",
+    "last-manager": "The organization needs a manager. Make someone else a manager first.",
+    "activity-title-required": "Write a title.",
+    "activity-title-too-long": "The title can be up to {max} characters long.",
+    "activity-date-invalid": "Choose a date and a time.",
+    "activity-ends-before-start": "It has to end after it starts.",
+    "activity-places-invalid": "Choose between {min} and {max} places.",
+    "activity-places-taken": "{taken, plural, one {# place is} other {# places are}} already taken: you can't leave fewer.",
+    "activity-reason-required": "Write the reason.",
+    "activity-reason-too-long": "The reason can be up to {max} characters long.",
+    "activity-leader-unknown": "That person isn't in the organization. Choose someone else.",
+    "activity-already-exists": "There's already an activity with that identifier. Save it again and I'll give it a new one.",
+    "activity-not-found": "I can't find that activity.",
+    "members-only": "Only members of the organization can sign up.",
+    "activity-not-draft": "This activity is no longer a draft.",
+    "activity-started": "It has already started. Change the date before publishing it.",
+    "activity-cancelled": "This activity is cancelled.",
+    "activity-closed": "This activity doesn't take sign-ups.",
+    "activity-full": "There are no places left.",
+    "sign-up-already-exists": "There's already a sign-up with that identifier. Try again and I'll give it a new one.",
+    "already-signed-up": "You already have a place in this activity.",
+    "sign-up-not-found": "I can't find that sign-up.",
+    "sign-up-cancelled": "That sign-up was already cancelled."
   }
 }

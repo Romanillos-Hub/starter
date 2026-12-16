@@ -1,5 +1,5 @@
 import { expect, expectTypeOf, test } from "vitest";
-import { type Flat, flatten, flattenPage } from "./jsonapi";
+import { type Flat, flatten, flattenPage, included } from "./jsonapi";
 
 interface Tour {
   type: "tours";
@@ -51,4 +51,14 @@ test("a page says where the next one starts, or that it is the last", () => {
     next: "abc",
   });
   expect(flattenPage({ data: [], links: { next: null } })).toEqual({ items: [], next: undefined });
+});
+
+test("what an include brought is found by its kind and its id", () => {
+  const person = { type: "users" as const, id: "user_1", attributes: { email: "ana@example.org" } };
+  const tours = included({ included: [tour, person] }, "tours");
+  expect([...tours.keys()]).toEqual(["tour_1"]);
+  expectTypeOf(tours).toEqualTypeOf<Map<string, Flat<Tour>>>();
+  expect(included({ included: [tour, person] }, "users").get("user_1")?.email).toBe("ana@example.org");
+  // Nobody asked for it, or it is gone: there is nothing, and nothing breaks.
+  expect(included<Tour, "tours">({}, "tours").get("tour_1")).toBeUndefined();
 });

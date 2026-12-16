@@ -1,5 +1,17 @@
 import type { Page } from "@playwright/test";
-import { expect, login, NEXT_NOTES, openUserMenu, shortFirstPage, signIn, test, writeNote } from "./fixtures";
+import {
+  ADMIN,
+  expect,
+  login,
+  NEXT_NOTES,
+  openUserMenu,
+  planActivity,
+  registerOrganization,
+  shortFirstPage,
+  signIn,
+  test,
+  writeNote,
+} from "./fixtures";
 
 // Screenshots of every page and state, to look at, not to compare:
 // `just web-screens` (or `SCREENS_DIR=/some/dir pnpm e2e screens`).
@@ -96,6 +108,48 @@ for (const scheme of ["light", "dark"] as const) {
         await page.goto("/app/no-existe");
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await shot(page, "app-not-found");
+      });
+
+      test("signed in: organizations, activities and sign-ups", async ({ page }) => {
+        await signIn(page);
+        const id = await registerOrganization(page, "Vecinas de Romanillos");
+        const path = `/app/organizations/${id}`;
+        await expect(page.getByText("No hay actividades")).toBeVisible();
+        await shot(page, "organization-empty");
+        await page.getByRole("link", { name: "Preparar una actividad" }).click();
+        await page.getByRole("button", { name: "Guardar el borrador" }).click();
+        await expect(page.getByLabel("Título")).toHaveAttribute("aria-invalid", "true");
+        await shot(page, "activity-new-invalid");
+        await page.goto(path);
+        await planActivity(page, "Taller de huerto", { startsAt: "2099-04-10T18:00", leader: ADMIN.email });
+        await shot(page, "activity-draft");
+        await page.goto(path);
+        await planActivity(page, "Excursión a la laguna", { places: 12, leader: ADMIN.email });
+        await page.getByRole("button", { name: "Publicar" }).click();
+        await page.getByRole("button", { name: "Apuntarme" }).click();
+        await expect(page.getByText("Tienes plaza.")).toBeVisible();
+        await shot(page, "activity-signed-up");
+        await page.goto("/app/sign-ups");
+        const mine = page.getByRole("link", { name: /Excursión a la laguna/ }).first();
+        await expect(mine).toBeVisible();
+        await shot(page, "sign-ups");
+        await page.goto(path);
+        await expect(page.getByRole("region", { name: "Actividades" }).getByRole("listitem")).toHaveCount(2);
+        await shot(page, "organization");
+        await page.getByRole("link", { name: /Excursión a la laguna/ }).click();
+        await page.getByRole("button", { name: "Cancelar la actividad" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Motivo").fill("Hay aviso de tormenta.");
+        await shot(page, "activity-cancel");
+        await dialog.getByRole("button", { name: "Cancelar la actividad" }).click();
+        await expect(page.getByRole("alert")).toBeVisible();
+        await shot(page, "activity-cancelled");
+        await page.goto(`${path}/members`);
+        await expect(page.getByRole("region", { name: "Miembros" }).getByRole("listitem")).toHaveCount(1);
+        await shot(page, "members");
+        await page.goto("/app/organizations");
+        await expect(page.getByRole("link", { name: /Vecinas de Romanillos/ }).first()).toBeVisible();
+        await shot(page, "organizations");
       });
       // kind:site:begin
 

@@ -32,3 +32,67 @@ components:
           properties:
             type: { const: users }
             id: { $ref: "#/components/schemas/UserId" }
+    OrganizationId:
+      type: string
+      pattern: "^org_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: An organization's id.
+      examples: [org_2HtQUwPKVvfDfZquL3oTVM]
+    ToOneOrganization:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data: { $ref: "#/components/schemas/OrganizationIdentifier" }
+    OrganizationIdentifier:
+      type: object
+      required: [type, id]
+      additionalProperties: false
+      properties:
+        type: { const: organizations }
+        id: { $ref: "#/components/schemas/OrganizationId" }
+    MembershipId:
+      type: string
+      pattern: "^mbr_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: The id of someone's membership of an organization.
+      examples: [mbr_2HtQUwPKVvfDfZquL3oTVM]
+    ToOneMembership:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data: { $ref: "#/components/schemas/MembershipIdentifier" }
+    MembershipIdentifier:
+      type: object
+      required: [type, id]
+      additionalProperties: false
+      properties:
+        type: { const: memberships }
+        id: { $ref: "#/components/schemas/MembershipId" }
+    ActivityId:
+      type: string
+      pattern: "^act_[2-9A-HJ-NP-Za-km-z]{22}$"
+      description: An activity's id.
+      examples: [act_2HtQUwPKVvfDfZquL3oTVM]
+    ToOneActivity:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data: { $ref: "#/components/schemas/ActivityIdentifier" }
+    ActivityIdentifier:
+      type: object
+      required: [type, id]
+      additionalProperties: false
+      properties:
+        type: { const: activities }
+        id: { $ref: "#/components/schemas/ActivityId" }
+    ToOneOrNoMembership:
+      type: object
+      required: [data]
+      additionalProperties: false
+      description: "`null` is nobody: what a client sends to empty it."
+      properties:
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/MembershipIdentifier"
+            - type: "null"

@@ -4,7 +4,10 @@ export interface Problem {
   slug: string;
   /** The values its sentence mentions (the error's `meta`). */
   params: Record<string, unknown>;
-  /** The attribute it is about, when it is about one: `title`. */
+  /**
+   * The value it is about, when it is about one: an attribute (`title`), a
+   * relationship (`leader`) or an argument of an action (`reason`).
+   */
   attribute?: string;
 }
 
@@ -73,7 +76,7 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
   return new ApiError(response.status, response.status === 429 ? "rate-limited" : "unknown", {}, retryAfter);
 }
 
-const ATTRIBUTE = /^\/data\/attributes\/([^/]+)/;
+const ATTRIBUTE = /^\/(?:data\/(?:attributes|relationships)|meta)\/([^/]+)/;
 
 /** An error object as a `Problem`; nothing if it is not one. */
 function problem(error: unknown): Problem[] {

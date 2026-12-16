@@ -8,6 +8,7 @@ use std::sync::{
     atomic::{AtomicI64, Ordering},
 };
 
+use adapter::{activity::ActivityMemoryRepository, organization::OrganizationMemoryRepository};
 use adapter::{file::FileMemoryRepository, note::NoteMemoryRepository, storage::StorageMemory};
 use adapter::{
     identity::IdentityMemoryStore, password_hasher_argon2::PasswordHasherArgon2,
@@ -74,6 +75,10 @@ impl World {
             note_read: notes.clone(),
             files: Arc::new(FileMemoryRepository::default()),
             file_read: Arc::new(FileMemoryRepository::default()),
+            organizations: Arc::<OrganizationMemoryRepository>::default(),
+            organizations_read: Arc::<OrganizationMemoryRepository>::default(),
+            activities: Arc::new(ActivityMemoryRepository::new(Arc::default())),
+            activities_read: Arc::new(ActivityMemoryRepository::new(Arc::default())),
             storage: Arc::new(StorageMemory::new()),
             clock: clock.clone(),
             identity: IdentityOutputs {
@@ -659,6 +664,7 @@ async fn a_malformed_request_is_400_and_says_where() {
     };
     let data = |id: Value, attributes: Value| json!({ "data": { "type": "notes", "id": id, "attributes": attributes } });
     let full = json!({ "title": "x", "body": "" });
+    let written = w.write(&ana, "Una", "").await;
     let cases = [
         post(
             json!({ "data": { "type": "notes", "attributes": full } }),
@@ -697,7 +703,7 @@ async fn a_malformed_request_is_400_and_says_where() {
             json!({ "parameter": "include" }),
         ),
         get(
-            format!("/api/notes/{}?fields[notes]=title", NoteId::generate()),
+            format!("/api/notes/{written}?fields[notes]=title"),
             json!({ "parameter": "fields[notes]" }),
         ),
     ];

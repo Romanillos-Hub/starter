@@ -9,7 +9,9 @@ The template every RomanillosHub project starts from. State: **beta**. Its
 tests pass and it runs on bunny.net.
 
 A Rust server (identity with login and sign-out, an example "notes" entity,
-an example "files" feature for uploads with signed download links,
+an example "files" feature for uploads with signed download links, and
+organizations whose members sign up for activities, for a product with
+tenants and roles,
 health and metrics) with a React app embedded in it: a public front page,
 login, and a private area with a sidebar, breadcrumb and user menu. One
 container, SQLite with continuous backup, shipped with one command.

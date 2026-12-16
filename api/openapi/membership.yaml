@@ -1,0 +1,198 @@
+# OWNERSHIP: this file belongs to the backend (hub-backend skill). It is
+# edited there, first, together with its handlers and tests. The frontend
+# reads it to generate types and to check translations; it never edits it.
+openapi: 3.1.0
+info:
+  title: Memberships API
+  version: 0.1.0
+  description: |
+    Who belongs to each organization, as a member or as a manager. Every member
+    sees the others; managers add, promote, demote and remove, and everyone can
+    leave. An organization always keeps a manager.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: Memberships
+paths:
+  /memberships:
+    get:
+      operationId: listMemberships
+      tags: [Memberships]
+      summary: Who belongs to an organization, newest first. A page at a time.
+      x-error-slugs: [organization-not-found]
+      parameters:
+        - name: "filter[organization]"
+          in: query
+          required: true
+          description: The organization whose list it is.
+          schema: { $ref: "./component/id.yaml#/components/schemas/OrganizationId" }
+        - $ref: "./component/pagination.yaml#/components/parameters/PageSize"
+        - $ref: "./component/pagination.yaml#/components/parameters/PageAfter"
+      responses:
+        "200":
+          description: One page of memberships.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/MembershipCollectionDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    post:
+      operationId: addMember
+      tags: [Memberships]
+      summary: Add someone who already has an account. Only managers.
+      description: |
+        The client says in `relationships.organization` which organization it is for.
+      x-error-slugs: [organization-not-found, managers-only, person-unknown, already-a-member, membership-already-exists, resource-mismatch, read-only-member, request-too-large, unsupported-media-type]
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: "#/components/schemas/AddMemberDocument" }
+      responses:
+        "201":
+          description: Added. `Location` is the membership's path on this origin.
+          headers:
+            Location:
+              schema: { type: string }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/MembershipDocument" }
+        "400": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /memberships/{id}:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    get:
+      operationId: getMembership
+      tags: [Memberships]
+      summary: One membership.
+      x-error-slugs: [membership-not-found]
+      responses:
+        "200":
+          description: The membership.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/MembershipDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+    delete:
+      operationId: removeMember
+      tags: [Memberships]
+      summary: Remove someone from the organization (managers), or leave it (oneself).
+      x-error-slugs: [membership-not-found, managers-only, last-manager]
+      responses:
+        "204":
+          description: Removed. Their places in what is still to come are released shortly after.
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /memberships/{id}/promote:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    post:
+      operationId: promoteMember
+      tags: [Memberships]
+      summary: Make a member a manager. Nothing changes if they are.
+      x-error-slugs: [membership-not-found, managers-only]
+      responses:
+        "200":
+          description: The membership as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/MembershipDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+  /memberships/{id}/demote:
+    parameters:
+      - $ref: "./component/parameter.yaml#/components/parameters/Id"
+    post:
+      operationId: demoteMember
+      tags: [Memberships]
+      summary: Make a manager a plain member.
+      x-error-slugs: [membership-not-found, managers-only, last-manager]
+      responses:
+        "200":
+          description: The membership as it is now.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: "#/components/schemas/MembershipDocument" }
+        "401": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "403": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "404": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "409": { $ref: "./component/error.yaml#/components/responses/Error" }
+        "429": { $ref: "./component/error.yaml#/components/responses/RateLimited" }
+# Slugs any operation can answer.
+x-error-slugs: [unauthenticated, internal-error, not-found, rate-limited, invalid-request, method-not-allowed, not-acceptable]
+components:
+  securitySchemes:
+    bearerAuth: { $ref: "./component/security.yaml#/components/securitySchemes/bearerAuth" }
+  schemas:
+    MemberRole: { type: string, enum: [member, manager] }
+    MembershipResource:
+      type: object
+      required: [type, id, attributes, relationships]
+      properties:
+        type: { const: memberships }
+        id: { $ref: "./component/id.yaml#/components/schemas/MembershipId" }
+        attributes:
+          type: object
+          required: [email, role, createdAt, updatedAt]
+          properties:
+            email: { type: string, format: email }
+            role: { $ref: "#/components/schemas/MemberRole" }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+        relationships:
+          type: object
+          required: [organization, user]
+          properties:
+            organization: { $ref: "./component/id.yaml#/components/schemas/ToOneOrganization" }
+            user: { $ref: "./component/id.yaml#/components/schemas/ToOneUser" }
+    MembershipDocument:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/MembershipResource" }
+    MembershipCollectionDocument:
+      type: object
+      required: [data, links]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/MembershipResource" } }
+        links: { $ref: "./component/pagination.yaml#/components/schemas/PageLinks" }
+    AddMemberDocument:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id, attributes, relationships]
+          additionalProperties: false
+          properties:
+            type: { const: memberships }
+            id: { $ref: "./component/id.yaml#/components/schemas/MembershipId" }
+            attributes:
+              type: object
+              required: [email, role]
+              additionalProperties: false
+              properties:
+                email: { type: string, description: Of their account. }
+                role: { $ref: "#/components/schemas/MemberRole" }
+            relationships:
+              type: object
+              required: [organization]
+              additionalProperties: false
+              properties:
+                organization: { $ref: "./component/id.yaml#/components/schemas/ToOneOrganization" }
