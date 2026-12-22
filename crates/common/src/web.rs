@@ -109,7 +109,9 @@ impl WebConfig {
         directives.join("; ")
     }
 
+    /// However it was written: `/%61pi` is `/api`.
     fn is_reserved(&self, path: &str) -> bool {
+        let path = percent_decoded(path);
         self.reserved.iter().any(|prefix| {
             path.strip_prefix(prefix.as_str())
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -224,6 +226,21 @@ fn looks_like_a_file(path: &str) -> bool {
             .is_some_and(|last| last.contains('.'))
 }
 
+/// For a comparison only: what is not a valid escape stays as it is.
+fn percent_decoded(path: &str) -> String {
+    let digit = |byte: Option<&u8>| char::from(*byte?).to_digit(16);
+    let (bytes, mut decoded, mut at) = (path.as_bytes(), Vec::new(), 0);
+    while let Some(byte) = bytes.get(at) {
+        let escaped = match (byte, digit(bytes.get(at + 1)), digit(bytes.get(at + 2))) {
+            (b'%', Some(high), Some(low)) => u8::try_from(high * 16 + low).ok(),
+            _ => None,
+        };
+        decoded.push(escaped.unwrap_or(*byte));
+        at += if escaped.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
 fn not_found() -> Response {
     ApiError::plain(StatusCode::NOT_FOUND, "not-found", "no such route").into_response()
 }
@@ -255,4 +272,29 @@ pub async fn correlation_id(
         response.headers_mut().insert("x-request-id", value);
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reserved_address_is_reserved_however_it_is_written() {
+        let config = WebConfig::default().reserve("/webhooks/");
+        for path in [
+            "/api",
+            "/api/",
+            "/%61pi/x",
+            "/a%70%69",
+            "/%77ebhooks",
+            "/api%2Fx",
+        ] {
+            assert!(config.is_reserved(path), "{path}");
+        }
+        for path in [
+            "/", "/apis", "/%61pis", "/app/api", "/%", "/%6", "/%zzapi", "/%FF",
+        ] {
+            assert!(!config.is_reserved(path), "{path}");
+        }
+    }
 }
