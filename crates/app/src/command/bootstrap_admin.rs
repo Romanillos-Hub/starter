@@ -55,7 +55,9 @@ impl BootstrapAdminHandler {
                 tracing::warn!(
                     user_id = %id,
                     "created the bootstrap admin user from BOOTSTRAP_ADMIN_EMAIL; \
-                     change its password and unset BOOTSTRAP_ADMIN_PASSWORD"
+                     its password cannot be changed yet, so keep it safe. Both \
+                     BOOTSTRAP_ADMIN_* variables may be unset: they are not read again \
+                     while this user exists"
                 );
                 Ok(true)
             }
