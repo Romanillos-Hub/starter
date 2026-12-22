@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{access_token_signer::AccessTokenSigner, random_bytes::RandomBytes};
 use common::clock::Clock;
-use domain::identity::{IdentityError, RefreshRecord, RefreshStore, User};
+use domain::identity::{IdentityError, NextRefreshToken, RefreshRecord, RefreshStore, User};
 
 #[derive(Debug, Clone)]
 pub struct TokenConfig {
@@ -35,8 +35,7 @@ pub struct TokenPair {
     pub expires_in: i64,
 }
 
-/// Mints a token pair and stores the refresh token's hash. Shared by the
-/// password and refresh grants.
+/// Mints token pairs. Shared by the password and refresh grants.
 pub(crate) struct TokenIssuer {
     pub(crate) refresh: Arc<dyn RefreshStore>,
     pub(crate) signer: Arc<dyn AccessTokenSigner>,
@@ -46,24 +45,39 @@ pub(crate) struct TokenIssuer {
 }
 
 impl TokenIssuer {
-    pub(crate) async fn issue(
-        &self,
-        user: &User,
-        family: Uuid,
-    ) -> Result<TokenPair, IdentityError> {
-        let now = self.clock.now().unix_timestamp();
-        let mut raw = [0u8; 32];
-        self.random.fill(&mut raw);
-        let refresh_token = URL_SAFE_NO_PAD.encode(raw);
-
+    /// The first pair of a new login: its refresh token starts a family.
+    pub(crate) async fn issue(&self, user: &User) -> Result<TokenPair, IdentityError> {
+        let (refresh_token, stored) = self.new_refresh_token();
         self.refresh
             .insert(&RefreshRecord {
-                token_hash: hash_token(&refresh_token),
-                family,
+                token_hash: stored.token_hash,
+                family: Uuid::now_v7(),
                 user_id: user.id(),
-                expires_at: now + self.config.refresh_ttl_secs,
+                expires_at: stored.expires_at,
             })
             .await?;
+        self.pair(user, refresh_token)
+    }
+
+    /// A refresh token and what is stored about it.
+    pub(crate) fn new_refresh_token(&self) -> (String, NextRefreshToken) {
+        let mut raw = [0u8; 32];
+        self.random.fill(&mut raw);
+        let token = URL_SAFE_NO_PAD.encode(raw);
+        let stored = NextRefreshToken {
+            token_hash: hash_token(&token),
+            expires_at: self.clock.now().unix_timestamp() + self.config.refresh_ttl_secs,
+        };
+        (token, stored)
+    }
+
+    /// The answer of both grants, once the refresh token is stored.
+    pub(crate) fn pair(
+        &self,
+        user: &User,
+        refresh_token: String,
+    ) -> Result<TokenPair, IdentityError> {
+        let now = self.clock.now().unix_timestamp();
         let access_token = self
             .signer
             .sign(user, now, self.config.access_ttl_secs)
