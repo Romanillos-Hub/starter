@@ -18,7 +18,7 @@ pub use self::{
     error::IdentityError,
     locale::Locale,
     plain_password::PlainPassword,
-    refresh_token::{Consumed, RefreshRecord},
+    refresh_token::{Consumed, NextRefreshToken, RefreshRecord},
     repository::*,
     role_name::RoleName,
     user::User,
