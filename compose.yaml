@@ -70,6 +70,7 @@ services:
       MAIL_FROM: Starter <no-reply@starter.local>
       # Generous in dev: hot reload and tests log in often.
       AUTH_RATE_LIMIT_PER_MINUTE: "0"
+      PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE: "0"
       # db:libsql:begin
       DATABASE_URL: http://libsql:8080
       # db:libsql:end

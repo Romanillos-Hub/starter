@@ -127,7 +127,11 @@ impl World {
             DEFAULT_MAX_UPLOAD_BYTES,
         )
         .with_clock(move || clock.load(Ordering::SeqCst));
-        let app = Router::new().nest("/api", router(application.clone(), Arc::new(auth), config));
+        let no_limit = common::rate_limit::RateLimit::new(0, None).unwrap();
+        let app = Router::new().nest(
+            "/api",
+            router(application.clone(), Arc::new(auth), config, &no_limit),
+        );
         dirs.push(dir);
         Self {
             app,

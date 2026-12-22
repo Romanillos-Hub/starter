@@ -78,6 +78,9 @@ pub struct Config {
     pub metrics_token: Option<String>,
     pub rate_limit: RateLimit,
     pub auth_rate_limit: RateLimit,
+    /// `PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE`: what people may write without
+    /// signing in. One budget per address for all of it.
+    pub public_write_rate_limit: RateLimit,
     /// `false`: `AUTH_ISSUER` is unset and `auth_issuer` is a localhost
     /// default (logged at `warn`; set it in every deployment).
     pub auth_issuer_set: bool,
@@ -136,6 +139,12 @@ impl Config {
         let auth_rate_limit = RateLimit::from_env_value(
             "AUTH_RATE_LIMIT_PER_MINUTE",
             get("AUTH_RATE_LIMIT_PER_MINUTE").as_deref(),
+            10,
+            client_ip_header.as_deref(),
+        )?;
+        let public_write_rate_limit = RateLimit::from_env_value(
+            "PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE",
+            get("PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE").as_deref(),
             10,
             client_ip_header.as_deref(),
         )?;
@@ -205,6 +214,7 @@ impl Config {
             metrics_token: get("METRICS_TOKEN"),
             rate_limit,
             auth_rate_limit,
+            public_write_rate_limit,
             auth_issuer_set: auth_issuer.is_some(),
             auth_issuer: auth_issuer
                 .unwrap_or_else(|| format!("http://localhost:{}", http_addr.port())),
@@ -335,6 +345,7 @@ mod tests {
         assert!(c.bootstrap_admin.is_none());
         assert!(c.metrics_enabled);
         assert!(c.rate_limit.is_enabled() && c.auth_rate_limit.is_enabled());
+        assert!(c.public_write_rate_limit.is_enabled());
         assert_eq!(c.default_locale.as_str(), "es");
         assert!(c.s3.is_none());
         assert_eq!(c.upload_max_bytes, 10 * 1024 * 1024);
@@ -471,6 +482,7 @@ mod tests {
             ("METRICS_ENABLED", "yes please"),
             ("RATE_LIMIT_PER_MINUTE", "lots"),
             ("AUTH_RATE_LIMIT_PER_MINUTE", "1.5"),
+            ("PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE", "few"),
             ("DEFAULT_LOCALE", "spanish"),
             ("DATABASE_URL", "mysql://user:secret@db/x"),
         ] {
