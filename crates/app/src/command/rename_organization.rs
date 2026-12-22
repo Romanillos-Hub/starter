@@ -29,7 +29,7 @@ impl RenameOrganizationHandler {
     }
 
     /// Answers the organization as saved.
-    #[tracing::instrument(name = "command.rename_organization", skip_all, err,
+    #[tracing::instrument(name = "command.rename_organization", skip_all, err(level = "debug"),
         fields(organization_id = %cmd.organization_id))]
     pub async fn handle(&self, cmd: RenameOrganization) -> Result<Organization, OrganizationError> {
         let now = self.clock.now();

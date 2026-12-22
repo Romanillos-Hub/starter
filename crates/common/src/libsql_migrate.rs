@@ -11,9 +11,12 @@
 //! Rules, the same as `sqlx::migrate!`:
 //! - files run in version order, each in its own transaction, recorded in
 //!   the same transaction as its statements;
-//! - an applied file whose content changed is an error, as is a version that
-//!   is applied in the database but missing from this build, or one left
+//! - an applied file whose content changed is an error, as is one left
 //!   marked as failed;
+//! - a version applied in the database but unknown to this build is skipped,
+//!   not an error (sqlx's `set_ignore_missing`): a newer version of the
+//!   service migrated further, and this one is the rollback running on
+//!   today's database (hub-devops, shipping);
 //! - running it again, or from several replicas at once, is safe: the final check
 //!   "is this version applied?" runs inside the write transaction
 //!   (`BEGIN IMMEDIATE`), so only one runner applies each file.
@@ -54,8 +57,6 @@ pub enum MigrateError {
     Changed { version: i64 },
     #[error("migration {version} is recorded as failed; repair the database by hand")]
     Dirty { version: i64 },
-    #[error("migration {version} is applied in the database but missing from this build")]
-    Missing { version: i64 },
     #[error("migration {version} failed: {source}")]
     Failed {
         version: i64,
@@ -104,13 +105,22 @@ pub async fn run_in(
     // What is already applied needs no transaction: most starts have nothing
     // to do, and they must not queue for the write lock to find that out.
     let mut done = Vec::new();
+    let mut newer = Vec::new();
     while let Some(row) = rows.next().await? {
         let version: i64 = row.get(0)?;
         let Some(migration) = migrations.iter().find(|m| m.version == version) else {
-            return Err(MigrateError::Missing { version });
+            newer.push(version);
+            continue;
         };
         check_applied(migration, row.get(1)?, &row.get::<Vec<u8>>(2)?)?;
         done.push(version);
+    }
+    if !newer.is_empty() {
+        tracing::warn!(
+            ?newer,
+            "the database has migrations this build does not know: a newer version \
+             applied them, and this one runs on them (a rollback)"
+        );
     }
 
     let mut sorted = migrations.to_vec();

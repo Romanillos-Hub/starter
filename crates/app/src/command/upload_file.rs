@@ -43,7 +43,7 @@ impl UploadFileHandler {
 
     /// Bytes first, then the record: a crash in between leaves an orphaned
     /// object, never a record pointing at nothing. Answers the file as saved.
-    #[tracing::instrument(name = "command.upload_file", skip_all, err,
+    #[tracing::instrument(name = "command.upload_file", skip_all, err(level = "debug"),
         fields(file_id = %cmd.file_id, size = cmd.bytes.len()))]
     pub async fn handle(&self, cmd: UploadFile) -> Result<StoredFile, FileError> {
         let (content, key) = store(&*self.storage, cmd.file_id, cmd.name, cmd.bytes).await?;

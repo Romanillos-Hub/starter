@@ -34,7 +34,7 @@ impl SignUpHandler {
     }
 
     /// Answers the sign-up as saved.
-    #[tracing::instrument(name = "command.sign_up", skip_all, err,
+    #[tracing::instrument(name = "command.sign_up", skip_all, err(level = "debug"),
         fields(sign_up_id = %cmd.sign_up_id))]
     pub async fn handle(&self, cmd: SignUp) -> Result<activity::SignUp, ActivityError> {
         let now = self.clock.now();

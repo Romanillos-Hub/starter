@@ -34,7 +34,7 @@ impl PlanActivityHandler {
     }
 
     /// Answers the activity as saved: a draft.
-    #[tracing::instrument(name = "command.plan_activity", skip_all, err,
+    #[tracing::instrument(name = "command.plan_activity", skip_all, err(level = "debug"),
         fields(activity_id = %cmd.activity_id))]
     pub async fn handle(&self, cmd: PlanActivity) -> Result<Activity, ActivityError> {
         let member = self

@@ -1,5 +1,4 @@
-//! The libSQL migration runner (`common::libsql_migrate`). A copy of the
-//! runner tests in the hub-backend skill's reference crate.
+//! The libSQL migration runner (`common::libsql_migrate`).
 //!
 //! Cases that need a server run only when `LIBSQL_TEST_URL` is set (plus
 //! `LIBSQL_TEST_AUTH_TOKEN` for a server that wants one). They share that
@@ -193,7 +192,9 @@ async fn an_edited_applied_migration_fails_loudly() {
 }
 
 #[tokio::test]
-async fn a_version_missing_from_the_build_fails_loudly() {
+async fn an_older_build_runs_on_a_database_a_newer_one_migrated() {
+    // The rollback: the previous image starts on today's database, and what
+    // the newer version wrote is still there when it comes back.
     let Some(db) = server().await else { return };
     let (table, id) = scope();
     let both = [
@@ -201,10 +202,28 @@ async fn a_version_missing_from_the_build_fails_loudly() {
         migration(2, format!("CREATE TABLE u_{id} (a INTEGER);")),
     ];
     libsql_migrate::run_in(&db, &both, &table).await.unwrap();
-    let err = libsql_migrate::run_in(&db, &both[..1], &table)
+    let conn = db.connect().unwrap();
+    conn.execute(&format!("INSERT INTO u_{id} (a) VALUES (7)"), ())
+        .await
+        .unwrap();
+
+    let ran = libsql_migrate::run_in(&db, &both[..1], &table)
+        .await
+        .unwrap();
+    assert_eq!(ran, 0);
+    let ran = libsql_migrate::run_in(&db, &both, &table).await.unwrap();
+    assert_eq!(ran, 0);
+    assert_eq!(count(&db, &format!("SELECT count(*) FROM u_{id}")).await, 1);
+
+    // What the older build knows is still checked.
+    let edited = [migration(
+        1,
+        format!("CREATE TABLE t_{id} (a INTEGER, b TEXT);"),
+    )];
+    let err = libsql_migrate::run_in(&db, &edited, &table)
         .await
         .unwrap_err();
-    assert!(matches!(err, MigrateError::Missing { version: 2 }), "{err}");
+    assert!(matches!(err, MigrateError::Changed { version: 1 }), "{err}");
     cleanup(&db, &id).await;
 }
 

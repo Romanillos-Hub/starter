@@ -33,7 +33,7 @@ impl CancelSignUpHandler {
     }
 
     /// Answers the sign-up as saved.
-    #[tracing::instrument(name = "command.cancel_sign_up", skip_all, err,
+    #[tracing::instrument(name = "command.cancel_sign_up", skip_all, err(level = "debug"),
         fields(sign_up_id = %cmd.sign_up_id))]
     pub async fn handle(&self, cmd: CancelSignUp) -> Result<SignUp, ActivityError> {
         let now = self.clock.now();

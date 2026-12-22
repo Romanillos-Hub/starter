@@ -45,7 +45,7 @@ impl GetActivityHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.get_activity", skip_all, err,
+    #[tracing::instrument(name = "query.get_activity", skip_all, err(level = "debug"),
         fields(activity_id = %q.activity_id))]
     pub async fn handle(&self, q: GetActivity) -> Result<ActivityDetail, ActivityError> {
         let id = q.activity_id;

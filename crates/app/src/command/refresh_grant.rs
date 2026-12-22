@@ -33,7 +33,7 @@ impl RefreshGrantHandler {
     }
 
     /// Returns the tokens it issues, like `PasswordGrantHandler`.
-    #[tracing::instrument(name = "command.refresh_grant", skip_all, err)]
+    #[tracing::instrument(name = "command.refresh_grant", skip_all, err(level = "debug"))]
     pub async fn handle(&self, cmd: RefreshGrant) -> Result<TokenPair, IdentityError> {
         let consumed = self
             .refresh

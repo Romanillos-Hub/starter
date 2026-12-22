@@ -22,7 +22,7 @@ impl DeleteFileHandler {
     /// The record goes now, with the `FileDeleted` event in the same
     /// transaction; the bytes go when the event handler runs (at least once,
     /// retried), so a storage hiccup never leaves a record without bytes.
-    #[tracing::instrument(name = "command.delete_file", skip_all, err,
+    #[tracing::instrument(name = "command.delete_file", skip_all, err(level = "debug"),
         fields(file_id = %cmd.file_id))]
     pub async fn handle(&self, cmd: DeleteFile) -> Result<(), FileError> {
         let actor = cmd.actor;

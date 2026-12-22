@@ -22,7 +22,7 @@ impl GetMeHandler {
 
     /// `None` when the user no longer exists or is disabled: a
     /// still-unexpired token must not reveal their account.
-    #[tracing::instrument(name = "query.get_me", skip_all, err)]
+    #[tracing::instrument(name = "query.get_me", skip_all, err(level = "debug"))]
     pub async fn handle(&self, q: GetMe) -> Result<Option<Me>, IdentityError> {
         Ok(self
             .users

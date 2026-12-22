@@ -33,7 +33,7 @@ impl PublishActivityHandler {
     }
 
     /// Answers the activity as saved.
-    #[tracing::instrument(name = "command.publish_activity", skip_all, err,
+    #[tracing::instrument(name = "command.publish_activity", skip_all, err(level = "debug"),
         fields(activity_id = %cmd.activity_id))]
     pub async fn handle(&self, cmd: PublishActivity) -> Result<Activity, ActivityError> {
         let now = self.clock.now();

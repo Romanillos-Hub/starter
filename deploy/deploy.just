@@ -8,6 +8,14 @@ export SOPS_AGE_KEY_FILE := env("SOPS_AGE_KEY_FILE", home_directory() / ".config
 ship env="production" tag="":
     deploy/ship.sh {{env}} {{tag}}
 
+# go back to the version shipped before (or <tag>), keeping all data; refuses across a migration it cannot run on
+rollback env="production" tag="":
+    deploy/rollback.sh {{env}} {{tag}}
+
+# what `just rollback` would do (changes nothing)
+rollback-plan env="production" tag="":
+    deploy/rollback.sh {{env}} {{tag}} --plan
+
 # edit the encrypted secrets of an environment in $EDITOR
 secrets env="production":
     sops edit deploy/{{env}}.secrets.env
@@ -28,6 +36,7 @@ infra-plan env="production":
 infra-apply env="production":
     python3 -I -B script/bunny-apply.py --apply --env {{env}}
 
-# offline tests of the infra tooling
+# offline tests of the infra and rollback tooling
 infra-test:
     python3 -I -B script/test_bunny_apply.py
+    python3 -I -B script/test_migrations.py
