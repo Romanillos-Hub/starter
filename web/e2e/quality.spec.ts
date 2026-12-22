@@ -36,6 +36,14 @@ async function expectNoA11yViolations(page: Page, where: string) {
   ).toEqual([]);
 }
 
+/** The dialog is open and done fading in: checked mid-fade, its text is
+ * half transparent and fails the contrast check now and then. */
+async function opened(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("opacity", "1");
+}
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`${scheme} scheme`, () => {
     test.use({ colorScheme: scheme });
@@ -66,7 +74,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expectNoA11yViolations(page, "note, just written");
 
       await page.getByRole("button", { name: "Borrar" }).click();
-      await expect(page.getByRole("dialog")).toBeVisible();
+      await opened(page);
       await expectNoA11yViolations(page, "delete dialog");
       await page.keyboard.press("Escape");
 
@@ -129,7 +137,7 @@ for (const scheme of ["light", "dark"] as const) {
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole("button", { name: "Abrir el menú" }).click();
-      await expect(page.getByRole("dialog")).toBeVisible();
+      await opened(page);
       await expectNoA11yViolations(page, "navigation sheet");
     });
 
