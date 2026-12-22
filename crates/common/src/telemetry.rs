@@ -315,8 +315,41 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 /// Apply it LAST, to the fully merged router: the time then includes every
 /// other middleware, and unmatched (404) requests are recorded too. Merging
 /// more routers after layering replaces the layered fallback.
+///
+/// Behind a switch that picks a router itself (one router per host, any
+/// fallback), the route is only known once the inner router has matched:
+/// give each inner router [`route_layer`] so the span and the metrics still
+/// name it.
 pub fn http_layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
     router.layer(middleware::from_fn(track_http))
+}
+
+/// Report the matched route to [`http_layer`] from inside a router that the
+/// outer one reaches through a fallback (see there). Harmless when the
+/// outer router already knows the route.
+pub fn route_layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
+    router.layer(middleware::from_fn(record_route))
+}
+
+/// The route pattern an inner router matched, carried out on the response.
+#[derive(Clone)]
+struct MatchedRoute(String);
+
+async fn record_route(request: Request, next: Next) -> Response {
+    let route = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map(|p| p.as_str().to_owned());
+    if let Some(route) = &route {
+        // The request's span is the current one here: log lines written while
+        // the handler runs carry the route.
+        tracing::Span::current().record("http.route", route.as_str());
+    }
+    let mut response = next.run(request).await;
+    if let Some(route) = route {
+        response.extensions_mut().insert(MatchedRoute(route));
+    }
+    response
 }
 
 async fn track_http(request: Request, next: Next) -> Response {
@@ -324,25 +357,38 @@ async fn track_http(request: Request, next: Next) -> Response {
     let method = request.method().as_str().to_owned();
     // The route PATTERN (`/bookings/{id}/confirm`), never the raw path:
     // ids in metric labels would create one time series per booking.
-    let route = request
+    let known = request
         .extensions()
         .get::<MatchedPath>()
-        .map_or_else(|| "unmatched".to_owned(), |p| p.as_str().to_owned());
+        .map(|p| p.as_str().to_owned());
 
     let span = tracing::info_span!(
         "http.request",
-        otel.name = %format!("{method} {route}"),
+        otel.name = tracing::field::Empty,
         otel.kind = "server",
         http.request.method = %method,
-        http.route = %route,
+        http.route = tracing::field::Empty,
         http.response.status_code = tracing::field::Empty,
     );
+    if let Some(route) = &known {
+        span.record("http.route", route.as_str());
+    }
     // Continue the caller's trace if it sent a W3C `traceparent` header.
     let _ = span.set_parent(extract_context(&HeaderCarrier(request.headers())));
 
     let response = next.run(request).instrument(span.clone()).await;
 
+    let route = known
+        .or_else(|| {
+            response
+                .extensions()
+                .get::<MatchedRoute>()
+                .map(|r| r.0.clone())
+        })
+        .unwrap_or_else(|| "unmatched".to_owned());
     let status = response.status().as_u16();
+    span.record("http.route", route.as_str());
+    span.record("otel.name", format!("{method} {route}"));
     span.record("http.response.status_code", status);
     if let Some(m) = metrics() {
         if status == 429 {
@@ -447,5 +493,41 @@ impl Extractor for StringCarrier {
     }
     fn keys(&self) -> Vec<&str> {
         vec!["traceparent"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use tower::ServiceExt as _;
+
+    use super::*;
+
+    /// What the host switch does: route the request with a router of its own.
+    fn behind_a_switch(inner: Router) -> Router {
+        Router::new()
+            .fallback(move |request: Request| async move { inner.oneshot(request).await.unwrap() })
+    }
+
+    async fn route_of(router: Router, uri: &str) -> Option<String> {
+        let response = router
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        response
+            .extensions()
+            .get::<MatchedRoute>()
+            .map(|r| r.0.clone())
+    }
+
+    #[tokio::test]
+    async fn a_router_behind_a_switch_names_its_route() {
+        let api = Router::new().route("/notes/{id}", get(|| async { "note" }));
+        let inner = route_layer(Router::new().nest("/api", api));
+        assert_eq!(
+            route_of(behind_a_switch(inner.clone()), "/api/notes/1").await,
+            Some("/api/notes/{id}".to_owned())
+        );
+        assert_eq!(route_of(behind_a_switch(inner), "/nothing").await, None);
     }
 }

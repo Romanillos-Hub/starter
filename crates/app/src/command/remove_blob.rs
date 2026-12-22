@@ -23,7 +23,7 @@ impl RemoveBlobHandler {
 
     /// Idempotent: removing what is already gone is not an error, so a
     /// redelivered event is harmless.
-    #[tracing::instrument(name = "command.remove_blob", skip_all, err,
+    #[tracing::instrument(name = "command.remove_blob", skip_all, err(level = "debug"),
         fields(file_id = %cmd.file_id, blob_id = %cmd.blob))]
     pub async fn handle(&self, cmd: RemoveBlob) -> Result<(), FileError> {
         let key = blob_key(cmd.file_id, cmd.blob)?;

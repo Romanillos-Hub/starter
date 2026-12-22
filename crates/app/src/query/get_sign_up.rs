@@ -32,7 +32,7 @@ impl GetSignUpHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.get_sign_up", skip_all, err,
+    #[tracing::instrument(name = "query.get_sign_up", skip_all, err(level = "debug"),
         fields(sign_up_id = %q.sign_up_id))]
     pub async fn handle(&self, q: GetSignUp) -> Result<SignUpView, ActivityError> {
         let id = q.sign_up_id;

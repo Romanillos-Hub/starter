@@ -19,7 +19,7 @@ impl ListFilesHandler {
         Self { read_model }
     }
 
-    #[tracing::instrument(name = "query.list_files", skip_all, err)]
+    #[tracing::instrument(name = "query.list_files", skip_all, err(level = "debug"))]
     pub async fn handle(&self, q: ListFiles) -> Result<Page<FileView>, FileError> {
         self.read_model.visible_to(&q.actor, q.page).await
     }

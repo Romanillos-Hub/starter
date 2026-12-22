@@ -71,6 +71,9 @@ type inside is the file name in CamelCase.
 
 See `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and `SECURITY.md`. There is no
 hosted CI: `just check && just test` is it, and `just ship` runs both.
+`just rollback` goes back to the version shipped before, keeping every row
+written since; it refuses across a migration that version cannot run on
+(marked `-- rollback: blocks`, which `just check` asks for).
 `just infra-plan` and `just infra-apply` bring the bunny.net account in line
 with `deploy/bunny.toml`.
 

@@ -19,7 +19,7 @@ impl ListOrganizationsHandler {
         Self { organizations_read }
     }
 
-    #[tracing::instrument(name = "query.list_organizations", skip_all, err)]
+    #[tracing::instrument(name = "query.list_organizations", skip_all, err(level = "debug"))]
     pub async fn handle(
         &self,
         q: ListOrganizations,

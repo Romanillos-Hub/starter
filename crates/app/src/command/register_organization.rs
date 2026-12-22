@@ -35,7 +35,7 @@ impl RegisterOrganizationHandler {
     }
 
     /// Answers the organization as saved. Its manager is whoever registers it.
-    #[tracing::instrument(name = "command.register_organization", skip_all, err,
+    #[tracing::instrument(name = "command.register_organization", skip_all, err(level = "debug"),
         fields(organization_id = %cmd.organization_id))]
     pub async fn handle(
         &self,

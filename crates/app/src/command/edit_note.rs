@@ -26,7 +26,7 @@ impl EditNoteHandler {
     }
 
     /// Answers the note as saved.
-    #[tracing::instrument(name = "command.edit_note", skip_all, err,
+    #[tracing::instrument(name = "command.edit_note", skip_all, err(level = "debug"),
         fields(note_id = %cmd.note_id))]
     pub async fn handle(&self, cmd: EditNote) -> Result<Note, NoteError> {
         // Read the clock before the transaction: the closure does no I/O.

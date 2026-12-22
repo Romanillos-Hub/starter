@@ -28,7 +28,7 @@ impl GetMembershipHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.get_membership", skip_all, err,
+    #[tracing::instrument(name = "query.get_membership", skip_all, err(level = "debug"),
         fields(membership_id = %q.membership_id))]
     pub async fn handle(&self, q: GetMembership) -> Result<MembershipView, OrganizationError> {
         let id = q.membership_id;

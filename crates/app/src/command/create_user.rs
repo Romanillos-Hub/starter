@@ -28,7 +28,7 @@ impl CreateUserHandler {
         Self { users, hasher }
     }
 
-    #[tracing::instrument(name = "command.create_user", skip_all, err,
+    #[tracing::instrument(name = "command.create_user", skip_all, err(level = "debug"),
         fields(user_id = %cmd.id))]
     pub async fn handle(&self, cmd: CreateUser) -> Result<(), IdentityError> {
         let hash = hash_off_thread(&self.hasher, cmd.password).await?;
