@@ -55,6 +55,8 @@ pub struct DbConfig {
     // db:libsql:begin
     /// `DATABASE_AUTH_TOKEN`: bearer token for libSQL. Secret, never logged.
     pub auth_token: Option<String>,
+    /// `DATABASE_HTTP2`: offer HTTP/2 to the libSQL server.
+    pub http2: bool,
     // db:libsql:end
     // db:sqlite:begin
     /// The SQLite file used when `url` is unset.
@@ -68,6 +70,7 @@ impl DbConfig {
             url: url.map(str::to_owned),
             // db:libsql:begin
             auth_token: None,
+            http2: true,
             // db:libsql:end
             // db:sqlite:begin
             default_sqlite_file: "./data/app.db".into(),
@@ -79,6 +82,12 @@ impl DbConfig {
     #[must_use]
     pub fn with_auth_token(mut self, token: Option<&str>) -> Self {
         self.auth_token = token.map(str::to_owned);
+        self
+    }
+
+    #[must_use]
+    pub fn with_http2(mut self, http2: bool) -> Self {
+        self.http2 = http2;
         self
     }
     // db:libsql:end
@@ -120,14 +129,30 @@ pub async fn connect(config: &DbConfig) -> Result<Db, BoxError> {
         .iter()
         .any(|p| url.starts_with(p))
     {
-        let db = db::connect_libsql(url, config.auth_token.as_deref()).await?;
+        let db = db::connect_libsql(url, config.auth_token.as_deref(), config.http2).await?;
         // Neither the URL nor the token is logged.
-        tracing::info!(backend = "libsql", "database ready");
+        tracing::info!(
+            backend = "libsql",
+            http_version = http_version(&db),
+            "database ready"
+        );
         return Ok(Db::Libsql(db));
     }
     // db:libsql:end
     Err(format!("DATABASE_URL must start with {}", SCHEMES.join(", ")).into())
 }
+
+// db:libsql:begin
+/// The HTTP version the server negotiated: 2, or 1 for HTTP/1.1 (what the
+/// client speaks when it was not told to offer HTTP/2, so it reports none).
+fn http_version(db: &libsql::Database) -> u64 {
+    if db.stats().and_then(|s| s.http2) == Some(true) {
+        2
+    } else {
+        1
+    }
+}
+// db:libsql:end
 
 // db:sqlite:begin
 async fn connect_default_sqlite(file: &std::path::Path) -> Result<Db, BoxError> {
@@ -171,6 +196,13 @@ impl Db {
                     move || u32::try_from(slots(&p).0).unwrap_or(u32::MAX),
                     move || slots(&q).1,
                 );
+                let db = db.clone();
+                let _ = telemetry
+                    .meter()
+                    .u64_observable_gauge("hub.db.http.version")
+                    .with_description("HTTP version spoken to the database: 2, or 1 for HTTP/1.1")
+                    .with_callback(move |observer| observer.observe(http_version(&db), &[]))
+                    .build();
             } // db:libsql:end
         }
     }
@@ -220,3 +252,34 @@ impl common::health::HealthCheck for DbHealth {
         Ok(())
     }
 }
+
+// db:libsql:begin
+#[cfg(test)]
+mod tests {
+    use common::telemetry::{TelemetryConfig, init};
+
+    use super::*;
+
+    /// A local libsql-server has no TLS, so no HTTP/2 to negotiate: the
+    /// metric says so even with the setting on.
+    #[tokio::test]
+    async fn metrics_name_the_http_version_spoken_to_libsql() {
+        let Ok(url) = std::env::var("LIBSQL_TEST_URL") else {
+            eprintln!("LIBSQL_TEST_URL not set: skipping libSQL test");
+            return;
+        };
+        let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
+        let expected = if url.starts_with("http://") { "1" } else { "2" };
+        let config = DbConfig::new(Some(&url)).with_auth_token(token.as_deref());
+        let db = connect(&config).await.unwrap();
+        let telemetry = init(&TelemetryConfig::from_lookup("starter", |_| None)).unwrap();
+        db.observe(&telemetry);
+        let metrics = telemetry.render_metrics();
+        let line = metrics
+            .lines()
+            .find(|l| l.starts_with("hub_db_http_version"))
+            .expect("the gauge is there");
+        assert_eq!(line.rsplit(' ').next(), Some(expected), "{line}");
+    }
+}
+// db:libsql:end
