@@ -36,10 +36,11 @@ s3 = true
 # db:sqlite:enable s3 = true
 
 # Custom hostnames of the app's endpoint (its pull zone), taken from the
-# host part of these variables. DNS is yours (CNAME to the endpoint's
-# address); free certificates are requested once DNS points at it.
+# host part of these variables (several in one: separated by commas). DNS is
+# yours (CNAME to the endpoint's address); free certificates are requested
+# once DNS points at it.
 [hostnames]
-from_env = ["APP_URL", "SITE_URL"]
+from_env = ["DEPLOY_HOSTNAMES", "APP_URL", "SITE_URL"]
 # Pull zone settings the service needs: the container must see the visitor's
 # Host, and the cache must keep one entry per host (hub-devops bunny.md).
 forward_host_header = true

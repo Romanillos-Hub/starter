@@ -133,6 +133,15 @@ class PlanTests(unittest.TestCase):
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
         self.assertEqual(f.writes(), [("POST", "/pullzone/7", {"EnableHostnameVary": True})])
 
+    def test_a_variable_may_hold_several_hostnames(self):
+        cfg = {"hostnames": {"from_env": ["DEPLOY_HOSTNAMES", "APP_URL"]}}
+        def wanted(**env):
+            p = ba.plan_infra(FakeBunny(), cfg, {"DEPLOY_SERVICE": "demo", **env}, "production")
+            return [a.what for a in p.pending if "hostname" in a.what]
+        self.assertEqual(wanted(DEPLOY_HOSTNAMES="api.demo.org, admin.demo.org", APP_URL="https://api.demo.org"),
+                         ["hostname api.demo.org", "hostname admin.demo.org"])
+        self.assertEqual(wanted(DEPLOY_HOSTNAMES=""), [])
+
     def test_s3_zone_is_created_with_s3_on(self):
         f = FakeBunny()
         ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)

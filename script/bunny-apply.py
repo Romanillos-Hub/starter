@@ -212,9 +212,10 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
     if hn:
         wanted = []
         for var in hn.get("from_env", []):
-            h = host_of(env.get(var, ""))
-            if h and h not in wanted:
-                wanted.append(h)
+            for address in env.get(var, "").split(","):  # one, or several
+                h = host_of(address.strip())
+                if h and h not in wanted:
+                    wanted.append(h)
         wanted += [h for h in hn.get("extra", []) if h not in wanted]
         if app is None:
             if wanted:
