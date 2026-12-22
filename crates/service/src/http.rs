@@ -83,7 +83,14 @@ pub async fn router(service: &Service) -> anyhow::Result<Router> {
             .merge(config.rate_limit.layer(site.forms))
             .merge(health::router(health));
         let app = router.merge(config.rate_limit.layer(site_api(hosts)));
-        by_host(hosts.clone(), site, app, operations)
+        // Each host's router names its own route: the host switch is a
+        // fallback, so the outer layer cannot see which route matched.
+        by_host(
+            hosts.clone(),
+            telemetry::route_layer(site),
+            telemetry::route_layer(app),
+            telemetry::route_layer(operations),
+        )
     } else {
         tracing::warn!("SITE_URL and APP_URL are not set; serving only the app, on every host");
         router

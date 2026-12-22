@@ -42,7 +42,7 @@ impl ListActivitiesHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.list_activities", skip_all, err)]
+    #[tracing::instrument(name = "query.list_activities", skip_all, err(level = "debug"))]
     pub async fn handle(&self, q: ListActivities) -> Result<ActivityList, ActivityError> {
         let member = self.organizations.member(q.organization, &q.actor).await?;
         let page = self

@@ -28,7 +28,7 @@ impl GetOrganizationHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.get_organization", skip_all, err,
+    #[tracing::instrument(name = "query.get_organization", skip_all, err(level = "debug"),
         fields(organization_id = %q.organization_id))]
     pub async fn handle(&self, q: GetOrganization) -> Result<OrganizationView, OrganizationError> {
         let member = self

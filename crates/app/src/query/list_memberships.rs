@@ -30,7 +30,7 @@ impl ListMembershipsHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.list_memberships", skip_all, err)]
+    #[tracing::instrument(name = "query.list_memberships", skip_all, err(level = "debug"))]
     pub async fn handle(
         &self,
         q: ListMemberships,

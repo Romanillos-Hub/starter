@@ -22,7 +22,7 @@ impl RevokeHandler {
         Self { refresh }
     }
 
-    #[tracing::instrument(name = "command.revoke", skip_all, err)]
+    #[tracing::instrument(name = "command.revoke", skip_all, err(level = "debug"))]
     pub async fn handle(&self, cmd: Revoke) -> Result<(), IdentityError> {
         self.refresh
             .revoke_family(&hash_token(&cmd.refresh_token))

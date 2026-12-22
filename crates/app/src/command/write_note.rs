@@ -26,7 +26,7 @@ impl WriteNoteHandler {
     }
 
     /// Answers the note as saved.
-    #[tracing::instrument(name = "command.write_note", skip_all, err,
+    #[tracing::instrument(name = "command.write_note", skip_all, err(level = "debug"),
         fields(note_id = %cmd.note_id))]
     pub async fn handle(&self, cmd: WriteNote) -> Result<Note, NoteError> {
         let (note, events) = Note::write(

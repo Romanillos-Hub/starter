@@ -33,7 +33,7 @@ impl BootstrapAdminHandler {
     /// Idempotent: an existing user (admin or not) is left exactly as it is,
     /// and its password is never reset. Returns whether a user was created
     /// (the one thing this command tells: the caller logs it).
-    #[tracing::instrument(name = "command.bootstrap_admin", skip_all, err)]
+    #[tracing::instrument(name = "command.bootstrap_admin", skip_all, err(level = "debug"))]
     pub async fn handle(&self, cmd: BootstrapAdmin) -> Result<bool, IdentityError> {
         if self.users.by_email(&cmd.email).await?.is_some() {
             return Ok(false);

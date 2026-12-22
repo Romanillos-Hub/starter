@@ -51,7 +51,7 @@ impl ListSignUpsHandler {
         }
     }
 
-    #[tracing::instrument(name = "query.list_sign_ups", skip_all, err)]
+    #[tracing::instrument(name = "query.list_sign_ups", skip_all, err(level = "debug"))]
     pub async fn handle(&self, q: ListSignUps) -> Result<SignUpList, ActivityError> {
         let page = match q.activity {
             Some(id) => {

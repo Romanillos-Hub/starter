@@ -42,7 +42,7 @@ impl ReplaceFileHandler {
     /// transaction, and the old object is removed by an event handler
     /// (`FileReplaced`). Nobody can ever load a record whose bytes are gone.
     /// Answers the file as saved.
-    #[tracing::instrument(name = "command.replace_file", skip_all, err,
+    #[tracing::instrument(name = "command.replace_file", skip_all, err(level = "debug"),
         fields(file_id = %cmd.file_id, size = cmd.bytes.len()))]
     pub async fn handle(&self, cmd: ReplaceFile) -> Result<StoredFile, FileError> {
         let ReplaceFile {
