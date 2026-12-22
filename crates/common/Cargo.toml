@@ -84,6 +84,10 @@ required-features = ["db"]
 [[test]]
 name = "libsql_migrate"
 required-features = ["db"]
+
+[[test]]
+name = "libsql_http2"
+required-features = ["db"]
 # db:libsql:end
 
 [lints]

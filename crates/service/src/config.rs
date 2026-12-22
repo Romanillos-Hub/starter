@@ -69,7 +69,8 @@ impl Serve {
 pub struct Config {
     /// `SERVE`: the units this process runs.
     pub serve: Serve,
-    /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` for libSQL). Holds secrets.
+    /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` and `DATABASE_HTTP2` for
+    /// libSQL). Holds secrets.
     pub database: db::DbConfig,
     pub http_addr: SocketAddr,
     pub telemetry: TelemetryConfig,
@@ -187,7 +188,9 @@ impl Config {
                     .into(),
             );
         }
-        let database = database.with_auth_token(auth_token.as_deref());
+        let database = database
+            .with_auth_token(auth_token.as_deref())
+            .with_http2(env.bool("DATABASE_HTTP2", true)?);
         // db:libsql:end
         // db:sqlite:begin
         let database = database.with_default_sqlite_file(format!("./data/{SERVICE}.db"));
@@ -411,6 +414,16 @@ mod tests {
         let e = error(&[("DATABASE_AUTH_TOKEN", "tok-secret")]);
         assert!(e.contains("DATABASE_AUTH_TOKEN"), "{e}");
         assert!(!e.contains("tok-secret"), "{e}");
+    }
+
+    #[test]
+    fn libsql_is_offered_http2_unless_switched_off() {
+        assert!(config(&[]).unwrap().database.http2);
+        for (value, http2) in [("", true), ("true", true), ("false", false), ("0", false)] {
+            let c = config(&[("DATABASE_HTTP2", value)]).unwrap();
+            assert_eq!(c.database.http2, http2, "{value:?}");
+        }
+        assert!(error(&[("DATABASE_HTTP2", "h2")]).contains("DATABASE_HTTP2"));
     }
     // db:libsql:end
 
