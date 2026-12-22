@@ -7,6 +7,8 @@ Run: python3 -I script/test_bunny_apply.py
 import importlib.util
 import io
 import contextlib
+import shutil
+import subprocess
 import tempfile
 import sys
 import tomllib
@@ -34,7 +36,24 @@ s3 = true
 from_env = ["APP_URL", "SITE_URL"]
 forward_host_header = true
 vary_cache_by_hostname = true
+[[edge_rule]]
+description = "API responses are private"
+url = "*/api/*"
+response_header = "Cache-Control"
+value = "private, no-store"
 """
+
+ADD_RULE = "/pullzone/7/edgerules/addOrUpdate"
+
+
+def stored_rule(**changes):
+    """The wanted rule as bunny gives it back."""
+    return {
+        "Guid": "g-1", "ActionType": 5, "ActionParameter1": "Cache-Control", "ActionParameter2": "private, no-store",
+        "ActionParameter3": None, "ExtraActions": [], "TriggerMatchingType": 0, "Enabled": True, "OrderIndex": 1,
+        "Triggers": [{"Type": 0, "PatternMatches": ["*/api/*"], "PatternMatchingType": 0, "Parameter1": None}],
+        "Description": "written by hand", "ReadOnly": False, **changes,
+    }
 
 ENV = {
     "DEPLOY_SERVICE": "demo", "DEPLOY_BUNNY_DATABASE": "demo-prod", "DEPLOY_BUNNY_REGION": "ES", "DEPLOY_BUNNY_API_KEY": "k",
@@ -45,12 +64,13 @@ ENV = {
 class FakeBunny:
     """Just enough of bunny's API to be asked and changed; records every call."""
 
-    def __init__(self, app=True, zones=(), databases=(), hostnames=("demo-1.bunny.run",), vary=False):
+    def __init__(self, app=True, zones=(), databases=(), hostnames=("demo-1.bunny.run",), vary=False, rules=()):
         self.calls = []
         self.app = app
         self.zones = list(zones)
         self.databases = list(databases)
-        self.pull = {"Id": 7, "Hostnames": [{"Value": h} for h in hostnames], "AddHostHeader": True, "EnableHostnameVary": vary}
+        self.pull = {"Id": 7, "Hostnames": [{"Value": h} for h in hostnames], "AddHostHeader": True, "EnableHostnameVary": vary,
+                     "EdgeRules": list(rules)}
 
     def request(self, method, url, body=None):
         self.calls.append((method, url.replace("https://api.bunny.net", ""), body))
@@ -74,6 +94,10 @@ class FakeBunny:
             return self.pull
         if method == "POST" and path == "/pullzone/7/addHostname":
             self.pull["Hostnames"].append({"Value": body["Hostname"]})
+            return None
+        if method == "POST" and path == ADD_RULE:
+            assert "Guid" not in body, "a Guid would change a rule that is there"
+            self.pull["EdgeRules"].append({"Guid": f"g-{len(self.pull['EdgeRules']) + 1}", **body})
             return None
         if method == "POST" and path == "/pullzone/7":
             self.pull.update(body)
@@ -122,16 +146,77 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(len(f.writes()), before)
 
     def test_apply_creates_only_what_is_missing(self):
-        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org"], vary=True)
+        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org"], vary=True,
+                      rules=[stored_rule()])
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
         self.assertEqual(f.writes(), [("POST", "/pullzone/7/addHostname", {"Hostname": "app.demo.org"})])
 
     def test_drift_needs_the_flag(self):
-        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"])
+        f = FakeBunny(zones=["demo-files"], databases=["demo-prod"], hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"],
+                      rules=[stored_rule()])
         ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
         self.assertEqual(f.writes(), [])
         ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
         self.assertEqual(f.writes(), [("POST", "/pullzone/7", {"EnableHostnameVary": True})])
+
+    def in_place(self, *rules):
+        """An account that lacks at most the edge rule."""
+        return FakeBunny(zones=["demo-files"], databases=["demo-prod"], vary=True, rules=rules,
+                         hostnames=["demo-1.bunny.run", "demo.org", "app.demo.org"])
+
+    def test_a_missing_edge_rule_is_added_once_and_the_others_stay(self):
+        others = [
+            stored_rule(Guid="g-7", ActionType=4),
+            stored_rule(Guid="g-8", ActionParameter1="X-Robots-Tag"),
+            stored_rule(Guid="g-9", Triggers=[{"Type": 0, "PatternMatches": ["*/assets/*"], "PatternMatchingType": 0}]),
+            stored_rule(Guid="g-10", TriggerMatchingType=2),
+        ]
+        f = self.in_place(*others)
+        p = plan(f)
+        self.assertEqual([(a.kind, a.what) for a in p.pending], [("create", "edge rule Cache-Control on */api/*")])
+        self.assertIn("+ edge rule Cache-Control on */api/*: set to 'private, no-store'", ba.render(p))
+        self.assertEqual(f.writes(), [])
+        for _ in range(2):
+            ba.apply_plan(plan(f), fix_drift=False, out=lambda *_: None)
+        self.assertEqual(f.writes(), [("POST", ADD_RULE, {
+            "ActionType": 5, "ActionParameter1": "Cache-Control", "ActionParameter2": "private, no-store",
+            "Triggers": [{"Type": 0, "PatternMatches": ["*/api/*"], "PatternMatchingType": 0}],
+            "TriggerMatchingType": 0, "Enabled": True, "Description": "API responses are private"})])
+        self.assertEqual(f.pull["EdgeRules"][:4], others)
+        self.assertEqual(plan(f).pending, [])
+
+    def test_a_rule_made_by_hand_is_recognised(self):
+        for rule in (stored_rule(), stored_rule(ActionParameter1="cache-control", Description=None)):
+            self.assertEqual(plan(self.in_place(rule)).pending, [])
+
+    def test_a_rule_that_says_something_else_is_shown_and_never_written(self):
+        for rule in (stored_rule(ActionParameter2="no-cache"), stored_rule(Enabled=False)):
+            f = self.in_place(rule)
+            self.assertEqual([a.kind for a in plan(f).pending], ["drift"])
+            self.assertIn("dashboard", ba.render(plan(f)))
+            ba.apply_plan(plan(f), fix_drift=True, out=lambda *_: None)
+            self.assertEqual(f.writes(), [])
+
+    def test_a_zone_without_its_rules_is_not_read_as_a_zone_with_none(self):
+        f = self.in_place()
+        f.pull["EdgeRules"] = None
+        self.assertEqual([a.kind for a in plan(f).pending], ["create"])
+        del f.pull["EdgeRules"]
+        with self.assertRaisesRegex(ba.ApiError, "edge rules"):
+            plan(f)
+
+    def test_edge_rules_need_the_app(self):
+        p = plan(FakeBunny(app=False))
+        self.assertTrue(any(a.what == "edge rules" and "just ship" in a.detail for a in p.actions))
+
+    def test_the_projects_own_file_is_valid(self):
+        cfg = tomllib.loads((HERE.parent / "deploy" / "bunny.toml").read_text())
+        rule = ba.edge_rule(cfg["edge_rule"][0])
+        self.assertEqual(rule["Triggers"][0]["PatternMatches"], ["*/api/*"])
+        self.assertEqual((rule["ActionType"], rule["ActionParameter1"], rule["ActionParameter2"]),
+                         (5, "Cache-Control", "private, no-store"))
+        with self.assertRaisesRegex(ValueError, "response_header"):
+            ba.edge_rule({"url": "*/api/*", "value": "x"})
 
     def test_a_variable_may_hold_several_hostnames(self):
         cfg = {"hostnames": {"from_env": ["DEPLOY_HOSTNAMES", "APP_URL"]}}
@@ -193,6 +278,21 @@ class CliTests(unittest.TestCase):
         code, out = self.run_cli("--plan", fake=f)
         self.assertEqual(code, 0)
         self.assertIn("matches", out)
+
+
+class DeployFilesTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("just"), "just is not installed")
+    def test_the_recipe_passes_its_arguments_on(self):
+        for given, expected in (([], "--env production"), (["staging", "--fix-drift"], "--env staging --fix-drift")):
+            r = subprocess.run(["just", "--dry-run", "infra-apply", *given], cwd=HERE.parent, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(r.stderr.strip().endswith(f"--apply {expected}"), r.stderr)
+
+    def test_the_list_of_secrets_names_both_halves_of_the_first_admin(self):
+        text = (HERE.parent / "deploy" / "production.env").read_text()
+        secrets = text.split("# In deploy/production.secrets.env (encrypted):")[1]
+        for name in ("BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD"):
+            self.assertIn(name, secrets)
 
 
 class EnvAndErrorTests(unittest.TestCase):
