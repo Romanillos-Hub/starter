@@ -162,6 +162,9 @@ async fn public_writes_have_a_limit_per_address_that_reads_do_not_spend() {
     // Making up a token is no way around it.
     let made_up = write(ana, Some("Bearer made-up")).await;
     assert_eq!(made_up.status(), StatusCode::TOO_MANY_REQUESTS);
+    // The path split in two routers is still one: any other method is a 405.
+    let put = w.call(Method::PUT, eva, None).await;
+    assert_eq!(put.status(), StatusCode::METHOD_NOT_ALLOWED);
     // Others may still write, and everyone read.
     assert_eq!(write(eva, None).await.status(), StatusCode::CREATED);
     for _ in 0..5 {
