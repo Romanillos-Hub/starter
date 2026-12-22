@@ -30,7 +30,7 @@ impl FromRef<HttpState> for Arc<dyn Authenticator> {
     }
 }
 
-/// `public_write_limit`: `PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE`, for
+/// `public_write_limit`: `PUBLIC_WRITE_RATE_LIMIT_*`, for
 /// `public_writes` only.
 pub fn router(
     app: Arc<Application>,

@@ -78,7 +78,7 @@ pub struct Config {
     pub metrics_token: Option<String>,
     pub rate_limit: RateLimit,
     pub auth_rate_limit: RateLimit,
-    /// `PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE`: what people may write without
+    /// `PUBLIC_WRITE_RATE_LIMIT_*`: what people may write without
     /// signing in. One budget per address for all of it.
     pub public_write_rate_limit: RateLimit,
     /// `false`: `AUTH_ISSUER` is unset and `auth_issuer` is a localhost
@@ -142,10 +142,10 @@ impl Config {
             10,
             client_ip_header.as_deref(),
         )?;
-        let public_write_rate_limit = RateLimit::from_env_value(
-            "PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE",
-            get("PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE").as_deref(),
-            10,
+        let public_write_rate_limit = RateLimit::bucket_from_env(
+            "PUBLIC_WRITE_RATE_LIMIT",
+            get,
+            (10, 6),
             client_ip_header.as_deref(),
         )?;
 
@@ -482,7 +482,8 @@ mod tests {
             ("METRICS_ENABLED", "yes please"),
             ("RATE_LIMIT_PER_MINUTE", "lots"),
             ("AUTH_RATE_LIMIT_PER_MINUTE", "1.5"),
-            ("PUBLIC_WRITE_RATE_LIMIT_PER_MINUTE", "few"),
+            ("PUBLIC_WRITE_RATE_LIMIT_BURST", "few"),
+            ("PUBLIC_WRITE_RATE_LIMIT_REFILL_SECONDS", "0"),
             ("DEFAULT_LOCALE", "spanish"),
             ("DATABASE_URL", "mysql://user:secret@db/x"),
         ] {
