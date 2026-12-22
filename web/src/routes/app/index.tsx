@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ActivityIcon,
   FolderIcon,
+  // kind:site:begin
   GlobeIcon,
+  // kind:site:end
   MailIcon,
   NotebookTextIcon,
   RocketIcon,
@@ -11,7 +13,9 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { HomeScreen, type TourItem } from "@/features/shell/HomeScreen";
+// kind:site:begin
 import { useSiteUrl } from "@/features/site/useSiteUrl";
+// kind:site:end
 import { buttonVariants } from "@/ui/button";
 
 export const Route = createFileRoute("/app/")({ component: Home });
@@ -20,7 +24,9 @@ export const Route = createFileRoute("/app/")({ component: Home });
 function Home() {
   const { t } = useTranslation();
   const small = buttonVariants({ variant: "outline", size: "sm" });
+  // kind:site:begin
   const siteUrl = useSiteUrl();
+  // kind:site:end
   const items: TourItem[] = [
     {
       id: "notes",
@@ -58,7 +64,8 @@ function Home() {
         </Link>
       ),
     },
-    // Only when the project has a public site (--kind site).
+    // kind:site:begin
+    // Unless SITE_URL is unset.
     ...(siteUrl
       ? [
           {
@@ -75,6 +82,7 @@ function Home() {
           },
         ]
       : []),
+    // kind:site:end
     {
       id: "account",
       icon: UserRoundCogIcon,
