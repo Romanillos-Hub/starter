@@ -2,7 +2,6 @@
 use app::query::GetFileContent;
 use axum::{
     extract::{Path, State},
-    http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
 use common::{
@@ -50,14 +49,7 @@ pub(super) async fn handle(
             claims.disposition,
         ))
     };
-    match served.await {
-        Ok(response) => response,
-        Err(e) => {
-            let mut response = ApiError::from(e).into_response();
-            response
-                .headers_mut()
-                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            response
-        }
-    }
+    served
+        .await
+        .unwrap_or_else(|e| ApiError::from(e).into_response())
 }

@@ -45,7 +45,7 @@ mod http {
     use serde::Serialize;
 
     use super::{DomainError, ErrorKind};
-    use crate::jsonapi::MEDIA_TYPE;
+    use crate::jsonapi::{MEDIA_TYPE, NOT_STORED};
 
     /// A refusal: one or more error objects and the status they answer with.
     #[derive(Debug)]
@@ -176,8 +176,13 @@ mod http {
                 errors: self.errors,
             };
             let body = serde_json::to_vec(&document).expect("an error is plain data");
-            let content_type = HeaderValue::from_static(MEDIA_TYPE);
-            (self.status, [(header::CONTENT_TYPE, content_type)], body).into_response()
+            // Not stored: refusals come from outside `jsonapi::layer` too
+            // (the rate limiter, unknown routes).
+            let headers = [
+                (header::CONTENT_TYPE, HeaderValue::from_static(MEDIA_TYPE)),
+                (header::CACHE_CONTROL, NOT_STORED),
+            ];
+            (self.status, headers, body).into_response()
         }
     }
 
