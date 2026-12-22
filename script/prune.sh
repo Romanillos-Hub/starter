@@ -72,6 +72,9 @@ KIND_PATHS_site=(
   crates/domain/src/contact.rs
   crates/app/src/command/send_contact_message.rs
   crates/app/tests/it/command/send_contact_message.rs
+  api/openapi/site.yaml
+  web/src/api/site.d.ts
+  web/src/features/site
   web/src/site.css
   web/e2e/site.spec.ts
   dev/Caddyfile
