@@ -14,6 +14,6 @@ pub mod note;
 pub mod organization;
 
 pub use common::{
-    auth::{Actor, Role, UserId},
+    auth::{Actor, Role, UserId, Viewer},
     error::{BoxError, DomainError, ErrorKind},
 };
