@@ -10,6 +10,21 @@
 //! project does not keep. Keep the markers when editing.
 use crate::messaging::BoxError;
 
+// db:sqlite,postgres:begin
+/// The embedded migrations, ready to run on a database that a newer version
+/// of the service already migrated further: a rollback runs the previous
+/// image on today's database (hub-devops, shipping). Versions this build
+/// does not know are skipped; a known one that changed or failed still
+/// stops the start.
+macro_rules! migrator {
+    ($dir:literal) => {{
+        let mut migrator = sqlx::migrate!($dir);
+        migrator.set_ignore_missing(true);
+        migrator
+    }};
+}
+// db:sqlite,postgres:end
+
 // db:postgres:begin
 /// A Postgres pool with the migrations applied.
 pub async fn connect_postgres(url: &str) -> Result<sqlx::PgPool, BoxError> {
@@ -17,9 +32,7 @@ pub async fn connect_postgres(url: &str) -> Result<sqlx::PgPool, BoxError> {
         .max_connections(10)
         .connect(url)
         .await?;
-    sqlx::migrate!("../../db/migration/postgres")
-        .run(&pool)
-        .await?;
+    migrator!("../../db/migration/postgres").run(&pool).await?;
     Ok(pool)
 }
 // db:postgres:end
@@ -50,9 +63,7 @@ pub async fn connect_sqlite(
         .max_connections(8)
         .connect_with(options)
         .await?;
-    sqlx::migrate!("../../db/migration/sqlite")
-        .run(&pool)
-        .await?;
+    migrator!("../../db/migration/sqlite").run(&pool).await?;
     Ok(pool)
 }
 // db:sqlite:end

@@ -41,7 +41,7 @@ impl PasswordGrantHandler {
     /// Returns the tokens it issues: the one kind of command that answers
     /// with data, because the tokens exist only in that answer (the store
     /// keeps hashes).
-    #[tracing::instrument(name = "command.password_grant", skip_all, err)]
+    #[tracing::instrument(name = "command.password_grant", skip_all, err(level = "debug"))]
     pub async fn handle(&self, cmd: PasswordGrant) -> Result<TokenPair, IdentityError> {
         // An unparseable email is simply an unknown user.
         let user = match Email::parse(&cmd.username) {

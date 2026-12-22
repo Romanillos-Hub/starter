@@ -74,6 +74,12 @@ tracing-subscriber = { workspace = true, optional = true }
 http-body-util.workspace = true
 tower.workspace = true
 
+# db:sqlite,postgres:begin
+[[test]]
+name = "migrate_rollback"
+required-features = ["db"]
+# db:sqlite,postgres:end
+
 # db:libsql:begin
 [[test]]
 name = "libsql_migrate"

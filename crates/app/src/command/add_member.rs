@@ -40,7 +40,7 @@ impl AddMemberHandler {
     }
 
     /// Answers the membership as saved.
-    #[tracing::instrument(name = "command.add_member", skip_all, err,
+    #[tracing::instrument(name = "command.add_member", skip_all, err(level = "debug"),
         fields(membership_id = %cmd.membership_id))]
     pub async fn handle(&self, cmd: AddMember) -> Result<Membership, OrganizationError> {
         let member = self

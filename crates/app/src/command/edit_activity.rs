@@ -33,7 +33,7 @@ impl EditActivityHandler {
     }
 
     /// Answers the activity as saved.
-    #[tracing::instrument(name = "command.edit_activity", skip_all, err,
+    #[tracing::instrument(name = "command.edit_activity", skip_all, err(level = "debug"),
         fields(activity_id = %cmd.activity_id))]
     pub async fn handle(&self, cmd: EditActivity) -> Result<Activity, ActivityError> {
         let now = self.clock.now();

@@ -27,7 +27,7 @@ impl ReleaseMemberHandler {
         Self { activities, clock }
     }
 
-    #[tracing::instrument(name = "command.release_member", skip_all, err,
+    #[tracing::instrument(name = "command.release_member", skip_all, err(level = "debug"),
         fields(membership = %cmd.membership))]
     pub async fn handle(&self, cmd: ReleaseMember) -> Result<(), ActivityError> {
         let now = self.clock.now();

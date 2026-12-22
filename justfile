@@ -16,7 +16,7 @@ hooks:
     @echo "git hooks enabled: pushing now runs just check"
 
 # Everything that must pass before a change is done.
-check: fmt-check lint deny features toolchain infra-test web-check
+check: fmt-check lint deny features migrations toolchain infra-test web-check
 
 fmt-check:
     cargo fmt --all --check
@@ -35,6 +35,11 @@ deny:
         echo "deny: cargo-deny is not installed, so licences and advisories were NOT checked."
         echo "deny: install it with: cargo install cargo-deny --locked"
     fi
+
+# Every migration that the previous version could not run on says so, so a
+# rollback never crosses it (script/migrations.py).
+migrations:
+    python3 -I -B script/migrations.py check
 
 # Every Dockerfile builds with exactly the Rust of rust-toolchain.toml.
 toolchain:

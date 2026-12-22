@@ -21,7 +21,7 @@ impl GetFileHandler {
         Self { read_model }
     }
 
-    #[tracing::instrument(name = "query.get_file", skip_all, err,
+    #[tracing::instrument(name = "query.get_file", skip_all, err(level = "debug"),
         fields(file_id = %q.file_id))]
     pub async fn handle(&self, q: GetFile) -> Result<FileView, FileError> {
         self.read_model.by_id(q.file_id, &q.actor).await
