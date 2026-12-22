@@ -17,7 +17,7 @@ use std::{
 use axum::{
     Router,
     extract::{ConnectInfo, Request, State},
-    http::{HeaderName, StatusCode, header},
+    http::{HeaderMap, HeaderName, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
@@ -32,6 +32,10 @@ const EXEMPT_PATHS: [&str; 3] = ["/healthz", "/health", "/metrics"];
 /// Above this many tracked clients, idle ones are dropped.
 const SWEEP_THRESHOLD: usize = 10_000;
 
+/// At most one line in the log this often about requests whose address could
+/// not be read: whoever sends them must not be able to fill it.
+const WARN_EVERY: Duration = Duration::from_mins(1);
+
 #[derive(Clone)]
 pub struct RateLimit {
     /// `None` = disabled.
@@ -44,6 +48,8 @@ struct Inner {
     per_second: f64,
     client_ip_header: Option<HeaderName>,
     buckets: Mutex<HashMap<IpAddr, Bucket>>,
+    /// When `WARN_EVERY` last let a line through.
+    warned: Mutex<Option<Instant>>,
 }
 
 struct Bucket {
@@ -100,6 +106,7 @@ impl RateLimit {
                 per_second,
                 client_ip_header,
                 buckets: Mutex::default(),
+                warned: Mutex::default(),
             })),
         })
     }
@@ -239,18 +246,11 @@ async fn enforce(State(limit): State<RateLimit>, request: Request, next: Next) -
 
 fn client_ip(inner: &Inner, request: &Request) -> Option<IpAddr> {
     if let Some(name) = &inner.client_ip_header {
-        // Proxies APPEND to x-forwarded-for, so the last entry is the one
-        // our own proxy wrote; earlier entries are whatever the client sent.
-        return request
-            .headers()
-            .get(name)?
-            .to_str()
-            .ok()?
-            .rsplit(',')
-            .next()?
-            .trim()
-            .parse()
-            .ok();
+        let client = forwarded_ip(request.headers(), name);
+        if client.is_none() {
+            inner.warn_unidentified(name, Instant::now());
+        }
+        return client;
     }
     // Present when the server is started with
     // `into_make_service_with_connect_info::<SocketAddr>()`.
@@ -260,8 +260,47 @@ fn client_ip(inner: &Inner, request: &Request) -> Option<IpAddr> {
         .map(|info| info.0.ip())
 }
 
+/// Proxies APPEND to x-forwarded-for, to the line that came or as a line of
+/// their own, so the last entry of the last line is the one our own proxy
+/// wrote; every other one is whatever the client sent. One that cannot be read
+/// is therefore no address: never the one before it.
+fn forwarded_ip(headers: &HeaderMap, name: &HeaderName) -> Option<IpAddr> {
+    let line = headers.get_all(name).iter().next_back()?;
+    let entry = line.to_str().ok()?.rsplit(',').next()?.trim();
+    // `203.0.113.7` and `2001:db8::1`, or with a port: `203.0.113.7:4711`
+    // and `[2001:db8::1]:4711`.
+    entry
+        .parse()
+        .or_else(|_| entry.parse::<SocketAddr>().map(|address| address.ip()))
+        .ok()
+}
+
+impl Inner {
+    /// Without the header's value, which is somebody's address.
+    fn warn_unidentified(&self, header: &HeaderName, now: Instant) {
+        let mut warned = self.warned.lock().unwrap();
+        if warned.is_none_or(|last| now.saturating_duration_since(last) >= WARN_EVERY) {
+            *warned = Some(now);
+            tracing::warn!(
+                %header,
+                "no client address in the header CLIENT_IP_HEADER names: \
+                 those requests share one rate limit"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
+    use axum::http::HeaderValue;
+    use tracing::{
+        Event, Level, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
     use super::*;
 
     fn ip(s: &str) -> IpAddr {
@@ -390,6 +429,100 @@ mod tests {
             "a typo must not mean unlimited"
         );
         assert!(RateLimit::new(10, Some("not a header")).is_err());
+    }
+
+    fn forwarded(lines: &[&'static str]) -> Request {
+        let mut request = Request::default();
+        for line in lines {
+            let line = HeaderValue::from_static(line);
+            request.headers_mut().append("x-forwarded-for", line);
+        }
+        request
+    }
+
+    #[test]
+    fn the_client_is_the_last_entry_of_the_last_line() {
+        let limit = RateLimit::new(60, Some("X-Forwarded-For")).unwrap();
+        let inner = limit.inner.as_ref().unwrap();
+        for (lines, client) in [
+            (&["203.0.113.7"][..], Some("203.0.113.7")),
+            (&["198.51.100.1, 203.0.113.7"], Some("203.0.113.7")),
+            // The client's own line, and then the proxy's.
+            (&["198.51.100.1", "203.0.113.7"], Some("203.0.113.7")),
+            (
+                &["198.51.100.1, 8.8.8.8", "203.0.113.7:4711"],
+                Some("203.0.113.7"),
+            ),
+            (&["2001:db8::1"], Some("2001:db8::1")),
+            (&["[2001:db8::1]:4711"], Some("2001:db8::1")),
+            // What cannot be read is never replaced by what the client wrote.
+            (&["198.51.100.1", "unknown"], None),
+            (&["198.51.100.1,"], None),
+            (&["198.51.100.1", ""], None),
+            (&[], None),
+        ] {
+            let found = client_ip(inner, &forwarded(lines));
+            assert_eq!(found, client.map(ip), "{lines:?}");
+        }
+    }
+
+    /// Every message and field of the warnings logged while `run` runs.
+    fn warnings(run: impl FnOnce()) -> Vec<String> {
+        #[derive(Clone, Default)]
+        struct Log(Arc<Mutex<Vec<String>>>);
+        struct Line<'a>(&'a mut String);
+        impl Visit for Line<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                let _ = write!(self.0, "{field}={value:?} ");
+            }
+        }
+        impl Subscriber for Log {
+            fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+                *metadata.level() == Level::WARN
+            }
+            fn new_span(&self, _: &Attributes<'_>) -> Id {
+                Id::from_u64(1)
+            }
+            fn record(&self, _: &Id, _: &Record<'_>) {}
+            fn record_follows_from(&self, _: &Id, _: &Id) {}
+            fn event(&self, event: &Event<'_>) {
+                let mut line = String::new();
+                event.record(&mut Line(&mut line));
+                self.0.lock().unwrap().push(line);
+            }
+            fn enter(&self, _: &Id) {}
+            fn exit(&self, _: &Id) {}
+        }
+        let log = Log::default();
+        tracing::subscriber::with_default(log.clone(), run);
+        log.0.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn an_address_that_cannot_be_read_is_logged_now_and_then_and_never_shown() {
+        let limit = RateLimit::new(60, Some("x-forwarded-for")).unwrap();
+        let inner = limit.inner.as_ref().unwrap();
+        let logged = warnings(|| {
+            for _ in 0..1_000 {
+                client_ip(inner, &forwarded(&["198.51.100.1, somebody"]));
+                client_ip(inner, &forwarded(&[]));
+            }
+        });
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert!(logged[0].contains("x-forwarded-for"), "{logged:?}");
+        for private in ["198.51", "somebody"] {
+            assert!(!logged[0].contains(private), "{logged:?}");
+        }
+        let later = Instant::now() + WARN_EVERY;
+        let name = HeaderName::from_static("x-forwarded-for");
+        assert_eq!(warnings(|| inner.warn_unidentified(&name, later)).len(), 1);
+
+        let fine = RateLimit::new(60, Some("x-forwarded-for")).unwrap();
+        let inner = fine.inner.as_ref().unwrap();
+        let logged = warnings(|| {
+            client_ip(inner, &forwarded(&["203.0.113.7"]));
+        });
+        assert!(logged.is_empty(), "{logged:?}");
     }
 
     #[test]
