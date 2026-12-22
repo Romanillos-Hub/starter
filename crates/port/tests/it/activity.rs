@@ -258,6 +258,11 @@ async fn the_list_is_ordered_filtered_and_followed_by_its_links() {
 
     for (wrong, parameter) in [
         ("&sort=places", "sort"),
+        // {"Time": "9999-12-31T23:59:59-23:59"}, which has no UTC form.
+        (
+            "&sort=startsAt&page%5Bafter%5D=eyJzb3J0Ijoic3RhcnRzQXQiLCJrZXkiOnsiVGltZSI6Ijk5OTktMTItMzFUMjM6NTk6NTktMjM6NTkifSwiaWQiOiIwMTliMDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDAifQ",
+            "page[after]",
+        ),
         ("&include=participants", "include"),
         ("&filter%5Bstate%5D=lost", "filter[state]"),
         ("&filter%5Bcolour%5D=red", "filter[colour]"),

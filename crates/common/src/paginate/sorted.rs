@@ -5,7 +5,7 @@ use std::{fmt, str::FromStr};
 
 use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+use time::{OffsetDateTime, UtcOffset};
 use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 use uuid::Uuid;
 
@@ -96,10 +96,22 @@ impl FromStr for SortedCursor {
 
     fn from_str(text: &str) -> Result<Self, ParseCursorError> {
         let json = BASE64_URL_SAFE_NO_PAD.decode(text).ok();
-        json.and_then(|json| serde_json::from_slice(&json).ok())
+        let cursor: Option<Self> = json.and_then(|json| serde_json::from_slice(&json).ok());
+        let mut cursor = cursor.ok_or(ParseCursorError)?;
+        match &mut cursor.key {
+            // The stores compare moments in UTC, and one at the edge of the
+            // calendar in another zone may have no UTC form.
+            SortKey::Time(at) => {
+                *at = at
+                    .checked_to_offset(UtcOffset::UTC)
+                    .filter(|at| (0..=9999).contains(&at.year()))
+                    .ok_or(ParseCursorError)?;
+            }
             // A NUL is the one character a Postgres text cannot hold.
-            .filter(|c: &Self| !matches!(&c.key, SortKey::Text(text) if text.contains('\0')))
-            .ok_or(ParseCursorError)
+            SortKey::Text(text) if text.contains('\0') => return Err(ParseCursorError),
+            SortKey::Text(_) => {}
+        }
+        Ok(cursor)
     }
 }
 
@@ -275,5 +287,18 @@ mod tests {
         for wrong in ["", "2", "e30", nul.as_str()] {
             assert_eq!(wrong.parse::<SortedCursor>(), Err(ParseCursorError));
         }
+        // The stores ask for the moment in UTC, where these are in the years
+        // 10000 and -1.
+        for edge in [
+            datetime!(9999-12-31 23:59:59 -23:59),
+            datetime!(0000-01-01 00:00:00 +23:59),
+        ] {
+            let crafted = cursor("-born", SortKey::Time(edge)).to_string();
+            assert_eq!(crafted.parse::<SortedCursor>(), Err(ParseCursorError));
+        }
+        let elsewhere = cursor("-born", SortKey::Time(datetime!(2026-12-16 11:00 +1)));
+        let read: SortedCursor = elsewhere.to_string().parse().unwrap();
+        assert_eq!(read, elsewhere);
+        assert!(matches!(read.key, SortKey::Time(at) if at.offset().is_utc()));
     }
 }
