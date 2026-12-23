@@ -10,7 +10,8 @@
 #
 #   DEPLOY_BUNNY_API_KEY      account API key (in the encrypted secrets file)
 #   DEPLOY_BUNNY_REGION       region id, e.g. DE (see `bunny.sh regions`)
-#   DEPLOY_BUNNY_REGISTRY_ID  image registry id (see `bunny.sh registries`)
+#   DEPLOY_BUNNY_REGISTRY_ID  image registry id; empty: the account's own for that image,
+#                             or bunny's public one (`bunny.sh registry` says which)
 #   DEPLOY_BUNNY_VOLUME_GB    size of the /data volume, default 1 (can grow, never shrink);
 #                             only with DEPLOY_BACKUP=litestream
 #
@@ -39,10 +40,21 @@ call() {
 app_name() { echo "$SHIP_SERVICE-$SHIP_ENV"; }
 app_id() { call GET "/apps?perPage=1000" | jq -r --arg n "$(app_name)" '[.items[]? | select(.name == $n) | .id][0] // empty'; }
 
+# The registry of the account that holds the image: the one logged in as the
+# image's owner, else the public one of the same host.
+registry_id() {
+  local host owner
+  host=$(sed -nE 's|^([^/]+\.[^/]+)/.*$|\1|p' <<<"$SHIP_IMAGE"); host=${host:-docker.io}
+  owner=$(sed -E 's|^([^/]+\.[^/]+/)?([^/]+)/.*$|\2|' <<<"$SHIP_IMAGE")
+  call GET /registries | jq -r --arg h "$host" --arg o "$owner" '
+    [.items[]? | select(.hostName == $h)] | (map(select(.userName == $o)) + map(select(.isPublic)))[0].id // empty'
+}
+
 # The container definition, as JSON, from the env file ship.sh prepared.
 container_json() { # $1 = include the fields that only exist at creation (true|false)
   local registry namespace name
-  registry=$(get DEPLOY_BUNNY_REGISTRY_ID); [ -n "$registry" ] || die "DEPLOY_BUNNY_REGISTRY_ID is missing (list them with: deploy/targets/bunny.sh registries)"
+  registry=$(get DEPLOY_BUNNY_REGISTRY_ID); registry=${registry:-$(registry_id)}
+  [ -n "$registry" ] || die "no image registry in the account for $SHIP_IMAGE: add it in bunny's dashboard (Image Registries)"
   # docker.io/acme/akela -> namespace acme, name akela
   namespace=$(sed -E 's|^([^/]+\.[^/]+/)?([^/]+)/.*$|\2|' <<<"$SHIP_IMAGE")
   name=${SHIP_IMAGE##*/}
@@ -143,6 +155,7 @@ case ${1:-} in
   status)    id=$(app_id); [ -n "$id" ] || die "no app named $(app_name)"
              call GET "/apps/$id/overview" | jq '{status, desiredInstances, regions: [.regions[]? | {region, status, pods: [.pods[]? | {name, status, message, containers: [.containers[]? | {name, status, image, numberOfRestarts, exitCode, reason}]}]}]}' ;;
   regions)   call GET "/regions?limit=100" | jq -r '.items[]? | "\(.id)\t\(.name)\t\(.group)"' ;;
+  registry)  registry_id ;;
   registries) call GET /registries | jq -r '.items[]? | "\(.id)\t\(.displayName)\t\(.hostName // "")\t\(.userName // "")"' ;;
-  *) echo "usage: $0 deploy|running-tag|url|status|render|regions|registries" >&2; exit 2 ;;
+  *) echo "usage: $0 deploy|running-tag|url|status|render|regions|registry|registries" >&2; exit 2 ;;
 esac
