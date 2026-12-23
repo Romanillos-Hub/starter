@@ -5,8 +5,10 @@
 //! With the `http` feature, the bearer-token side of the hub rule "every API
 //! is an OAuth 2.0 resource server": `JwtAuthenticator` verifies an access
 //! token offline with the issuer's PUBLIC key and `AuthActor` is the
-//! extractor that makes a handler unreachable without one. The port
-//! authenticates; it does not authorize (that is the domain policy's job).
+//! extractor that makes a handler unreachable without one. `AuthViewer` is
+//! its sibling for what anyone may read: no token is a `Viewer::Anonymous`,
+//! a bad one is still a 401. The port authenticates; it does not authorize
+//! (that is the domain policy's job).
 crate::prefixed_id! {
     /// A person's id: the `sub` of their access token.
     pub struct UserId("user");
@@ -40,8 +42,41 @@ pub struct Actor {
     pub role: Role,
 }
 
+/// Who is reading something that people may read without an account. A
+/// repository or read model of such a thing takes a `&Viewer` where a
+/// private one takes an `&Actor`: still a required argument, so the policy
+/// cannot be skipped, and "nobody signed in" is said out loud, never a
+/// `None` that could also mean "not checked". What changes data keeps
+/// taking an `Actor`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Viewer {
+    /// Nobody signed in: sees only what is public.
+    Anonymous,
+    SignedIn(Actor),
+}
+
+impl Viewer {
+    /// The person, if there is one: for rules about their own things.
+    pub fn actor(&self) -> Option<&Actor> {
+        match self {
+            Self::Anonymous => None,
+            Self::SignedIn(actor) => Some(actor),
+        }
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.actor().is_some_and(|actor| actor.role == Role::Admin)
+    }
+}
+
+impl From<Actor> for Viewer {
+    fn from(actor: Actor) -> Self {
+        Self::SignedIn(actor)
+    }
+}
+
 #[cfg(feature = "http")]
-pub use self::http::{AccessClaims, AuthActor, Authenticator, JwtAuthenticator};
+pub use self::http::{AccessClaims, AuthActor, AuthViewer, Authenticator, JwtAuthenticator};
 
 #[cfg(feature = "http")]
 mod http {
@@ -54,7 +89,7 @@ mod http {
     use jsonwebtoken::{Algorithm, DecodingKey, Validation};
     use serde::{Deserialize, Serialize};
 
-    use super::{Actor, Role, UserId};
+    use super::{Actor, Role, UserId, Viewer};
     use crate::error::ApiError;
 
     /// The seam between handlers and the identity provider. Handlers only
@@ -83,6 +118,29 @@ mod http {
                 .await
                 .map(AuthActor)
                 .ok_or_else(ApiError::unauthenticated)
+        }
+    }
+
+    /// Extractor for a `GET` that anyone may call and that answers more to
+    /// some: no `Authorization` header is `Viewer::Anonymous`. One that is
+    /// there but not valid (expired, forged, another scheme, empty) is a
+    /// 401, never anonymous: the client must learn that its session ended
+    /// instead of being shown less without a word.
+    pub struct AuthViewer(pub Viewer);
+
+    impl<S> FromRequestParts<S> for AuthViewer
+    where
+        S: Send + Sync,
+        Arc<dyn Authenticator>: FromRef<S>,
+    {
+        type Rejection = ApiError;
+
+        async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+            if !parts.headers.contains_key(AUTHORIZATION) {
+                return Ok(Self(Viewer::Anonymous));
+            }
+            let AuthActor(actor) = AuthActor::from_request_parts(parts, state).await?;
+            Ok(Self(Viewer::SignedIn(actor)))
         }
     }
 
@@ -156,5 +214,24 @@ mod http {
                 role: Role::from_names(&claims.roles),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_signed_in_admin_is_one() {
+        let person = |role| Actor {
+            id: UserId::generate(),
+            role,
+        };
+        let admin = person(Role::Admin);
+        assert!(Viewer::from(admin).is_admin());
+        assert_eq!(Viewer::from(admin).actor(), Some(&admin));
+        assert!(!Viewer::from(person(Role::Member)).is_admin());
+        assert!(!Viewer::Anonymous.is_admin());
+        assert_eq!(Viewer::Anonymous.actor(), None);
     }
 }

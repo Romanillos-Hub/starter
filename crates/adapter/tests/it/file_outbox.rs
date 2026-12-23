@@ -225,7 +225,7 @@ async fn libsql_unused_content_is_removed_after_delivery() {
         return;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = common::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref(), true)
         .await
         .unwrap();
     let repo = Arc::new(adapter::file::FileLibsqlRepository::new(

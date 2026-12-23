@@ -36,11 +36,22 @@ s3 = true
 # db:sqlite:enable s3 = true
 
 # Custom hostnames of the app's endpoint (its pull zone), taken from the
-# host part of these variables. DNS is yours (CNAME to the endpoint's
-# address); free certificates are requested once DNS points at it.
+# host part of these variables (several in one: separated by commas). DNS is
+# yours (CNAME to the endpoint's address); free certificates are requested
+# once DNS points at it.
 [hostnames]
-from_env = ["APP_URL", "SITE_URL"]
+from_env = ["DEPLOY_HOSTNAMES", "APP_URL", "SITE_URL"]
 # Pull zone settings the service needs: the container must see the visitor's
 # Host, and the cache must keep one entry per host (hub-devops bunny.md).
 forward_host_header = true
 vary_cache_by_hostname = true
+
+# Edge rules of the same pull zone: a header set again on its way out. The
+# server says `private, no-store` under /api, bunny makes it `no-cache`, and a
+# browser could then keep a private answer on disk (hub-devops bunny.md).
+# Apply adds a rule that is missing and never changes one that is there.
+[[edge_rule]]
+description = "API responses are private: never stored by browsers"
+url = "*/api/*"
+response_header = "Cache-Control"
+value = "private, no-store"

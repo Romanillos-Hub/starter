@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use uuid::Uuid;
-
 use crate::{
     password_hasher::{PasswordHasher, verify_off_thread},
     token_issuer::{TokenIssuer, TokenPair},
@@ -54,9 +52,7 @@ impl PasswordGrantHandler {
         let matches = verify_off_thread(&self.hasher, cmd.password, hash).await?;
 
         match user {
-            Some(user) if matches && !user.is_disabled() => {
-                self.issuer.issue(&user, Uuid::now_v7()).await // a new login starts a new family
-            }
+            Some(user) if matches && !user.is_disabled() => self.issuer.issue(&user).await,
             _ => Err(IdentityError::InvalidCredentials),
         }
     }

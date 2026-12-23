@@ -75,7 +75,8 @@ hosted CI: `just check && just test` is it, and `just ship` runs both.
 written since; it refuses across a migration that version cannot run on
 (marked `-- rollback: blocks`, which `just check` asks for).
 `just infra-plan` and `just infra-apply` bring the bunny.net account in line
-with `deploy/bunny.toml`.
+with `deploy/bunny.toml`; settings that differ on what is already there are
+changed only with `just infra-apply production --fix-drift`.
 
 ## License
 

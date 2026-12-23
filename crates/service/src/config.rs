@@ -69,7 +69,8 @@ impl Serve {
 pub struct Config {
     /// `SERVE`: the units this process runs.
     pub serve: Serve,
-    /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` for libSQL). Holds secrets.
+    /// `DATABASE_URL` (+ `DATABASE_AUTH_TOKEN` and `DATABASE_HTTP2` for
+    /// libSQL). Holds secrets.
     pub database: db::DbConfig,
     pub http_addr: SocketAddr,
     pub telemetry: TelemetryConfig,
@@ -77,6 +78,9 @@ pub struct Config {
     pub metrics_token: Option<String>,
     pub rate_limit: RateLimit,
     pub auth_rate_limit: RateLimit,
+    /// `PUBLIC_WRITE_RATE_LIMIT_*`: what people may write without
+    /// signing in. One budget per address for all of it.
+    pub public_write_rate_limit: RateLimit,
     /// `false`: `AUTH_ISSUER` is unset and `auth_issuer` is a localhost
     /// default (logged at `warn`; set it in every deployment).
     pub auth_issuer_set: bool,
@@ -138,6 +142,12 @@ impl Config {
             10,
             client_ip_header.as_deref(),
         )?;
+        let public_write_rate_limit = RateLimit::bucket_from_env(
+            "PUBLIC_WRITE_RATE_LIMIT",
+            get,
+            (10, 6),
+            client_ip_header.as_deref(),
+        )?;
 
         let upload_max_bytes = env.positive(
             "UPLOAD_MAX_BYTES",
@@ -187,7 +197,9 @@ impl Config {
                     .into(),
             );
         }
-        let database = database.with_auth_token(auth_token.as_deref());
+        let database = database
+            .with_auth_token(auth_token.as_deref())
+            .with_http2(env.bool("DATABASE_HTTP2", true)?);
         // db:libsql:end
         // db:sqlite:begin
         let database = database.with_default_sqlite_file(format!("./data/{SERVICE}.db"));
@@ -202,6 +214,7 @@ impl Config {
             metrics_token: get("METRICS_TOKEN"),
             rate_limit,
             auth_rate_limit,
+            public_write_rate_limit,
             auth_issuer_set: auth_issuer.is_some(),
             auth_issuer: auth_issuer
                 .unwrap_or_else(|| format!("http://localhost:{}", http_addr.port())),
@@ -332,6 +345,7 @@ mod tests {
         assert!(c.bootstrap_admin.is_none());
         assert!(c.metrics_enabled);
         assert!(c.rate_limit.is_enabled() && c.auth_rate_limit.is_enabled());
+        assert!(c.public_write_rate_limit.is_enabled());
         assert_eq!(c.default_locale.as_str(), "es");
         assert!(c.s3.is_none());
         assert_eq!(c.upload_max_bytes, 10 * 1024 * 1024);
@@ -412,6 +426,16 @@ mod tests {
         assert!(e.contains("DATABASE_AUTH_TOKEN"), "{e}");
         assert!(!e.contains("tok-secret"), "{e}");
     }
+
+    #[test]
+    fn libsql_is_offered_http2_unless_switched_off() {
+        assert!(config(&[]).unwrap().database.http2);
+        for (value, http2) in [("", true), ("true", true), ("false", false), ("0", false)] {
+            let c = config(&[("DATABASE_HTTP2", value)]).unwrap();
+            assert_eq!(c.database.http2, http2, "{value:?}");
+        }
+        assert!(error(&[("DATABASE_HTTP2", "h2")]).contains("DATABASE_HTTP2"));
+    }
     // db:libsql:end
 
     #[test]
@@ -458,6 +482,8 @@ mod tests {
             ("METRICS_ENABLED", "yes please"),
             ("RATE_LIMIT_PER_MINUTE", "lots"),
             ("AUTH_RATE_LIMIT_PER_MINUTE", "1.5"),
+            ("PUBLIC_WRITE_RATE_LIMIT_BURST", "few"),
+            ("PUBLIC_WRITE_RATE_LIMIT_REFILL_SECONDS", "0"),
             ("DEFAULT_LOCALE", "spanish"),
             ("DATABASE_URL", "mysql://user:secret@db/x"),
         ] {

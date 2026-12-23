@@ -21,6 +21,8 @@ mod negotiation;
 mod parameters;
 mod request;
 
+use axum::http::HeaderValue;
+
 pub use self::{
     document::{
         Document, Identifier, NoRelationships, NothingIncluded, PageLinks, Resource, ToMany, ToOne,
@@ -31,6 +33,9 @@ pub use self::{
 };
 
 pub const MEDIA_TYPE: &str = "application/vnd.api+json";
+
+/// `Cache-Control` of an answer that may depend on who asks.
+pub(crate) const NOT_STORED: HeaderValue = HeaderValue::from_static("private, no-store");
 
 /// A kind of resource: one constant per kind, next to its wire type.
 #[derive(Debug, Clone, Copy)]

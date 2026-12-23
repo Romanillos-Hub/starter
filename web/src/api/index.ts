@@ -11,7 +11,9 @@ import type { paths as MembershipsPaths } from "./membership";
 import type { paths as NotesPaths } from "./note";
 import type { paths as OrganizationsPaths } from "./organization";
 import type { paths as SignUpsPaths } from "./sign_up";
+// kind:site:begin
 import type { paths as SitePaths } from "./site";
+// kind:site:end
 import { createUploader } from "./upload";
 
 export { session } from "./browser-session";
@@ -29,6 +31,8 @@ export const organizationsApi = createApiClient<OrganizationsPaths>(session);
 export const membershipsApi = createApiClient<MembershipsPaths>(session);
 export const activitiesApi = createApiClient<ActivitiesPaths>(session);
 export const signUpsApi = createApiClient<SignUpsPaths>(session);
+// kind:site:begin
 export const siteApi = createApiClient<SitePaths>(session);
+// kind:site:end
 /** Multipart uploads with progress, under the same token rules as the clients. */
 export const upload = createUploader(session);

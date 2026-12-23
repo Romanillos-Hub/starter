@@ -477,7 +477,11 @@ async fn get_me(w: &World, authorization: Option<&str>) -> (StatusCode, serde_js
     // The real JSON API router, as the server nests it, over memory adapters.
     let auth = JwtAuthenticator::new(w.public_key_pem.as_bytes(), ISSUER, AUDIENCE).unwrap();
     let files = FileHttpConfig::new(LinkSigner::derive(b"k", "files"), DEFAULT_MAX_UPLOAD_BYTES);
-    let app = axum::Router::new().nest("/api", router(w.app.clone(), Arc::new(auth), files));
+    let no_limit = common::rate_limit::RateLimit::new(0, None).unwrap();
+    let app = axum::Router::new().nest(
+        "/api",
+        router(w.app.clone(), Arc::new(auth), files, &no_limit),
+    );
     let mut req = Request::builder().uri("/api/me");
     if let Some(value) = authorization {
         req = req.header(header::AUTHORIZATION, value);
