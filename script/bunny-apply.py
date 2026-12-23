@@ -345,7 +345,8 @@ def plan_address(plan: Plan, app: dict, env: dict[str, str], record: Save) -> No
         for key in empty:
             record(key, url)
 
-    plan.add("create", f"address {url}", f"{' and '.join(empty)}, into the settings file: commit it and ship again", run)
+    then = "commit it and ship again" if "AUTH_ISSUER" in empty else "commit it"
+    plan.add("create", f"address {url}", f"{' and '.join(empty)}, into the settings file: {then}", run)
 
 
 def plan_credentials(plan: Plan, http: Any, env: dict[str, str], name: str, save: Save) -> None:
