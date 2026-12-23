@@ -25,27 +25,33 @@ storage_region = "eu-west-1"  # where the data rests; the ids are in GET /databa
 
 # File uploads. S3 compatibility can only be switched on when a zone is
 # created, so apply creates it with it on. Region: main storage region code.
+# `keys`: the secrets that get the zone's S3 keys when they are empty.
 [[storage_zone]]
 name_env = "S3_BUCKET"
 region = "DE"
 s3 = true
+keys = ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]
 
 # db:sqlite:enable # Litestream backups of SQLite (BACKUP_S3_*).
 # db:sqlite:enable [[storage_zone]]
 # db:sqlite:enable name_env = "BACKUP_S3_BUCKET"
 # db:sqlite:enable region = "DE"
 # db:sqlite:enable s3 = true
+# db:sqlite:enable keys = ["BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY"]
 
 # Custom hostnames of the app's endpoint (its pull zone), taken from the
 # host part of these variables (several in one: separated by commas). DNS is
-# yours (CNAME to the endpoint's address); free certificates are requested
-# once DNS points at it.
+# yours (the plan says which CNAME); apply again once it points there, and it
+# asks for the free certificate.
 [hostnames]
 from_env = ["DEPLOY_HOSTNAMES", "APP_URL", "SITE_URL"]
 # Pull zone settings the service needs: the container must see the visitor's
 # Host, and the cache must keep one entry per host (hub-devops bunny.md).
 forward_host_header = true
 vary_cache_by_hostname = true
+# http:// answers with a redirect to https://. `true`, or the list of the
+# hostnames that do it, when an old address must keep answering on http.
+force_ssl = true
 
 # Edge rules of the same pull zone: a header set again on its way out. The
 # server says `private, no-store` under /api, bunny makes it `no-cache`, and a
