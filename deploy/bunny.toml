@@ -14,8 +14,9 @@
 region_env = "DEPLOY_BUNNY_REGION"
 
 # db:libsql:begin
-# Bunny Database (libSQL). DATABASE_URL and DATABASE_AUTH_TOKEN, from its
-# Connect tab, go in the secrets file. Same region as the app.
+# Bunny Database (libSQL). Apply also writes its DATABASE_URL and a
+# DATABASE_AUTH_TOKEN in the secrets file when they are empty. Same region as
+# the app.
 [database]
 name_env = "DEPLOY_BUNNY_DATABASE"
 region_env = "DEPLOY_BUNNY_REGION"
