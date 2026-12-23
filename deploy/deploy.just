@@ -32,7 +32,7 @@ restore-drill env="production":
 infra-plan env="production":
     python3 -I -B script/bunny-apply.py --plan --env {{env}}
 
-# create what deploy/bunny.toml declares and the account lacks (never deletes); `just infra-apply production --fix-drift` also changes the settings that differ
+# create what deploy/bunny.toml declares and the account lacks (never deletes), and fill the database's empty secrets; `just infra-apply production --fix-drift` also changes the settings that differ
 infra-apply env="production" *args:
     python3 -I -B script/bunny-apply.py --apply --env {{env}} {{args}}
 
