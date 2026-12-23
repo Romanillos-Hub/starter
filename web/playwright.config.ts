@@ -40,6 +40,7 @@ const server = (port: number, db: string, extra: Record<string, string> = {}) =>
     // kind:site:end
     RATE_LIMIT_PER_MINUTE: "0",
     AUTH_RATE_LIMIT_PER_MINUTE: "0",
+    PUBLIC_WRITE_RATE_LIMIT_BURST: "0",
     LOG_LEVEL: "warn",
     ...extra,
   },

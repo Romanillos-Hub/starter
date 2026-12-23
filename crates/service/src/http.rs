@@ -77,10 +77,12 @@ pub async fn router(service: &Service) -> anyhow::Result<Router> {
             ),
             SendContactMessage::new(mailer, config.contact_to.clone()),
         )?;
-        // The rate limit on the forms only: a page load is many requests.
+        // The rate limits on the forms only: a page load is many requests.
+        // A form is a write nobody signs in for: the strict limit too.
+        let forms = config.public_write_rate_limit.layer(site.forms);
         let site = site
             .pages
-            .merge(config.rate_limit.layer(site.forms))
+            .merge(config.rate_limit.layer(forms))
             .merge(health::router(health));
         let app = router.merge(config.rate_limit.layer(site_api(hosts)));
         // Each host's router names its own route: the host switch is a
@@ -131,7 +133,12 @@ async fn app_router(service: &Service, operations: Router) -> anyhow::Result<Rou
     let api = Router::new()
         .nest(
             "/api",
-            port::http::router(app.clone(), auth.authenticator.clone(), files),
+            port::http::router(
+                app.clone(),
+                auth.authenticator.clone(),
+                files,
+                &config.public_write_rate_limit,
+            ),
         )
         .merge(
             config
@@ -163,6 +170,10 @@ mod tests {
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
 
+    // kind:site:begin
+    use port::site::host::Hosts;
+    // kind:site:end
+
     use super::*;
 
     async fn status(router: &Router, uri: &str) -> StatusCode {
@@ -189,6 +200,64 @@ mod tests {
         assert_eq!(status(&router, "/api/me").await, StatusCode::UNAUTHORIZED);
         service.close().await;
     }
+
+    /// No CDN may keep for everyone what one person was answered.
+    #[tokio::test]
+    async fn an_api_answer_is_never_stored() {
+        let Some((service, _dir)) = Service::for_test() else {
+            return;
+        };
+        let router = router(&service).await.unwrap();
+        let bearer = bearer(&service).await;
+        for path in ["/api/me", "/api/notes"] {
+            let request = Request::get(path)
+                .header(header::AUTHORIZATION, &bearer)
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let cache = &response.headers()[header::CACHE_CONTROL];
+            assert_eq!(cache, "private, no-store", "{path}");
+        }
+        service.close().await;
+    }
+
+    // kind:site:begin
+    /// The contact form is a write nobody signs in for.
+    #[tokio::test]
+    async fn the_contact_form_is_under_the_strict_limit_and_its_page_is_not() {
+        let settings = |config: &mut crate::config::Config| {
+            config.hosts =
+                Some(Hosts::new("https://example.org", "https://app.example.org").unwrap());
+            config.public_write_rate_limit = RateLimit::new(2, None).unwrap();
+        };
+        let Some((service, _dir)) = Service::for_test_with(settings) else {
+            return;
+        };
+        let router = router(&service).await.unwrap();
+        let contact = |method: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri("/contacto")
+                .header(header::HOST, "example.org")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "token=&name=Ana&email=ana%40example.es&message=Hola",
+                ))
+                .unwrap();
+            let router = router.clone();
+            async move { router.oneshot(request).await.unwrap().status() }
+        };
+        // No valid token: shown again, and counted all the same.
+        assert_eq!(contact("POST").await, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(contact("POST").await, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(contact("POST").await, StatusCode::TOO_MANY_REQUESTS);
+        for _ in 0..5 {
+            assert_eq!(contact("GET").await, StatusCode::OK);
+        }
+        service.close().await;
+    }
+    // kind:site:end
 
     /// A member, signed in: the value of their `Authorization` header.
     async fn bearer(service: &Service) -> String {
@@ -266,9 +335,11 @@ mod tests {
             let request = request.body(Body::from(body.to_owned())).unwrap();
             let response = router.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status().as_u16(), status, "{method} {path} {code}");
+            let headers = response.headers();
+            assert_eq!(headers[header::CONTENT_TYPE], MEDIA_TYPE, "{code}");
             assert_eq!(
-                response.headers()[header::CONTENT_TYPE],
-                MEDIA_TYPE,
+                headers[header::CACHE_CONTROL],
+                "private, no-store",
                 "{code}"
             );
             if status == 405 {

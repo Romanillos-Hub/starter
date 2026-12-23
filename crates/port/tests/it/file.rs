@@ -127,7 +127,11 @@ impl World {
             DEFAULT_MAX_UPLOAD_BYTES,
         )
         .with_clock(move || clock.load(Ordering::SeqCst));
-        let app = Router::new().nest("/api", router(application.clone(), Arc::new(auth), config));
+        let no_limit = common::rate_limit::RateLimit::new(0, None).unwrap();
+        let app = Router::new().nest(
+            "/api",
+            router(application.clone(), Arc::new(auth), config, &no_limit),
+        );
         dirs.push(dir);
         Self {
             app,
@@ -746,7 +750,7 @@ async fn a_link_works_for_one_file_unchanged_and_until_it_expires() {
     let (status, headers, body) = w.open(&link).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(slug(&json(&body)), Some("file-link-expired"));
-    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
 }
 
 // scenario: files / El archivo de otra persona no existe para mí

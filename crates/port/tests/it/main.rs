@@ -7,6 +7,7 @@ mod identity;
 mod membership;
 mod note;
 mod organization;
+mod public_access;
 // kind:site:begin
 mod site;
 // kind:site:end

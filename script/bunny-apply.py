@@ -6,7 +6,7 @@
 
 Idempotent: a second --apply finds nothing to do. It only creates. Settings
 that differ on an existing pull zone are reported, and changed only with
---fix-drift. The Magic Containers app is created by `just ship`, so here it is
+--fix-drift. An edge rule that is there is never changed. The Magic Containers app is created by `just ship`, so here it is
 only looked up (hostnames need it).
 
 Names and regions come from deploy/<env>.env, the API key from
@@ -161,6 +161,61 @@ def host_of(url: str) -> str:
     return urllib.parse.urlparse(url if "//" in url else "//" + url).hostname or ""
 
 
+SET_RESPONSE_HEADER = 5  # EdgeRuleActionType; 4 is "Block Request"
+MATCH_URL = 0  # TriggerTypes
+MATCH_ANY = 0  # PatternMatchingTypes and TriggerMatchingTypes
+
+
+def edge_rule(cfg: dict) -> dict:
+    """One [[edge_rule]] of bunny.toml as bunny's EdgeRuleV2Model. Without a
+    Guid, so bunny makes a new rule; without an OrderIndex, so it runs last."""
+    url, header, value_ = (cfg.get(k) for k in ("url", "response_header", "value"))
+    if not (url and header and value_):
+        raise ValueError("an [[edge_rule]] of bunny.toml needs 'url', 'response_header' and 'value'")
+    return {
+        "ActionType": SET_RESPONSE_HEADER, "ActionParameter1": header, "ActionParameter2": value_,
+        "Triggers": [{"Type": MATCH_URL, "PatternMatches": [url], "PatternMatchingType": MATCH_ANY}],
+        "TriggerMatchingType": MATCH_ANY, "Enabled": True, "Description": cfg.get("description", ""),
+    }
+
+
+def same_place(rule: dict, wanted: dict) -> bool:
+    """Whether a rule of the pull zone sets the wanted header on exactly the
+    wanted addresses, whatever its value and description are."""
+    triggers = rule.get("Triggers") or []
+    return (
+        rule.get("ActionType") == SET_RESPONSE_HEADER
+        and (rule.get("ActionParameter1") or "").strip().lower() == wanted["ActionParameter1"].lower()
+        and len(triggers) == 1
+        and triggers[0].get("Type") == MATCH_URL
+        and triggers[0].get("PatternMatches") == wanted["Triggers"][0]["PatternMatches"]
+        # "Match None" is the opposite; with one pattern, any and all are the same.
+        and triggers[0].get("PatternMatchingType") != 2
+        and rule.get("TriggerMatchingType") != 2
+    )
+
+
+def plan_edge_rules(plan: Plan, http: Any, rules: list[dict], zone: dict) -> None:
+    """Adds the rules that are missing. A rule that is there is somebody's
+    decision: one that says something else is shown, and never written."""
+    if rules and "EdgeRules" not in zone:
+        raise ApiError("the pull zone came without its edge rules: not adding any")
+    existing = zone.get("EdgeRules") or []  # bunny documents null as possible: no rules
+    for rule in rules:
+        body = edge_rule(rule)
+        header, wanted = body["ActionParameter1"], body["ActionParameter2"]
+        what = f"edge rule {header} on {rule['url']}"
+        there = [r for r in existing if same_place(r, body)]
+        if not there:
+            plan.add("create", what, f"set to '{wanted}' on pull zone {zone['Id']}",
+                     lambda body=body: http.request("POST", f"{CORE}/pullzone/{zone['Id']}/edgerules/addOrUpdate", body))
+        elif all(r.get("Enabled") and r.get("ActionParameter2") == wanted for r in there):
+            plan.add("note", what, "exists", changes=False)
+        else:
+            says = "; ".join(f"'{r.get('ActionParameter2')}'" + ("" if r.get("Enabled") else " (disabled)") for r in there)
+            plan.add("drift", what, f"is {says}, not '{wanted}': change it in bunny's dashboard, this script does not")
+
+
 def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan:
     plan = Plan()
 
@@ -207,18 +262,22 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
             plan.add("create", f"database {name}", f"region {region}, stored in {storage}",
                      lambda body=body: http.request("POST", f"{DB}/databases", body))
 
-    # --- hostnames of the app's pull zone --------------------------------------
-    hn = cfg.get("hostnames")
-    if hn:
+    # --- the app's pull zone: hostnames, settings and edge rules ----------------
+    hn = cfg.get("hostnames", {})
+    rules = cfg.get("edge_rule", [])
+    if hn or rules:
         wanted = []
         for var in hn.get("from_env", []):
-            h = host_of(env.get(var, ""))
-            if h and h not in wanted:
-                wanted.append(h)
+            for address in env.get(var, "").split(","):  # one, or several
+                h = host_of(address.strip())
+                if h and h not in wanted:
+                    wanted.append(h)
         wanted += [h for h in hn.get("extra", []) if h not in wanted]
         if app is None:
             if wanted:
                 plan.add("note", "hostnames", f"{', '.join(wanted)}: need the app first (run `just ship`)", changes=False)
+            if rules:
+                plan.add("note", "edge rules", f"{len(rules)}: need the app first (run `just ship`)", changes=False)
         else:
             full = http.request("GET", f"{MC}/apps/{app['id']}")
             # By id: bunny's pull zone list leaves out the zones of Magic Containers.
@@ -226,7 +285,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
                             for e in t.get("endpoints") or [] if e.get("type") == "cdn" and e.get("pullZoneId")), None)
             zone = http.request("GET", f"{CORE}/pullzone/{zone_id}") if zone_id else None
             if zone is None:
-                plan.add("note", "hostnames", "the app's pull zone was not found yet", changes=False)
+                plan.add("note", "hostnames and edge rules", "the app's pull zone was not found yet", changes=False)
             else:
                 zid = zone["Id"]
                 have = {h.get("Value") for h in zone.get("Hostnames") or []}
@@ -248,6 +307,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
                              lambda diff=diff: http.request("POST", f"{CORE}/pullzone/{zid}", diff))
                 elif settings:
                     plan.add("note", f"pull zone {zid} settings", "as wanted", changes=False)
+                plan_edge_rules(plan, http, rules, zone)
     return plan
 
 

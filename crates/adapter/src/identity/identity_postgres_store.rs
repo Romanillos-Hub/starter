@@ -1,11 +1,11 @@
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use domain::{
     UserId,
     identity::{
-        Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User,
-        UserStore,
+        Consumed, Email, IdentityError, Locale, NextRefreshToken, RefreshRecord, RefreshStore,
+        RoleName, User, UserStore,
     },
 };
 
@@ -121,13 +121,19 @@ impl RefreshStore for IdentityPostgresStore {
         Ok(())
     }
 
-    async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError> {
-        // FOR UPDATE locks the row, so two refreshes with the same token
-        // cannot both see it as unused.
+    async fn rotate(
+        &self,
+        token_hash: &[u8],
+        next: &NextRefreshToken,
+        now: i64,
+    ) -> Result<Consumed, IdentityError> {
         let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
+        lock_tokens_of_its_user(&mut tx, token_hash).await?;
+        // A statement of its own, after the lock: it sees what the one that
+        // held it before did.
         let row: Option<(Uuid, Uuid, i64, Option<i64>)> = sqlx::query_as(
             "SELECT family, user_id, expires_at, used_at FROM identity_refresh_tokens
-              WHERE token_hash = $1 FOR UPDATE",
+              WHERE token_hash = $1",
         )
         .bind(token_hash)
         .fetch_optional(&mut *tx)
@@ -154,6 +160,17 @@ impl RefreshStore for IdentityPostgresStore {
                 .execute(&mut *tx)
                 .await
                 .map_err(IdentityError::infra)?;
+                sqlx::query(
+                    "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
+                     VALUES ($1, $2, $3, $4)",
+                )
+                .bind(&next.token_hash)
+                .bind(family)
+                .bind(user_id)
+                .bind(next.expires_at)
+                .execute(&mut *tx)
+                .await
+                .map_err(IdentityError::infra)?;
                 Consumed::Rotated {
                     user_id: UserId::from_uuid(user_id),
                     family,
@@ -165,25 +182,51 @@ impl RefreshStore for IdentityPostgresStore {
     }
 
     async fn revoke_user(&self, user_id: UserId) -> Result<(), IdentityError> {
-        sqlx::query("DELETE FROM identity_refresh_tokens WHERE user_id = $1")
+        let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
+        sqlx::query("SELECT 1 FROM identity_users WHERE id = $1 FOR NO KEY UPDATE")
             .bind(user_id.as_uuid())
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(IdentityError::infra)?;
-        Ok(())
+        sqlx::query("DELETE FROM identity_refresh_tokens WHERE user_id = $1")
+            .bind(user_id.as_uuid())
+            .execute(&mut *tx)
+            .await
+            .map_err(IdentityError::infra)?;
+        tx.commit().await.map_err(IdentityError::infra)
     }
 
     async fn revoke_family(&self, token_hash: &[u8]) -> Result<(), IdentityError> {
-        // One statement, so it is atomic on its own. The same family delete
-        // that `consume` runs when it detects reuse.
+        let mut tx = self.pool.begin().await.map_err(IdentityError::infra)?;
+        lock_tokens_of_its_user(&mut tx, token_hash).await?;
         sqlx::query(
             "DELETE FROM identity_refresh_tokens WHERE family IN
                (SELECT family FROM identity_refresh_tokens WHERE token_hash = $1)",
         )
         .bind(token_hash)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(IdentityError::infra)?;
-        Ok(())
+        tx.commit().await.map_err(IdentityError::infra)
     }
+}
+
+/// Rotations and revocations of one user's tokens take turns, on the user's
+/// row. Locking the token is not enough: a `DELETE` of its family does not see
+/// the token a rotation is inserting, and would leave it alive. `NO KEY`, so
+/// that a login elsewhere (an insert that refers to the user) does not wait.
+async fn lock_tokens_of_its_user(
+    tx: &mut Transaction<'_, Postgres>,
+    token_hash: &[u8],
+) -> Result<(), IdentityError> {
+    sqlx::query(
+        "SELECT 1 FROM identity_users WHERE id =
+           (SELECT user_id FROM identity_refresh_tokens WHERE token_hash = $1)
+         FOR NO KEY UPDATE",
+    )
+    .bind(token_hash)
+    .execute(&mut **tx)
+    .await
+    .map_err(IdentityError::infra)?;
+    Ok(())
 }

@@ -2,7 +2,10 @@ use std::{collections::HashMap, sync::Mutex};
 
 use domain::{
     UserId,
-    identity::{Consumed, Email, IdentityError, RefreshRecord, RefreshStore, User, UserStore},
+    identity::{
+        Consumed, Email, IdentityError, NextRefreshToken, RefreshRecord, RefreshStore, User,
+        UserStore,
+    },
 };
 
 #[derive(Default)]
@@ -53,7 +56,12 @@ impl RefreshStore for IdentityMemoryStore {
         Ok(())
     }
 
-    async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError> {
+    async fn rotate(
+        &self,
+        token_hash: &[u8],
+        next: &NextRefreshToken,
+        now: i64,
+    ) -> Result<Consumed, IdentityError> {
         let mut state = self.state.lock().unwrap();
         let Some((record, used)) = state.tokens.get_mut(token_hash) else {
             return Ok(Consumed::Unknown);
@@ -67,10 +75,15 @@ impl RefreshStore for IdentityMemoryStore {
             return Ok(Consumed::Unknown);
         }
         *used = true;
-        Ok(Consumed::Rotated {
-            user_id: record.user_id,
-            family: record.family,
-        })
+        let (user_id, family) = (record.user_id, record.family);
+        let next = RefreshRecord {
+            token_hash: next.token_hash.clone(),
+            family,
+            user_id,
+            expires_at: next.expires_at,
+        };
+        state.tokens.insert(next.token_hash.clone(), (next, false));
+        Ok(Consumed::Rotated { user_id, family })
     }
 
     async fn revoke_user(&self, user_id: UserId) -> Result<(), IdentityError> {

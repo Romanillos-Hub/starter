@@ -19,7 +19,7 @@ use std::{
 use axum::{
     Router,
     extract::{MatchedPath, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
@@ -81,6 +81,25 @@ impl TelemetryConfig {
     }
 }
 
+/// The upper bounds of the histograms' buckets, in seconds like what they
+/// record. The library's own are meant for milliseconds: every request would
+/// fall in the first one, and a percentile would mean nothing. A project's own
+/// histogram in seconds needs `with_boundaries` too.
+///
+/// OpenTelemetry's for `http.server.request.duration`.
+const REQUEST_SECONDS: [f64; 14] = [
+    0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
+];
+/// A handler may also send an email or call somebody else's API.
+const HANDLER_SECONDS: [f64; 12] = [
+    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 10.0, 30.0, 60.0,
+];
+/// From an event handled at once to one that waited for days. 300 is where the
+/// `EventLagHigh` alert starts (hub-devops): it needs a bound of its own.
+const LAG_SECONDS: [f64; 12] = [
+    0.05, 0.1, 0.5, 1.0, 5.0, 15.0, 60.0, 300.0, 900.0, 3_600.0, 21_600.0, 86_400.0,
+];
+
 /// The instruments common records. Projects add their own business metrics
 /// with `telemetry.meter()`; keep attribute values low-cardinality (a route
 /// pattern or handler name, never an id or an email).
@@ -137,16 +156,19 @@ pub fn init(config: &TelemetryConfig) -> Result<Arc<Telemetry>, BoxError> {
             .f64_histogram("http.server.request.duration")
             .with_unit("s")
             .with_description("Duration of HTTP requests by method, route and status")
+            .with_boundaries(REQUEST_SECONDS.to_vec())
             .build(),
         event_duration: meter
             .f64_histogram("hub.event.handle.duration")
             .with_unit("s")
             .with_description("Time one event handler took for one event, by handler and outcome")
+            .with_boundaries(HANDLER_SECONDS.to_vec())
             .build(),
         event_lag: meter
             .f64_histogram("hub.event.lag")
             .with_unit("s")
             .with_description("Age of an event when its handler finished: the backlog signal")
+            .with_boundaries(LAG_SECONDS.to_vec())
             .build(),
         event_retries: meter
             .u64_counter("hub.event.retries")
@@ -352,9 +374,20 @@ async fn record_route(request: Request, next: Next) -> Response {
     response
 }
 
+/// The method as a label. Whoever sends a request may invent one, and each
+/// would be a time series forever: what is not a known method is `_OTHER`, as
+/// OpenTelemetry names it.
+fn method_label(method: &Method) -> &'static str {
+    const KNOWN: [&str; 9] = [
+        "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT",
+    ];
+    let known = KNOWN.into_iter().find(|known| *known == method.as_str());
+    known.unwrap_or("_OTHER")
+}
+
 async fn track_http(request: Request, next: Next) -> Response {
     let started = Instant::now();
-    let method = request.method().as_str().to_owned();
+    let method = method_label(request.method());
     // The route PATTERN (`/bookings/{id}/confirm`), never the raw path:
     // ids in metric labels would create one time series per booking.
     let known = request
@@ -366,7 +399,7 @@ async fn track_http(request: Request, next: Next) -> Response {
         "http.request",
         otel.name = tracing::field::Empty,
         otel.kind = "server",
-        http.request.method = %method,
+        http.request.method = method,
         http.route = tracing::field::Empty,
         http.response.status_code = tracing::field::Empty,
     );
@@ -529,5 +562,53 @@ mod tests {
             Some("/api/notes/{id}".to_owned())
         );
         assert_eq!(route_of(behind_a_switch(inner), "/nothing").await, None);
+    }
+
+    #[tokio::test]
+    async fn the_metrics_have_buckets_in_seconds_and_no_invented_method() {
+        let config = TelemetryConfig::from_lookup("test", |_| None);
+        let telemetry = init(&config).unwrap();
+        let router = http_layer(Router::new().route("/measured", get(|| async { "" })));
+        for method in ["GET", "BREW", "get", "X-1", "X-2"] {
+            let request = Request::builder().method(method).uri("/measured");
+            let request = request.body(Body::empty()).unwrap();
+            router.clone().oneshot(request).await.unwrap();
+        }
+        let third = Duration::from_millis(300);
+        record_event_handled("measured", "done", third, Some(third));
+
+        let metrics = telemetry.render_metrics();
+        let lines = |name: &str| {
+            let of = metrics.lines().filter(|line| line.starts_with(name));
+            of.filter(|line| line.contains("measured"))
+                .collect::<Vec<_>>()
+        };
+        let bounds = |name: &str| {
+            let of = lines(&format!("{name}_bucket"));
+            let bound = |line: &str| {
+                let from = line.split_once("le=\"").unwrap().1;
+                from.split_once('"').unwrap().0.parse::<f64>().unwrap()
+            };
+            let mut all: Vec<f64> = of.into_iter().map(bound).collect();
+            all.sort_by(f64::total_cmp);
+            all.dedup();
+            assert_eq!(all.pop(), Some(f64::INFINITY));
+            all
+        };
+        assert_eq!(
+            bounds("http_server_request_duration_seconds"),
+            REQUEST_SECONDS
+        );
+        assert_eq!(bounds("hub_event_handle_duration_seconds"), HANDLER_SECONDS);
+        assert_eq!(bounds("hub_event_lag_seconds"), LAG_SECONDS);
+
+        let counts = lines("http_server_request_duration_seconds_count");
+        let of = |method: &str| {
+            let label = format!("http_request_method=\"{method}\"");
+            let mut found = counts.iter().filter(|line| line.contains(&label));
+            found.next().map(|line| line.rsplit_once(' ').unwrap().1)
+        };
+        assert_eq!(counts.len(), 2, "{counts:#?}");
+        assert_eq!((of("GET"), of("_OTHER")), (Some("1"), Some("4")));
     }
 }

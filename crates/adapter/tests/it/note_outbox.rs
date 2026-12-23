@@ -164,7 +164,7 @@ async fn libsql_note_events_reach_the_handler_once() {
         return;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = common::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref(), true)
         .await
         .unwrap();
     let repo = Arc::new(adapter::note::NoteLibsqlRepository::new(

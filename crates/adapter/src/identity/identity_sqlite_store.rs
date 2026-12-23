@@ -4,8 +4,8 @@ use uuid::Uuid;
 use domain::{
     UserId,
     identity::{
-        Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User,
-        UserStore,
+        Consumed, Email, IdentityError, Locale, NextRefreshToken, RefreshRecord, RefreshStore,
+        RoleName, User, UserStore,
     },
 };
 
@@ -125,9 +125,15 @@ impl RefreshStore for IdentitySqliteStore {
         Ok(())
     }
 
-    async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError> {
+    async fn rotate(
+        &self,
+        token_hash: &[u8],
+        next: &NextRefreshToken,
+        now: i64,
+    ) -> Result<Consumed, IdentityError> {
         // The write lock is taken before reading, so two refreshes with the
-        // same token cannot both see it as unused.
+        // same token cannot both see it as unused, and nobody revokes the
+        // family between the reading and the new token.
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
@@ -160,6 +166,17 @@ impl RefreshStore for IdentitySqliteStore {
                     .execute(&mut *tx)
                     .await
                     .map_err(IdentityError::infra)?;
+                sqlx::query(
+                    "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
+                     VALUES (?, ?, ?, ?)",
+                )
+                .bind(&next.token_hash)
+                .bind(family)
+                .bind(user_id)
+                .bind(next.expires_at)
+                .execute(&mut *tx)
+                .await
+                .map_err(IdentityError::infra)?;
                 Consumed::Rotated {
                     user_id: UserId::from_uuid(user_id),
                     family,
@@ -181,7 +198,7 @@ impl RefreshStore for IdentitySqliteStore {
 
     async fn revoke_family(&self, token_hash: &[u8]) -> Result<(), IdentityError> {
         // One statement, so it is atomic on its own. The same family delete
-        // that `consume` runs when it detects reuse.
+        // that `rotate` runs when it detects reuse.
         sqlx::query(
             "DELETE FROM identity_refresh_tokens WHERE family IN
                (SELECT family FROM identity_refresh_tokens WHERE token_hash = ?)",

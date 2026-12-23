@@ -2,12 +2,15 @@
 use axum::{
     Router,
     extract::{Query, Request},
-    http::{HeaderMap, Method, StatusCode, header::ACCEPT},
+    http::{
+        HeaderMap, Method, StatusCode,
+        header::{ACCEPT, CACHE_CONTROL},
+    },
     middleware::{self, Next},
     response::Response,
 };
 
-use super::{MEDIA_TYPE, parameters::Unread};
+use super::{MEDIA_TYPE, NOT_STORED, parameters::Unread};
 use crate::error::ApiError;
 
 /// Put it on every router of the JSON API, after its routes:
@@ -19,6 +22,10 @@ use crate::error::ApiError;
 ///   nothing: a `GET` whose handler left one unread (`Parameters`) becomes
 ///   the 400, and no other method takes any;
 /// - 405 as an error document (axum's own has no body).
+///
+/// It also marks every answer `Cache-Control: private, no-store`, because
+/// what it says may depend on who asks: no CDN or browser keeps it. A handler
+/// whose answer is the same for everyone may set its own header, which stays.
 pub fn layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
     router
         .method_not_allowed_fallback(|| async {
@@ -29,6 +36,15 @@ pub fn layer<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
             )
         })
         .layer(middleware::from_fn(check))
+        .layer(middleware::map_response(not_stored))
+}
+
+async fn not_stored(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .entry(CACHE_CONTROL)
+        .or_insert(NOT_STORED);
+    response
 }
 
 async fn check(mut request: Request, next: Next) -> Result<Response, ApiError> {

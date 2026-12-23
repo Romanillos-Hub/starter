@@ -9,8 +9,8 @@ use uuid::Uuid;
 use domain::{
     UserId,
     identity::{
-        Consumed, Email, IdentityError, Locale, RefreshRecord, RefreshStore, RoleName, User,
-        UserStore,
+        Consumed, Email, IdentityError, Locale, NextRefreshToken, RefreshRecord, RefreshStore,
+        RoleName, User, UserStore,
     },
 };
 
@@ -149,9 +149,27 @@ impl IdentityLibsqlStore {
         Ok(())
     }
 
-    async fn consume_in(
+    /// Alone, or in the transaction of a rotation.
+    async fn insert_token(conn: &Connection, record: &RefreshRecord) -> Result<(), IdentityError> {
+        conn.execute(
+            "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                record.token_hash.clone(),
+                blob(record.family),
+                blob(record.user_id.as_uuid()),
+                record.expires_at
+            ],
+        )
+        .await
+        .map_err(IdentityError::infra)?;
+        Ok(())
+    }
+
+    async fn rotate_in(
         tx: &Transaction,
         token_hash: &[u8],
+        next: &NextRefreshToken,
         now: i64,
     ) -> Result<Consumed, IdentityError> {
         let mut rows = tx
@@ -192,10 +210,15 @@ impl IdentityLibsqlStore {
                 )
                 .await
                 .map_err(IdentityError::infra)?;
-                Consumed::Rotated {
-                    user_id: UserId::from_uuid(user_id),
+                let user_id = UserId::from_uuid(user_id);
+                let next = RefreshRecord {
+                    token_hash: next.token_hash.clone(),
                     family,
-                }
+                    user_id,
+                    expires_at: next.expires_at,
+                };
+                Self::insert_token(tx, &next).await?;
+                Consumed::Rotated { user_id, family }
             }
         })
     }
@@ -221,27 +244,20 @@ impl UserStore for IdentityLibsqlStore {
 #[async_trait::async_trait]
 impl RefreshStore for IdentityLibsqlStore {
     async fn insert(&self, record: &RefreshRecord) -> Result<(), IdentityError> {
-        self.conn()?
-            .execute(
-                "INSERT INTO identity_refresh_tokens (token_hash, family, user_id, expires_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    record.token_hash.clone(),
-                    blob(record.family),
-                    blob(record.user_id.as_uuid()),
-                    record.expires_at
-                ],
-            )
-            .await
-            .map_err(IdentityError::infra)?;
-        Ok(())
+        Self::insert_token(&self.conn()?, record).await
     }
 
-    async fn consume(&self, token_hash: &[u8], now: i64) -> Result<Consumed, IdentityError> {
+    async fn rotate(
+        &self,
+        token_hash: &[u8],
+        next: &NextRefreshToken,
+        now: i64,
+    ) -> Result<Consumed, IdentityError> {
         // The write lock is taken before reading, so two refreshes with the
-        // same token cannot both see it as unused.
+        // same token cannot both see it as unused, and nobody revokes the
+        // family between the reading and the new token.
         let tx = self.begin().await?;
-        let result = Self::consume_in(&tx, token_hash, now).await;
+        let result = Self::rotate_in(&tx, token_hash, next, now).await;
         finish(tx, result).await
     }
 

@@ -68,7 +68,7 @@ async fn libsql() -> Fixture {
         return None;
     };
     let token = std::env::var("LIBSQL_TEST_AUTH_TOKEN").ok();
-    let db = common::db::connect_libsql(&url, token.as_deref())
+    let db = common::db::connect_libsql(&url, token.as_deref(), true)
         .await
         .unwrap();
     Some((
@@ -100,6 +100,13 @@ fn record(user: &User, family: Uuid, expires_at: i64) -> RefreshRecord {
 
 const NOW: i64 = 1_800_000_000;
 
+fn next() -> NextRefreshToken {
+    NextRefreshToken {
+        token_hash: Uuid::now_v7().as_bytes().to_vec(),
+        expires_at: NOW + 60,
+    }
+}
+
 async fn user_round_trips_with_roles(store: Arc<dyn Store>) {
     let u = user(&["staff", "editor"]);
     store.create(&u).await.unwrap();
@@ -128,11 +135,10 @@ async fn token_rotates_once_then_reuse_revokes_the_family(store: Arc<dyn Store>)
     let u = user(&[]);
     store.create(&u).await.unwrap();
     let family = Uuid::now_v7();
-    let (first, second) = (record(&u, family, NOW + 60), record(&u, family, NOW + 60));
+    let (first, second) = (record(&u, family, NOW + 60), next());
     store.insert(&first).await.unwrap();
-    store.insert(&second).await.unwrap();
 
-    let rotated = store.consume(&first.token_hash, NOW).await.unwrap();
+    let rotated = store.rotate(&first.token_hash, &second, NOW).await.unwrap();
     assert_eq!(
         rotated,
         Consumed::Rotated {
@@ -142,11 +148,14 @@ async fn token_rotates_once_then_reuse_revokes_the_family(store: Arc<dyn Store>)
     );
     // Presenting it again is treated as theft: the whole family dies.
     assert_eq!(
-        store.consume(&first.token_hash, NOW).await.unwrap(),
+        store.rotate(&first.token_hash, &next(), NOW).await.unwrap(),
         Consumed::Reused
     );
     assert_eq!(
-        store.consume(&second.token_hash, NOW).await.unwrap(),
+        store
+            .rotate(&second.token_hash, &next(), NOW)
+            .await
+            .unwrap(),
         Consumed::Unknown
     );
 }
@@ -157,11 +166,14 @@ async fn expired_and_unknown_tokens_are_refused(store: Arc<dyn Store>) {
     let expired = record(&u, Uuid::now_v7(), NOW - 1);
     store.insert(&expired).await.unwrap();
     assert_eq!(
-        store.consume(&expired.token_hash, NOW).await.unwrap(),
+        store
+            .rotate(&expired.token_hash, &next(), NOW)
+            .await
+            .unwrap(),
         Consumed::Unknown
     );
     assert_eq!(
-        store.consume(b"never issued", NOW).await.unwrap(),
+        store.rotate(b"never issued", &next(), NOW).await.unwrap(),
         Consumed::Unknown
     );
 }
@@ -179,17 +191,20 @@ async fn revoke_user_kills_all_their_tokens(store: Arc<dyn Store>) {
 
     store.revoke_user(u.id()).await.unwrap();
     assert_eq!(
-        store.consume(&mine.token_hash, NOW).await.unwrap(),
+        store.rotate(&mine.token_hash, &next(), NOW).await.unwrap(),
         Consumed::Unknown
     );
     assert!(matches!(
-        store.consume(&theirs.token_hash, NOW).await.unwrap(),
+        store
+            .rotate(&theirs.token_hash, &next(), NOW)
+            .await
+            .unwrap(),
         Consumed::Rotated { .. }
     ));
 }
 
 /// Two requests racing with the same refresh token must not both succeed.
-async fn concurrent_consume_rotates_exactly_once(store: Arc<dyn Store>) {
+async fn concurrent_uses_rotate_exactly_once(store: Arc<dyn Store>) {
     let u = user(&[]);
     store.create(&u).await.unwrap();
     let rec = record(&u, Uuid::now_v7(), NOW + 60);
@@ -201,7 +216,7 @@ async fn concurrent_consume_rotates_exactly_once(store: Arc<dyn Store>) {
         let (store, start, hash) = (store.clone(), start.clone(), rec.token_hash.clone());
         tasks.spawn(async move {
             start.wait().await;
-            store.consume(&hash, NOW).await.unwrap()
+            store.rotate(&hash, &next(), NOW).await.unwrap()
         });
     }
     let outcomes = tasks.join_all().await;
@@ -210,6 +225,88 @@ async fn concurrent_consume_rotates_exactly_once(store: Arc<dyn Store>) {
         .filter(|o| matches!(o, Consumed::Rotated { .. }))
         .count();
     assert_eq!(rotated, 1, "{outcomes:?}");
+}
+
+/// What a family is revoked for takes with it the token of a rotation that was
+/// going on: whoever stole a token must not keep one that works.
+async fn no_token_outlives_the_revocation_of_its_family(store: Arc<dyn Store>) {
+    #[derive(Clone, Copy, Debug)]
+    enum By {
+        Reuse,
+        SignOut,
+        SignOutEverywhere,
+    }
+    let u = user(&[]);
+    store.create(&u).await.unwrap();
+    // The two run in either order, so several times.
+    for round in 0..15 {
+        let by = [By::Reuse, By::SignOut, By::SignOutEverywhere][round % 3];
+        let used = record(&u, Uuid::now_v7(), NOW + 60);
+        store.insert(&used).await.unwrap();
+        let (current, new) = (next(), next());
+        store.rotate(&used.token_hash, &current, NOW).await.unwrap();
+
+        let rotation = store.rotate(&current.token_hash, &new, NOW);
+        let revocation = async {
+            match by {
+                By::Reuse => {
+                    let reuse = store.rotate(&used.token_hash, &next(), NOW).await;
+                    assert_eq!(reuse.unwrap(), Consumed::Reused);
+                }
+                By::SignOut => store.revoke_family(&used.token_hash).await.unwrap(),
+                By::SignOutEverywhere => store.revoke_user(u.id()).await.unwrap(),
+            }
+        };
+        let (rotated, ()) = tokio::join!(rotation, revocation);
+        rotated.unwrap();
+        for token in [&current, &new] {
+            let after = store.rotate(&token.token_hash, &next(), NOW).await.unwrap();
+            assert_eq!(after, Consumed::Unknown, "round {round}, {by:?}");
+        }
+    }
+}
+
+/// The same through the use case: a token used eight times at once leaves
+/// nothing that can be refreshed.
+async fn eight_uses_at_once_end_the_login(store: Arc<dyn Store>) {
+    let dir = tempfile::tempdir().unwrap();
+    let identity = Arc::new(identity_over(&store, &dir));
+    let email = format!("eva-{}@example.es", Uuid::now_v7());
+    let password = "correct horse battery";
+    let new_user = CreateUser {
+        id: UserId::generate(),
+        email: Email::parse(&email).unwrap(),
+        locale: Locale::parse("es").unwrap(),
+        password: PlainPassword::parse(password.into()).unwrap(),
+        roles: vec![],
+    };
+    identity.command.create_user.handle(new_user).await.unwrap();
+    for _ in 0..5 {
+        let login = PasswordGrant {
+            username: email.clone(),
+            password: password.into(),
+        };
+        let login = identity.command.password_grant.handle(login).await.unwrap();
+        let start = Arc::new(tokio::sync::Barrier::new(8));
+        let mut uses = tokio::task::JoinSet::new();
+        for _ in 0..8 {
+            let (identity, start) = (identity.clone(), start.clone());
+            let refresh_token = login.refresh_token.clone();
+            uses.spawn(async move {
+                start.wait().await;
+                let refresh = RefreshGrant { refresh_token };
+                identity.command.refresh_grant.handle(refresh).await
+            });
+        }
+        let answers = uses.join_all().await;
+        let mut given: Vec<_> = answers.into_iter().filter_map(Result::ok).collect();
+        assert_eq!(given.len(), 1, "one of them gets the new token");
+        let refresh = RefreshGrant {
+            refresh_token: given.remove(0).refresh_token,
+        };
+        let after = identity.command.refresh_grant.handle(refresh).await;
+        assert!(matches!(after, Err(IdentityError::InvalidRefreshToken)));
+    }
 }
 
 /// Sign-out: the presented token's whole family dies, used tokens
@@ -225,23 +322,29 @@ async fn revoke_family_ends_one_login_only(store: Arc<dyn Store>) {
         store.insert(r).await.unwrap();
     }
     assert!(matches!(
-        store.consume(&used.token_hash, NOW).await.unwrap(),
+        store.rotate(&used.token_hash, &next(), NOW).await.unwrap(),
         Consumed::Rotated { .. }
     ));
 
     // The client signs out presenting its OLD (already used) token.
     store.revoke_family(&used.token_hash).await.unwrap();
     assert_eq!(
-        store.consume(&current.token_hash, NOW).await.unwrap(),
+        store
+            .rotate(&current.token_hash, &next(), NOW)
+            .await
+            .unwrap(),
         Consumed::Unknown,
         "a token descended from the same login must be revoked too"
     );
     assert_eq!(
-        store.consume(&used.token_hash, NOW).await.unwrap(),
+        store.rotate(&used.token_hash, &next(), NOW).await.unwrap(),
         Consumed::Unknown
     );
     assert!(matches!(
-        store.consume(&elsewhere.token_hash, NOW).await.unwrap(),
+        store
+            .rotate(&elsewhere.token_hash, &next(), NOW)
+            .await
+            .unwrap(),
         Consumed::Rotated { .. }
     ));
 }
@@ -254,7 +357,7 @@ async fn revoke_family_of_unknown_token_is_a_no_op(store: Arc<dyn Store>) {
     store.revoke_family(b"never issued").await.unwrap();
     store.revoke_family(b"never issued").await.unwrap();
     assert!(matches!(
-        store.consume(&rec.token_hash, NOW).await.unwrap(),
+        store.rotate(&rec.token_hash, &next(), NOW).await.unwrap(),
         Consumed::Rotated { .. }
     ));
 }
@@ -526,7 +629,9 @@ macro_rules! all_backends {
             token_rotates_once_then_reuse_revokes_the_family,
             expired_and_unknown_tokens_are_refused,
             revoke_user_kills_all_their_tokens,
-            concurrent_consume_rotates_exactly_once,
+            concurrent_uses_rotate_exactly_once,
+            no_token_outlives_the_revocation_of_its_family,
+            eight_uses_at_once_end_the_login,
             revoke_family_ends_one_login_only,
             revoke_family_of_unknown_token_is_a_no_op,
             bootstrap_admin_creates_once_and_never_resets,

@@ -14,9 +14,18 @@ pub struct RefreshRecord {
     pub expires_at: i64,
 }
 
+/// The token that takes the place of a used one: of the same login and the
+/// same user, so the store fills those in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NextRefreshToken {
+    pub token_hash: Vec<u8>,
+    /// Unix seconds.
+    pub expires_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Consumed {
-    /// The token was valid and is now marked used.
+    /// The token was valid. It is now marked used and the next one is stored.
     Rotated { user_id: UserId, family: Uuid },
     /// The token had ALREADY been used. Either the client retried or the
     /// token was stolen and one of the two parties is replaying it. We

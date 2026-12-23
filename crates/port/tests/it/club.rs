@@ -132,7 +132,8 @@ impl Club {
             LinkSigner::derive(b"test signing key", "files"),
             DEFAULT_MAX_UPLOAD_BYTES,
         );
-        let api = router(application.clone(), Arc::new(auth), files);
+        let no_limit = common::rate_limit::RateLimit::new(0, None).unwrap();
+        let api = router(application.clone(), Arc::new(auth), files, &no_limit);
         Self {
             router: Router::new().nest("/api", api),
             application,
