@@ -51,7 +51,7 @@ backup=$(get DEPLOY_BACKUP);    backup=${backup:-litestream}
 # /metrics describes the service's internals and is served on the public URL
 # (that is how the monitoring stack reaches it), so it must ask for a token.
 if [ "$(get METRICS_ENABLED)" != false ] && [ -z "$(get METRICS_TOKEN)" ]; then
-  die "METRICS_TOKEN is missing: put the hub metrics token in $secrets (or set METRICS_ENABLED=false)"
+  die "METRICS_TOKEN is missing: put this project's own (openssl rand -hex 32) in $secrets (or set METRICS_ENABLED=false)"
 fi
 
 # Test-only knobs must never reach a deployment (the server also rejects
