@@ -51,7 +51,7 @@ backup=$(get DEPLOY_BACKUP);    backup=${backup:-litestream}
 # /metrics describes the service's internals and is served on the public URL
 # (that is how the monitoring stack reaches it), so it must ask for a token.
 if [ "$(get METRICS_ENABLED)" != false ] && [ -z "$(get METRICS_TOKEN)" ]; then
-  die "METRICS_TOKEN is missing: put this project's own (openssl rand -hex 32) in $secrets (or set METRICS_ENABLED=false)"
+  die "METRICS_TOKEN is missing: 'just infra-apply' makes it, or put this project's own (openssl rand -hex 32) in $secrets (or set METRICS_ENABLED=false)"
 fi
 
 # Test-only knobs must never reach a deployment (the server also rejects
@@ -119,7 +119,7 @@ export SHIP_ENV=$env_name SHIP_SERVICE=$service SHIP_IMAGE=$image SHIP_TAG=$tag 
 if [ -z "$url" ]; then
   url=$("deploy/targets/$target.sh" url || true)
   [ -n "$url" ] || die "DEPLOY_URL is not set and the target did not report an address"
-  printf 'ship: the platform assigned %s; set DEPLOY_URL (and AUTH_ISSUER) in %s\n' "$url" "$plain"
+  printf 'ship: the platform assigned %s; set DEPLOY_URL (and AUTH_ISSUER) in %s (bunny: just infra-apply %s --fix-drift does it)\n' "$url" "$plain" "$env_name"
 fi
 
 # --- verify ----------------------------------------------------------------
