@@ -7,6 +7,7 @@ Run: python3 -I script/test_bunny_apply.py
 import importlib.util
 import io
 import contextlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -58,6 +59,7 @@ def stored_rule(**changes):
 ENV = {
     "DEPLOY_SERVICE": "demo", "DEPLOY_BUNNY_DATABASE": "demo-prod", "DEPLOY_BUNNY_REGION": "ES", "DEPLOY_BUNNY_API_KEY": "k",
     "S3_BUCKET": "demo-files", "APP_URL": "https://app.demo.org", "SITE_URL": "https://demo.org/",
+    "DATABASE_URL": "libsql://1-demo-prod.lite.bunnydb.net", "DATABASE_AUTH_TOKEN": "there",
 }
 
 
@@ -85,11 +87,14 @@ class FakeBunny:
             self.zones.append(body["Name"])
             return {}
         if method == "GET" and path == "/database/v3/databases?page=1&perPage=1000":
-            return {"Items": [{"Name": n} for n in self.databases], "CurrentPage": 1, "HasMoreItems": False}
+            return {"Items": [{"Name": n, "Id": f"db_{n}", "Url": f"libsql://1-{n}.lite.bunnydb.net/"} for n in self.databases], "CurrentPage": 1, "HasMoreItems": False}
         if method == "POST" and path == "/database/v3/databases":
             assert set(body) == {"Name", "StorageRegion", "PrimaryRegions", "ReplicasRegions"}  # all required
             self.databases.append(body["Name"])
             return {}
+        if method == "PUT" and path == "/database/v3/databases/db_demo-prod/auth/generate":
+            assert body == {"Authorization": "full-access"}, body
+            return {"Token": "new-token", "ExpiresAt": None}
         if method == "GET" and path == "/pullzone/7":
             return self.pull
         if method == "POST" and path == "/pullzone/7/addHostname":
@@ -246,6 +251,80 @@ class PlanTests(unittest.TestCase):
     def test_missing_env_variable_names_it(self):
         with self.assertRaisesRegex(ValueError, "S3_BUCKET"):
             ba.plan_infra(FakeBunny(), tomllib.loads(CONFIG), {**ENV, "S3_BUCKET": ""}, "production")
+
+
+class CredentialsTests(unittest.TestCase):
+    ONLY_DB = {"database": tomllib.loads(CONFIG)["database"]}
+    TOKEN_CALL = ("PUT", "/database/v3/databases/db_demo-prod/auth/generate", {"Authorization": "full-access"})
+
+    def apply(self, fake, saved, **env):
+        p = ba.plan_infra(fake, self.ONLY_DB, {**ENV, **env}, "production", saved.__setitem__)
+        ba.apply_plan(p, fix_drift=False, out=lambda *_: None)
+        return p
+
+    def test_a_new_database_gets_its_credentials_in_the_same_run(self):
+        f, saved = FakeBunny(), {}
+        self.apply(f, saved, DATABASE_URL="", DATABASE_AUTH_TOKEN="")
+        self.assertEqual(saved, {"DATABASE_URL": "libsql://1-demo-prod.lite.bunnydb.net", "DATABASE_AUTH_TOKEN": "new-token"})
+        again = {}
+        self.assertEqual(self.apply(f, again, **saved).pending, [])
+        self.assertEqual(again, {})
+        self.assertEqual(f.writes().count(self.TOKEN_CALL), 1)
+
+    def test_only_what_is_empty_is_filled(self):
+        f, saved = FakeBunny(databases=["demo-prod"]), {}
+        self.apply(f, saved, DATABASE_URL="")
+        self.assertEqual((list(saved), f.writes()), (["DATABASE_URL"], []))
+        saved.clear()
+        self.apply(f, saved, DATABASE_AUTH_TOKEN="")
+        self.assertEqual(saved, {"DATABASE_AUTH_TOKEN": "new-token"})
+
+    def test_no_token_for_an_address_of_another_database(self):
+        f = FakeBunny(databases=["demo-prod"])
+        with self.assertRaisesRegex(ba.ApiError, "not the address"):
+            self.apply(f, {}, DATABASE_URL="libsql://other.lite.bunnydb.net", DATABASE_AUTH_TOKEN="")
+        self.assertEqual(f.writes(), [])
+
+    def test_no_token_when_there_is_nowhere_to_save_it(self):
+        def refuse(*_):
+            raise ba.ApiError("sops could not save")
+        for save in (None, refuse):
+            f = FakeBunny(databases=["demo-prod"])
+            p = ba.plan_infra(f, self.ONLY_DB, {**ENV, "DATABASE_URL": "", "DATABASE_AUTH_TOKEN": ""}, "production", save)
+            self.assertEqual(len(p.pending), 1)
+            with self.assertRaises(ba.ApiError):
+                ba.apply_plan(p, fix_drift=False, out=lambda *_: None)
+            self.assertEqual(f.writes(), [])
+
+    def test_the_token_is_never_printed(self):
+        f, saved, out = FakeBunny(), {}, []
+        p = ba.plan_infra(f, self.ONLY_DB, {**ENV, "DATABASE_URL": "", "DATABASE_AUTH_TOKEN": ""}, "production", saved.__setitem__)
+        out.append(ba.render(p))
+        ba.apply_plan(p, fix_drift=False, out=out.append)
+        self.assertNotIn("new-token", "\n".join(out))
+
+    @unittest.skipUnless(shutil.which("sops") and shutil.which("age-keygen"), "sops or age is not installed")
+    def test_a_secret_is_saved_encrypted_and_the_others_stay(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d)
+        subprocess.run(["age-keygen", "-o", str(d / "key")], check=True, capture_output=True)
+        public = subprocess.run(["age-keygen", "-y", str(d / "key")], check=True, capture_output=True, text=True).stdout.strip()
+        f = d / "production.secrets.env"
+        f.write_text("KEPT=as it was\nDATABASE_AUTH_TOKEN=\n")
+        before = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(before)))
+        os.environ["SOPS_AGE_KEY_FILE"] = str(d / "key")
+        subprocess.run(["sops", "encrypt", "--age", public, "--in-place", str(f)], check=True, capture_output=True,
+                       cwd=d)  # away from the project's own .sops.yaml
+        ba.save_secret(f, "DATABASE_AUTH_TOKEN", "ey.a=b-_c")
+        ba.save_secret(f, "DATABASE_URL", "libsql://x")  # a line that was not there
+        self.assertNotIn("ey.a=b-_c", f.read_text())
+        r = subprocess.run(["sops", "decrypt", str(f)], check=True, capture_output=True, text=True)
+        self.assertEqual(ba.parse_env(r.stdout),
+                         {"KEPT": "as it was", "DATABASE_AUTH_TOKEN": "ey.a=b-_c", "DATABASE_URL": "libsql://x"})
+        with self.assertRaises(ba.ApiError) as cm:
+            ba.save_secret(d / "missing.env", "K", "hidden")
+        self.assertNotIn("hidden", str(cm.exception))
 
 
 class CliTests(unittest.TestCase):

@@ -6,8 +6,12 @@
 
 Idempotent: a second --apply finds nothing to do. It only creates. Settings
 that differ on an existing pull zone are reported, and changed only with
---fix-drift. An edge rule that is there is never changed. The Magic Containers app is created by `just ship`, so here it is
-only looked up (hostnames need it).
+--fix-drift. An edge rule that is there is never changed. The Magic Containers
+app is created by `just ship`, so here it is only looked up (hostnames need it).
+
+--apply also fills DATABASE_URL and DATABASE_AUTH_TOKEN in the secrets file when
+they are empty: it asks bunny for a token of this database and encrypts it
+without printing it. A value that is there is never replaced.
 
 Names and regions come from deploy/<env>.env, the API key from
 deploy/<env>.secrets.env (sops) or from --env-file. Exit: 0 in sync (or applied),
@@ -216,7 +220,40 @@ def plan_edge_rules(plan: Plan, http: Any, rules: list[dict], zone: dict) -> Non
             plan.add("drift", what, f"is {says}, not '{wanted}': change it in bunny's dashboard, this script does not")
 
 
-def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan:
+CREDENTIALS = ("DATABASE_URL", "DATABASE_AUTH_TOKEN")
+Save = Callable[[str, str], None]
+
+
+def plan_credentials(plan: Plan, http: Any, env: dict[str, str], name: str, save: Save | None) -> None:
+    """The database's address and a full-access token, for the ones the secrets
+    file lacks. Generating a token leaves the others valid (revoking is another
+    call, never made here)."""
+    missing = [k for k in CREDENTIALS if not env.get(k)]
+    if not missing:
+        return
+
+    def run() -> None:
+        if save is None:
+            raise ApiError("the database's credentials are saved in the secrets file: run without --env-file")
+        # Asked now and not while planning: the database may be minutes old.
+        db = next((x for x in items(http.request("GET", f"{DB}/databases?page=1&perPage=1000")) if x["Name"] == name), None)
+        if db is None or not db.get("Id") or not db.get("Url"):
+            raise ApiError(f"bunny does not list database {name} with its address yet: run it again in a minute")
+        url = db["Url"].rstrip("/")
+        if "DATABASE_URL" in missing:
+            save("DATABASE_URL", url)  # first: if it cannot be saved, no token is made
+        elif host_of(env["DATABASE_URL"]) != host_of(url):
+            raise ApiError(f"DATABASE_URL is not the address of database {name}: no token made for it")
+        if "DATABASE_AUTH_TOKEN" in missing:
+            made = http.request("PUT", f"{DB}/databases/{db['Id']}/auth/generate", {"Authorization": "full-access"})
+            if not isinstance(made, dict) or not isinstance(made.get("Token"), str) or not made["Token"]:
+                raise ApiError("bunny answered the new token in a shape this script does not know")
+            save("DATABASE_AUTH_TOKEN", made["Token"])
+
+    plan.add("create", f"credentials of database {name}", f"{' and '.join(missing)}, into the secrets file", run)
+
+
+def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str, save: Save | None = None) -> Plan:
     plan = Plan()
 
     # --- the app (created by `just ship`) -------------------------------------
@@ -261,6 +298,7 @@ def plan_infra(http: Any, cfg: dict, env: dict[str, str], env_name: str) -> Plan
             body = {"Name": name, "StorageRegion": storage, "PrimaryRegions": [region], "ReplicasRegions": [region]}
             plan.add("create", f"database {name}", f"region {region}, stored in {storage}",
                      lambda body=body: http.request("POST", f"{DB}/databases", body))
+        plan_credentials(plan, http, env, name, save)
 
     # --- the app's pull zone: hostnames, settings and edge rules ----------------
     hn = cfg.get("hostnames", {})
@@ -346,6 +384,16 @@ def load_env(root: Path, env_name: str, env_file: str | None) -> dict[str, str]:
     return env
 
 
+def save_secret(path: Path, key: str, secret: str) -> None:
+    """Sets one line of an encrypted dotenv file. The value goes through stdin
+    (arguments show in the process list), and sops's own message is not
+    repeated, since it could hold the value."""
+    r = subprocess.run(["sops", "set", "--value-stdin", str(path), json.dumps([key])],
+                       input=json.dumps(secret), capture_output=True, text=True)
+    if r.returncode:
+        raise ApiError(f"sops could not save {key} in {path} (exit {r.returncode})")
+
+
 def main(argv: list[str] | None = None, http_factory: Callable[[str], Any] = Http) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = p.add_mutually_exclusive_group(required=True)
@@ -363,7 +411,9 @@ def main(argv: list[str] | None = None, http_factory: Callable[[str], Any] = Htt
         if not env.get("DEPLOY_BUNNY_API_KEY"):
             raise ApiError("DEPLOY_BUNNY_API_KEY is missing from the secrets file")
         http = http_factory(env["DEPLOY_BUNNY_API_KEY"])
-        plan = plan_infra(http, cfg, env, a.env)
+        secrets = root / "deploy" / f"{a.env}.secrets.env"
+        save = None if a.env_file else lambda key, secret: save_secret(secrets, key, secret)
+        plan = plan_infra(http, cfg, env, a.env, save)
         print(render(plan))
         if a.plan:
             return 2 if plan.pending else 0
